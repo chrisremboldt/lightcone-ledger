@@ -26,6 +26,7 @@ import {
   type NoticeEvent,
   type NoticeRecord,
 } from './notice-content.js';
+import { privateAddressLiteral } from './program-operators.js';
 import { subjectNames } from './subject-names.js';
 
 /**
@@ -494,7 +495,7 @@ export async function getNoticeWebhook(
   };
 }
 
-/** Whether a webhook address may be used: https, or http on a local Ledger. */
+/** Whether a webhook address may be used: https, or http on a local Ledger; never private networks outside local. */
 export function webhookAddressProblem(url: string, httpAllowed: boolean): string | undefined {
   let parsed: URL;
   try {
@@ -502,11 +503,17 @@ export function webhookAddressProblem(url: string, httpAllowed: boolean): string
   } catch {
     return 'Give the webhook’s full address, such as https://hooks.example.org/ledger';
   }
-  if (parsed.protocol === 'https:') return undefined;
-  if (parsed.protocol === 'http:' && httpAllowed) return undefined;
-  return httpAllowed
-    ? 'A webhook address starts with https:// or, on a local Ledger, http://'
-    : 'A webhook address must start with https://; only a local Ledger posts to http://';
+  if (parsed.username || parsed.password) return 'A webhook address with a name or password in it is not used';
+  if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && httpAllowed))
+    return httpAllowed
+      ? 'A webhook address starts with https:// or, on a local Ledger, http://'
+      : 'A webhook address must start with https://; only a local Ledger posts to http://';
+  if (!httpAllowed) {
+    const host = parsed.hostname.toLowerCase();
+    if (host === 'localhost' || host.endsWith('.localhost') || privateAddressLiteral(host))
+      return 'Only a local Ledger posts a webhook to this computer or a private network';
+  }
+  return undefined;
 }
 
 /**

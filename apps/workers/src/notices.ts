@@ -12,6 +12,7 @@ import {
   type NoticeDeployment,
 } from '@ledger/domain';
 import { DomainError, isDatabaseUnavailable, withScope, type Pool } from '@ledger/persistence';
+import { resolvedAddressProblem, type AddressLookup } from './outbound.js';
 import { runLeases, type WorkObserver } from './work-metrics.js';
 
 /**
@@ -88,7 +89,9 @@ function smtpTransport(deployment: NoticeDeployment): NoticeTransport['email'] {
   };
 }
 
-async function postWebhook(call: OutgoingCall): Promise<void> {
+async function postWebhook(call: OutgoingCall, httpAllowed: boolean, lookup?: AddressLookup): Promise<void> {
+  const problem = await resolvedAddressProblem(call.url, httpAllowed, lookup);
+  if (problem) throw new Error(problem);
   const response = await fetch(call.url, {
     method: 'POST',
     headers: call.headers,
@@ -256,7 +259,7 @@ async function send(lease: NoticeLease, prepared: Prepared, options: NoticeWorke
     noticeWebhookBody({ id: lease.notice_id, createdAt: prepared.createdAt }, prepared.content, deployment.publicUrl),
   );
   const timestamp = String(Math.floor(Date.now() / 1000));
-  await (options.transport?.webhook ?? postWebhook)({
+  await (options.transport?.webhook ?? ((call: OutgoingCall) => postWebhook(call, options.httpWebhooks)))({
     url: prepared.webhook!.url,
     body,
     headers: {

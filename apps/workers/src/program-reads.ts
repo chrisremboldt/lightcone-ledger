@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { programAddressProblem, programAnswerDocument, programViewUrl } from '@ledger/domain';
 import { DomainError, withScope, type Pool } from '@ledger/persistence';
+import { resolvedAddressProblem, type AddressLookup } from './outbound.js';
 import { runLeases, type WorkObserver } from './work-metrics.js';
 
 /**
@@ -20,6 +21,8 @@ export interface ProgramReadOptions {
   httpAddresses: boolean;
   /** How the call is made; a test replaces it. */
   fetch?: typeof fetch;
+  /** How a hostname is resolved before calling; a test replaces it. */
+  lookup?: AddressLookup;
   timeoutMs?: number;
   maxBytes?: number;
   intervalSeconds?: number;
@@ -98,10 +101,14 @@ export function programCallFailure(error: unknown, timeoutMs: number): string {
 export async function callProgramOperator(
   address: string,
   secret: string,
-  options: Pick<ProgramReadOptions, 'httpAddresses' | 'fetch' | 'timeoutMs' | 'maxBytes'>,
+  options: Pick<ProgramReadOptions, 'httpAddresses' | 'fetch' | 'lookup' | 'timeoutMs' | 'maxBytes'>,
 ): Promise<ProgramCall> {
   const problem = programAddressProblem(address, options.httpAddresses);
   if (problem) return { outcome: 'failed', reason: problem };
+  if (!options.fetch || options.lookup) {
+    const resolvedProblem = await resolvedAddressProblem(address, options.httpAddresses, options.lookup);
+    if (resolvedProblem) return { outcome: 'failed', reason: resolvedProblem };
+  }
   const timeoutMs = options.timeoutMs ?? PROGRAM_READ_TIMEOUT_MS;
   const maxBytes = options.maxBytes ?? PROGRAM_READ_MAX_BYTES;
   const limitWords = `${Math.round(maxBytes / 1024)} KiB`;

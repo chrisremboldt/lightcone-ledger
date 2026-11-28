@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { failureReason } from '../../apps/workers/src/notices.js';
+import { resolvedAddressProblem } from '../../apps/workers/src/outbound.js';
 import { placeFromAddress } from '../../apps/web/src/place.js';
 import {
   noticeDay,
@@ -172,11 +173,32 @@ describe('a webhook call', () => {
     expect(signature).toBe(`sha256=${createHmac('sha256', 'a-secret').update(`1764028800.${body}`).digest('hex')}`);
   });
 
-  it('is sent to https only, and to http only on a local Ledger', () => {
+  it('is sent to https only, and to http or private addresses only on a local Ledger', async () => {
     expect(webhookAddressProblem('https://hooks.example.org/ledger', false)).toBeUndefined();
     expect(webhookAddressProblem('http://127.0.0.1:4002/_notices/webhook', true)).toBeUndefined();
     expect(webhookAddressProblem('http://hooks.example.org/ledger', false)).toMatch(/https:\/\//);
     expect(webhookAddressProblem('ftp://hooks.example.org', true)).toBeDefined();
+    expect(webhookAddressProblem('https://user:pass@hooks.example.org/ledger', false)).toMatch(/name or password/);
+    for (const address of [
+      'https://localhost/hook',
+      'https://hooks.localhost/hook',
+      'https://127.0.0.1/hook',
+      'https://10.0.0.1/hook',
+      'https://169.254.169.254/latest/meta-data',
+      'https://[::1]/hook',
+      'https://[fd00::1]/hook',
+    ])
+      expect(webhookAddressProblem(address, false), address).toMatch(/private network/);
+    expect(
+      await resolvedAddressProblem('https://hooks.example.org/ledger', false, async () => [
+        { address: '169.254.169.254', family: 4 },
+      ]),
+    ).toMatch(/private network/);
+    expect(
+      await resolvedAddressProblem('https://hooks.example.org/ledger', false, async () => [
+        { address: '93.184.216.34', family: 4 },
+      ]),
+    ).toBeUndefined();
   });
 });
 

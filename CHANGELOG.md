@@ -28,6 +28,7 @@ From v0.2.0 there is nothing to do beyond the usual steps ([docs/upgrading.md](d
 ### Fixed
 
 - The Ledger Lite check (`infra/verify-deployment/check-lite.mjs`) gives Ledger the pack folder the Lite file names; without it Ledger refused to start, so the check could never pass. The guides now say what was run from the published image.
+- Security and verification hardening: `pnpm ledger mcp` confines file paths inside the folder it was started in (including symlinks); notice webhooks and the program owner's view refuse private/loopback addresses including after DNS resolution outside a local Ledger; `migrate()` refuses missing database role passwords outside `local` and `test`; `tools/verifier/sms-cli.mjs` and `verifySmsExport` report `internally_consistent` (exit code 2) when no manifest digest is given; `position.in-area`, `local-days.total` and `authorization.covers-flight` no longer silently pass when heights are all unchecked, hour intervals lack a start time, or an authorization states an unplaceable area.
 
 ## v0.2.0 (2026-11-27)
 

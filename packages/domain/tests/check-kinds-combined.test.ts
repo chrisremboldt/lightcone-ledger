@@ -595,6 +595,17 @@ describe('local-days.total', () => {
     ).toMatchObject({ firstDay: '2026-03-08', total: 23 });
   });
 
+  it('needs attention instead of passing with zero when an hours observation has no interval start', () => {
+    const noInterval = [flight('duty-no-interval', '2026-11-01T12:00:00.000Z')];
+    const hours = { ...daily, measure: 'hours' as const, limit: 10 };
+    expect(localDaysTotalV1.evaluate(hours, { subject: noInterval }, evening)).toMatchObject({
+      evidenceState: 'insufficient',
+      outcome: 'attention',
+      reasonCode: 'interval_end_missing',
+      summary: expect.stringMatching(/no valid start and end/),
+    });
+  });
+
   describe('a whole day of recorded rest in the local week', () => {
     const week = {
       timeZone: zone,

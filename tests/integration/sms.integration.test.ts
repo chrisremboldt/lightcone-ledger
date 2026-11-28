@@ -1381,8 +1381,12 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('PostgreSQL SMS record enve
     await expect(
       admin.query('UPDATE accepted_hazard_controls SET control_version_number=2 WHERE tenant_id=$1', [t.id]),
     ).rejects.toThrow(/append-only/);
-    const { bytes } = await exportRecord(t, id);
-    expect(verifySmsExport(JSON.parse(bytes.toString('utf8')))).toMatchObject({ status: 'verified' });
+    const { record, bytes } = await exportRecord(t, id);
+    expect(
+      verifySmsExport(JSON.parse(bytes.toString('utf8')), { expectedManifestDigest: record.manifestDigest }),
+    ).toMatchObject({
+      status: 'verified',
+    });
 
     // A new version of the control is not the accepted one, and an assessment must list the current version.
     const revise = async (record: unknown) => {

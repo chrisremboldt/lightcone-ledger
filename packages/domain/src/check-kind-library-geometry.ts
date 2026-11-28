@@ -842,13 +842,31 @@ function assessPositions(
       ),
     );
   }
+  if (params.maxHeightMeters !== undefined && details.heightsUnchecked === placed.length) {
+    const lead =
+      params.scope === 'any' ? `None of the ${placed.length} usable position(s)` : 'The newest usable position';
+    return assessed(
+      result(
+        'insufficient',
+        'pending',
+        'heights_unchecked',
+        `${lead} stated a height in ${params.heightDatum}, so the height limit (${meters(params.maxHeightMeters)}) was not checked.${unusableNote}${leftOutNote}`,
+        [...found.evidence, ...(params.scope === 'latest' ? [newest.observation] : usable)],
+        details,
+      ),
+    );
+  }
+  const heightNote =
+    params.maxHeightMeters !== undefined && Number(details.heightsUnchecked) > 0
+      ? ` ${details.heightsUnchecked} of ${placed.length} usable position(s) stated no height in ${params.heightDatum} and were not checked against ${meters(params.maxHeightMeters)}.`
+      : '';
   const none = params.scope === 'any' ? ` No excursion among ${placed.length} usable position(s) counts.` : '';
   return assessed(
     result(
       'supported',
       'pass',
       params.expect === 'inside' ? 'positions_inside' : 'positions_outside',
-      `The newest usable position is ${params.expect} ${against}.${none}${unusableNote}${leftOutNote}`,
+      `The newest usable position is ${params.expect} ${against}.${none}${heightNote}${unusableNote}${leftOutNote}`,
       [...found.evidence, ...(params.scope === 'latest' ? [newest.observation] : usable)],
       details,
     ),

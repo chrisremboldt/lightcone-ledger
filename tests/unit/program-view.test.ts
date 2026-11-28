@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'vitest';
+import { callProgramOperator } from '../../apps/workers/src/program-reads.js';
+import { migrationRolePasswords } from '../../packages/persistence/src/index.js';
 import {
   privateAddressLiteral,
   programAddressProblem,
@@ -56,6 +58,30 @@ describe('an operator’s address', () => {
   test('is read at its fixed path', () => {
     expect(programViewUrl('https://ledger.example.org/')).toBe('https://ledger.example.org/v1/program-view');
     expect(programViewUrl('https://example.org/ledger')).toBe('https://example.org/ledger/v1/program-view');
+  });
+
+  test('refuses a hostname that resolves to a private network outside a local Ledger', async () => {
+    let called = false;
+    const outcome = await callProgramOperator('https://rebind.example.org', 'secret', {
+      httpAddresses: false,
+      lookup: async () => [{ address: '127.0.0.1', family: 4 }],
+      fetch: (async () => {
+        called = true;
+        return new Response('{}');
+      }) as typeof fetch,
+    });
+    expect(called).toBe(false);
+    expect(outcome).toMatchObject({ outcome: 'failed', reason: expect.stringMatching(/private network/) });
+  });
+
+  test('migrationRolePasswords refuses missing passwords outside local and test environments', () => {
+    expect(migrationRolePasswords({ LEDGER_ENV: 'local' })).toEqual({
+      appPassword: 'ledger_app_local',
+      workerPassword: 'ledger-local-worker',
+    });
+    expect(() => migrationRolePasswords({ LEDGER_ENV: 'staging' })).toThrow(/LEDGER_APP_PASSWORD/);
+    expect(() => migrationRolePasswords({ LEDGER_ENV: 'production' })).toThrow(/LEDGER_APP_PASSWORD/);
+    expect(() => migrationRolePasswords({ NODE_ENV: 'production' })).toThrow(/LEDGER_APP_PASSWORD/);
   });
 });
 

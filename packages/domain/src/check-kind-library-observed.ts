@@ -436,7 +436,7 @@ interface FlightRead {
 }
 
 interface Problem {
-  code: 'status' | 'not_started' | 'expired' | 'no_interval' | 'other_place' | 'ceiling_below';
+  code: 'status' | 'not_started' | 'expired' | 'no_interval' | 'other_place' | 'invalid_area' | 'ceiling_below';
   words: string;
 }
 
@@ -449,6 +449,7 @@ interface Assessed {
   ceilingMeters: number | null;
   positionsOutside: number;
   outside: CheckObservation[];
+  areaCompared: boolean;
 }
 
 function pointOf(observation: CheckObservation): Point | undefined {
@@ -583,6 +584,7 @@ function assessAuthorization(
   }
   const area = observationField(report, 'values.area.boundary');
   let positionsOutside = 0;
+  let areaCompared = false;
   const outside: CheckObservation[] = [];
   if (flight.basis === 'planned')
     notes.push('The plan states no place, so whether its area covers the flight is not compared.');
@@ -600,8 +602,12 @@ function assessAuthorization(
       flight.positions.map((item) => item.point),
     );
     if (!distances)
-      notes.push('Its area is not one the rule can place positions in, so the place flown is not compared.');
+      problems.push({
+        code: 'invalid_area',
+        words: 'states an area the rule cannot place positions in',
+      });
     else {
+      areaCompared = true;
       const beyond = distances.flatMap((distance, index) => (distance > 0 ? [{ distance, index }] : []));
       positionsOutside = beyond.length;
       outside.push(...beyond.slice(0, 20).map((item) => flight.positions[item.index]!.observation));
@@ -624,7 +630,7 @@ function assessAuthorization(
       code: 'ceiling_below',
       words: `its ceiling, ${shown(ceilingMeters, 'm', params.textUnit)} above ground level, is below the ${flight.height.describes}, ${shown(flight.height.meters, 'm', params.textUnit)}`,
     });
-  return { id, report, status, problems, notes, ceilingMeters, positionsOutside, outside };
+  return { id, report, status, problems, notes, ceilingMeters, positionsOutside, outside, areaCompared };
 }
 
 const authorizationDetails = [
@@ -779,7 +785,7 @@ export const authorizationCoversFlightV1: CheckKind<AuthorizationCoversFlightPar
           ? ''
           : `, with a ceiling of ${shown(supporting.ceilingMeters, 'm', params.textUnit)} above ground level`;
       const summary =
-        `Authorization ${supporting.id}, reported ${supporting.status} at ${supporting.report.occurredAt}, covers the flight${flight.basis === 'flown' ? ' and every flown position' : flight.basis === 'recorded' ? '’s recorded takeoff to landing' : '’s planned window'}${ceiling}. ${basisWords}${heightWords} ${supporting.notes.join(' ')}`.trim();
+        `Authorization ${supporting.id}, reported ${supporting.status} at ${supporting.report.occurredAt}, covers the flight${flight.basis === 'flown' ? (supporting.areaCompared ? ' and every flown position' : '’s flown window') : flight.basis === 'recorded' ? '’s recorded takeoff to landing' : '’s planned window'}${ceiling}. ${basisWords}${heightWords} ${supporting.notes.join(' ')}`.trim();
       return result('supported', 'pass', 'authorization_covers', summary, [supporting.report, ...evidence], details);
     }
     const named = assessed.map((item) => `${item.id}: ${list(item.problems.map((problem) => problem.words))}.`);

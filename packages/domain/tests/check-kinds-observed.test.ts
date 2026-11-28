@@ -513,4 +513,18 @@ describe('authorization.covers-flight@1', () => {
       details: { authorizationId: 'AUTH-1' },
     });
   });
+
+  it('needs attention for a malformed area boundary and does not claim every flown position is covered when no area is stated', () => {
+    const flown = newestFirst([5, 30].map((minute) => position(minute, { meters: 100, datum: 'takeoff_point' })));
+    const malformed = authorization({ area: { boundary: [] } });
+    expect(run({ authorizations: [malformed], plan: [planned()], flown })).toMatchObject({
+      outcome: 'attention',
+      details: { problem: 'invalid_area' },
+    });
+    const noArea = authorization({ area: {} });
+    const passed = run({ authorizations: [noArea], plan: [planned()], flown });
+    expect(passed).toMatchObject({ outcome: 'pass', reasonCode: 'authorization_covers' });
+    expect(passed.summary).not.toContain('and every flown position');
+    expect(passed.summary).toContain('states no area');
+  });
 });

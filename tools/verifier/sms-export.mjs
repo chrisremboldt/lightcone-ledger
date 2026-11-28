@@ -315,7 +315,7 @@ export function verifySmsExport(bundle, options = {}) {
   const { decisions, signatures } = verifySignatures(bundle, versions, attachments);
   verifyAcknowledgements(bundle, decisions);
   return {
-    status: 'verified',
+    status: options.expectedManifestDigest ? 'verified' : 'internally_consistent',
     format: SMS_EXPORT_FORMAT,
     exportId: manifest.exportId,
     tenantId: manifest.tenantId,

@@ -1,5 +1,6 @@
+import { existsSync, realpathSync } from 'node:fs';
+import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
-import { resolve } from 'node:path';
 import { Value } from '@sinclair/typebox/value';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -98,9 +99,31 @@ export interface McpServerOptions {
   fetcher?: typeof fetch;
 }
 
+/** Resolves a tool's file path and refuses anything that escapes the server's folder, lexically or via symlinks. */
+function confinePath(folder: string, target: string): string {
+  if (target.includes('\0')) throw new UsageError('File paths must not contain null bytes.');
+  const base = resolve(folder);
+  const root = existsSync(base) ? realpathSync(base) : base;
+  const resolved = resolve(root, target);
+  const inside = (candidate: string) => {
+    const diff = relative(root, candidate);
+    return !diff.startsWith('..') && !isAbsolute(diff);
+  };
+  if (!inside(resolved)) throw new UsageError('File paths must stay inside the folder the MCP server was started in.');
+  let cursor = resolved;
+  while (!existsSync(cursor)) {
+    const parent = dirname(cursor);
+    if (parent === cursor) break;
+    cursor = parent;
+  }
+  if (existsSync(cursor) && !inside(realpathSync(cursor)))
+    throw new UsageError('File paths must stay inside the folder the MCP server was started in.');
+  return resolved;
+}
+
 export function createMcpServer(options: McpServerOptions): Server {
   const client = new LedgerClient(options.connection.apiUrl, options.connection.token, options.fetcher);
-  const files: ToolFiles = { path: (relative) => resolve(options.folder, relative), folder: options.folder };
+  const files: ToolFiles = { path: (target) => confinePath(options.folder, target), folder: options.folder };
   const server = new Server(
     { name: 'ledger', title: 'Lightcone Ledger', version: '0.1.0' },
     { capabilities: { tools: {} }, instructions: MCP_INSTRUCTIONS },

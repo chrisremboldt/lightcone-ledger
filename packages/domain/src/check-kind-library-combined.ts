@@ -950,8 +950,12 @@ export const localDaysTotalV1: CheckKind<LocalDaysTotalParams> = {
         return at >= from && at < to;
       }
       const start = utcMillis(observation.interval?.start);
+      if (start === undefined) {
+        const at = Date.parse(spanStart(observation));
+        return at >= from && at < to;
+      }
       const end = utcMillis(observation.interval?.end);
-      return start !== undefined && start < to && (observation.interval?.end === undefined || (end ?? to) > from);
+      return start < to && (observation.interval?.end === undefined || (end ?? to) > from);
     });
     const zones = params.timeZoneField
       ? inWindow.filter((observation) => {
@@ -982,17 +986,19 @@ export const localDaysTotalV1: CheckKind<LocalDaysTotalParams> = {
         ? recordedSegment(observation, 'none') === undefined
         : params.measure === 'sum' && !isNumber(observationField(observation, params.field!)),
     );
-    if (unvalued.length)
+    if (unvalued.length) {
+      const missingStart = hours && unvalued.some((item) => utcMillis(item.interval?.start) === undefined);
       return result(
         'insufficient',
         'attention',
         hours ? 'interval_end_missing' : 'value_missing',
         hours
-          ? `${unvalued.length} interval(s) in the window have no valid end: ${unvalued.map((item) => item.id).join(', ')}.`
+          ? `${unvalued.length} interval(s) in the window have no valid ${missingStart ? 'start and end' : 'end'}: ${unvalued.map((item) => item.id).join(', ')}.`
           : `${unvalued.length} observation(s) in the window record no value for ${labelOf(params.field!, unvalued, params.select)}: ${unvalued.map((item) => item.id).join(', ')}.`,
         unvalued,
         details,
       );
+    }
     const segments = hours ? merged(inWindow.map((observation) => recordedSegment(observation, 'none')!)) : [];
     const measured = (day: LocalDay): number => {
       if (hours) {

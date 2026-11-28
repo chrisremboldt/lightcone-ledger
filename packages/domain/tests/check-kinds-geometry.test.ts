@@ -153,15 +153,25 @@ describe('position.in-area with a circle', () => {
     });
   });
 
-  it('compares a height only where the position states one in the stated datum', () => {
+  it('compares a height only where the position states one in the stated datum, and is insufficient when none do', () => {
     const params = { maxHeightMeters: 120, heightDatum: 'wgs84_ellipsoid' };
+    const low = fix(moved(center, 100), 0, { quality: 'good' }, { meters: 90, datum: 'wgs84_ellipsoid' });
     const high = fix(moved(center, 100), 0, { quality: 'good' }, { meters: 150, datum: 'wgs84_ellipsoid' });
     const otherDatum = fix(moved(center, 100), 1, { quality: 'good' }, { meters: 150, datum: 'above_takeoff' });
     expect(run(params, [high])).toMatchObject({ outcome: 'attention' });
     expect(run(params, [high]).details).toMatchObject({ maxHeightAboveLimitMeters: 30, heightsUnchecked: 0 });
     const unchecked = run(params, [otherDatum]);
-    expect(unchecked).toMatchObject({ outcome: 'pass' });
+    expect(unchecked).toMatchObject({
+      evidenceState: 'insufficient',
+      outcome: 'pending',
+      reasonCode: 'heights_unchecked',
+    });
     expect(unchecked.details).toMatchObject({ heightsUnchecked: 1 });
+    expect(unchecked.summary).toContain('was not checked');
+    const partial = run(params, [low, otherDatum]);
+    expect(partial).toMatchObject({ outcome: 'pass', reasonCode: 'positions_inside' });
+    expect(partial.details).toMatchObject({ heightsUnchecked: 1 });
+    expect(partial.summary).toContain('1 of 2 usable position(s) stated no height');
   });
 
   it('counts an excursion only after enough consecutive positions, or long enough', () => {

@@ -157,16 +157,25 @@ export async function assertApplicationRole(pool: Pool): Promise<void> {
 export async function assertWorkerRole(pool: Pool): Promise<void> {
   await assertRuntimeRole(pool, 'ledger_worker');
 }
+export function migrationRolePasswords(env: NodeJS.ProcessEnv = process.env): {
+  appPassword: string;
+  workerPassword: string;
+} {
+  const ledgerEnv = env.LEDGER_ENV || (env.NODE_ENV === 'production' ? 'staging' : 'local');
+  const localDefaults = ledgerEnv === 'local' || ledgerEnv === 'test';
+  const appPassword =
+    env.DATABASE_APP_PASSWORD ?? env.LEDGER_APP_PASSWORD ?? (localDefaults ? 'ledger_app_local' : undefined);
+  if (!appPassword) throw new Error('LEDGER_APP_PASSWORD is required to create the non-owner application role');
+  const workerPassword = env.DATABASE_WORKER_PASSWORD ?? (localDefaults ? 'ledger-local-worker' : undefined);
+  if (!workerPassword) throw new Error('DATABASE_WORKER_PASSWORD is required to create the non-owner worker role');
+  return { appPassword, workerPassword };
+}
 export async function migrate(pool: Pool): Promise<void> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     await client.query("SELECT pg_advisory_xact_lock(hashtext('ledger:migrations'))");
-    const password =
-      process.env.DATABASE_APP_PASSWORD ??
-      process.env.LEDGER_APP_PASSWORD ??
-      (process.env.LEDGER_ENV === 'staging' ? undefined : 'ledger_app_local');
-    if (!password) throw new Error('LEDGER_APP_PASSWORD is required to create the non-owner application role');
+    const { appPassword: password, workerPassword } = migrationRolePasswords();
     const exists = await client.query("SELECT 1 FROM pg_roles WHERE rolname='ledger_app'");
     if (!exists.rowCount)
       await client.query(
@@ -174,10 +183,6 @@ export async function migrate(pool: Pool): Promise<void> {
           password.replaceAll("'", "''") +
           "'",
       );
-    const workerPassword =
-      process.env.DATABASE_WORKER_PASSWORD ??
-      (process.env.LEDGER_ENV === 'staging' ? undefined : 'ledger-local-worker');
-    if (!workerPassword) throw new Error('DATABASE_WORKER_PASSWORD is required to create the non-owner worker role');
     if (!(await client.query("SELECT 1 FROM pg_roles WHERE rolname='ledger_worker'")).rowCount)
       await client.query(
         "CREATE ROLE ledger_worker LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE INHERIT NOBYPASSRLS PASSWORD '" +

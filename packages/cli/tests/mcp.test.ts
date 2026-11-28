@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TSchema } from '@sinclair/typebox';
@@ -157,6 +157,37 @@ describe('The MCP server', () => {
       await expect(client.callTool({ name, arguments: extra }), name).rejects.toThrow(/does not take these arguments/);
     expect(quiet.sent).toEqual([]);
     await client.close();
+  });
+
+  it('refuses file paths that escape the server folder via traversal, absolute paths or symlinks', async () => {
+    const outside = mkdtempSync(join(tmpdir(), 'ledger-mcp-outside-'));
+    const secretFile = join(outside, 'outside.csv');
+    writeFileSync(secretFile, 'subjectId\nAC-1\n');
+    writeFileSync(join(folder, 'escape-input.json'), JSON.stringify(gutmaMessage()));
+    symlinkSync(secretFile, join(folder, 'escape-link.csv'));
+    symlinkSync(outside, join(folder, 'escape-dir'));
+    const quiet = fakeApi({});
+    const client = await connected(quiet.fetcher);
+    try {
+      for (const badPath of ['../outside.csv', secretFile, 'escape-link.csv', 'escape-dir/outside.csv']) {
+        const result = await client.callTool({
+          name: 'start_mapping',
+          arguments: { recordType: 'flight.record', exportFile: badPath },
+        });
+        expect(result.isError, badPath).toBe(true);
+        expect(JSON.stringify(result.content), badPath).toContain('stay inside the folder');
+      }
+      const writeEscape = await client.callTool({
+        name: 'read_flight_log',
+        arguments: { log: 'escape-input.json', out: 'escape-dir/out.csv' },
+      });
+      expect(writeEscape.isError).toBe(true);
+      expect(existsSync(join(outside, 'out.csv'))).toBe(false);
+      expect(quiet.sent).toEqual([]);
+    } finally {
+      await client.close();
+      rmSync(outside, { recursive: true, force: true });
+    }
   });
 
   it('reads a GUTMA flight log as the command line does, writes the CSV beside it and sends nothing', async () => {
