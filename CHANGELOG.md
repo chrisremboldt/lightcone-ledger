@@ -27,6 +27,8 @@ Each release has a section here. Its **Upgrading** part says what a deployment d
 - An adapter for DJI FlightHub 2's public cloud, `dji-flighthub2-flights`, run with `pnpm adapter:run`: each completed flight task read from the HTTP interface as a flight report with its start and completion times, and its track as positions once a person has stated the unit of the track's timestamps (`--point-times`), with the original bytes; and a guide to pointing FlightHub Sync's forwarded telemetry at the broker the existing aircraft and dock adapters read. Built from the published documentation and run against an emulator only, never against a real project: test it against your own before any operational use.
 - A checklist as a record type a pack declares, worked in `examples/preflight-checklist`: a declared field may carry a `heading` that starts a section of the entry form, and `value.one-of` version 2 reads a list of fields in one rule and names each that fails.
 
+- Causes and contributing factors on an investigation and on an assessment of a new or changed system: each a statement in the organization's own words with an id (`C1`), named by the findings it is behind and by the action that addresses it, covered by the record's signature, kept with a closed action, and read from a safety assurance file (`causes`, a finding's `causes`, an action's `cause`). A database made before is used as it is.
+
 ### Fixed
 
 - The Ledger Lite check (`infra/verify-deployment/check-lite.mjs`) gives Ledger the pack folder the Lite file names; without it Ledger refused to start, so the check could never pass. The guides now say what was run from the published image.

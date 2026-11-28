@@ -392,4 +392,55 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('Safety records brought in 
     expect(said).not.toContain('Casey Example');
     expect(said).not.toContain('antenna connector loose');
   });
+
+  it('drafts an investigation with its causes, the causes behind a finding and the cause an action addresses', async () => {
+    const service = (
+      await setUpCredential(admin, {
+        tenantId,
+        principal: 'Investigation drafting agent',
+        label: 'Coding agent',
+        add: { kind: 'service', capabilities: ['sms:read', 'sms:write'], observationGrants: [] },
+      })
+    ).credential.secret;
+    const file = join(scratch, 'investigation.yaml');
+    writeFileSync(
+      file,
+      `id: ERS-INV-2026-1
+title: Hard landing of RIDGE-AC-1
+owner: Avery Example
+type: occurrence_investigation
+performedOn: 2026-03-04
+occurredOn: 2026-03-02
+scope: The hard landing of RIDGE-AC-1 at the north pad.
+examined: The flight record, the battery log and the preflight checklist of the flight.
+causes:
+  - { id: C1, kind: cause, statement: The battery was below the stated minimum at takeoff. }
+  - { id: C2, kind: contributing_factor, statement: The checklist has no line for the battery level. }
+findings:
+  - { id: F1, text: The aircraft took off with a battery at 31 percent., causes: [C1, C2] }
+actions:
+  - { id: A1, what: Add the battery level to the checklist., owner: Avery Example, due: 2026-04-15, finding: F1, cause: C2 }
+`,
+    );
+    expect(await ok(service, 'safety', 'check', 'assurance', file)).toContain(
+      'Safety assurance record ERS-INV-2026-1: would open a draft safety assurance record with 2 causes or contributing factors, 1 findings and 1 actions, to be signed by a person',
+    );
+    expect(await byReference(service, 'assurance', 'ERS-INV-2026-1')).toEqual([]);
+    await ok(service, 'safety', 'draft', 'assurance', file);
+    const [drafted] = await byReference(service, 'assurance', 'ERS-INV-2026-1');
+    const detail = await read<SmsRecordDetailResponse>(service, `/v1/sms/records/${drafted!.id}`);
+    expect(detail.current.body).toMatchObject({
+      causes: [
+        { id: 'C1', kind: 'cause', statement: 'The battery was below the stated minimum at takeoff.' },
+        { id: 'C2', kind: 'contributing_factor', statement: 'The checklist has no line for the battery level.' },
+      ],
+      findings: [{ id: 'F1', causeIds: ['C1', 'C2'] }],
+      actions: [{ id: 'A1', findingId: 'F1', causeId: 'C2' }],
+    });
+    expect(detail.assurance!.actions).toMatchObject([{ id: 'A1', state: 'proposed', causeId: 'C2' }]);
+    // The same file again opens nothing.
+    expect(await ok(service, 'safety', 'draft', 'assurance', file)).toContain(
+      'Safety assurance record ERS-INV-2026-1: on file as',
+    );
+  });
 });

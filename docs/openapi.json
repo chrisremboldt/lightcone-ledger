@@ -142224,6 +142224,47 @@
                                     "description": "What it looked at: processes, records, flights, places or people.",
                                     "type": "string"
                                   },
+                                  "causes": {
+                                    "minItems": 1,
+                                    "maxItems": 50,
+                                    "description": "Causes and contributing factors, on the types that list them. A record with none leaves this out.",
+                                    "type": "array",
+                                    "items": {
+                                      "additionalProperties": false,
+                                      "description": "A cause or a contributing factor: the result of whatever method the organization uses, as a statement findings and actions can name.",
+                                      "type": "object",
+                                      "required": [
+                                        "id",
+                                        "kind",
+                                        "statement"
+                                      ],
+                                      "properties": {
+                                        "id": {
+                                          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$",
+                                          "type": "string"
+                                        },
+                                        "kind": {
+                                          "anyOf": [
+                                            {
+                                              "const": "cause",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "const": "contributing_factor",
+                                              "type": "string"
+                                            }
+                                          ]
+                                        },
+                                        "statement": {
+                                          "minLength": 1,
+                                          "maxLength": 2000,
+                                          "pattern": "\\S",
+                                          "description": "The cause or contributing factor, in the person’s own words.",
+                                          "type": "string"
+                                        }
+                                      }
+                                    }
+                                  },
                                   "findings": {
                                     "maxItems": 50,
                                     "type": "array",
@@ -142244,6 +142285,16 @@
                                           "maxLength": 4000,
                                           "pattern": "\\S",
                                           "type": "string"
+                                        },
+                                        "causeIds": {
+                                          "minItems": 1,
+                                          "maxItems": 50,
+                                          "description": "The causes behind the finding.",
+                                          "type": "array",
+                                          "items": {
+                                            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$",
+                                            "type": "string"
+                                          }
                                         }
                                       }
                                     }
@@ -142253,7 +142304,7 @@
                                     "type": "array",
                                     "items": {
                                       "additionalProperties": false,
-                                      "description": "An action the record sets: what is to be done, by whom, by when, and optionally the finding it answers.",
+                                      "description": "An action the record sets: what is to be done, by whom, by when, and optionally the finding it answers and the cause it addresses.",
                                       "type": "object",
                                       "required": [
                                         "id",
@@ -142284,6 +142335,10 @@
                                           "type": "string"
                                         },
                                         "findingId": {
+                                          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$",
+                                          "type": "string"
+                                        },
+                                        "causeId": {
                                           "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$",
                                           "type": "string"
                                         }
@@ -144463,6 +144518,47 @@
                                     "description": "What it looked at: processes, records, flights, places or people.",
                                     "type": "string"
                                   },
+                                  "causes": {
+                                    "minItems": 1,
+                                    "maxItems": 50,
+                                    "description": "Causes and contributing factors, on the types that list them. A record with none leaves this out.",
+                                    "type": "array",
+                                    "items": {
+                                      "additionalProperties": false,
+                                      "description": "A cause or a contributing factor: the result of whatever method the organization uses, as a statement findings and actions can name.",
+                                      "type": "object",
+                                      "required": [
+                                        "id",
+                                        "kind",
+                                        "statement"
+                                      ],
+                                      "properties": {
+                                        "id": {
+                                          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$",
+                                          "type": "string"
+                                        },
+                                        "kind": {
+                                          "anyOf": [
+                                            {
+                                              "const": "cause",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "const": "contributing_factor",
+                                              "type": "string"
+                                            }
+                                          ]
+                                        },
+                                        "statement": {
+                                          "minLength": 1,
+                                          "maxLength": 2000,
+                                          "pattern": "\\S",
+                                          "description": "The cause or contributing factor, in the person’s own words.",
+                                          "type": "string"
+                                        }
+                                      }
+                                    }
+                                  },
                                   "findings": {
                                     "maxItems": 50,
                                     "type": "array",
@@ -144483,6 +144579,16 @@
                                           "maxLength": 4000,
                                           "pattern": "\\S",
                                           "type": "string"
+                                        },
+                                        "causeIds": {
+                                          "minItems": 1,
+                                          "maxItems": 50,
+                                          "description": "The causes behind the finding.",
+                                          "type": "array",
+                                          "items": {
+                                            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$",
+                                            "type": "string"
+                                          }
                                         }
                                       }
                                     }
@@ -144492,7 +144598,7 @@
                                     "type": "array",
                                     "items": {
                                       "additionalProperties": false,
-                                      "description": "An action the record sets: what is to be done, by whom, by when, and optionally the finding it answers.",
+                                      "description": "An action the record sets: what is to be done, by whom, by when, and optionally the finding it answers and the cause it addresses.",
                                       "type": "object",
                                       "required": [
                                         "id",
@@ -144523,6 +144629,10 @@
                                           "type": "string"
                                         },
                                         "findingId": {
+                                          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$",
+                                          "type": "string"
+                                        },
+                                        "causeId": {
                                           "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$",
                                           "type": "string"
                                         }

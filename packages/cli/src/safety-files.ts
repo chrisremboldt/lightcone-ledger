@@ -1,6 +1,7 @@
 import { parse as parseYaml } from 'yaml';
 import {
   assuranceBodyProblems,
+  assuranceCauseKindValues,
   assuranceTypeValues,
   documentTypeValues,
   recordedReportChannelValues,
@@ -536,6 +537,7 @@ const assuranceKeys = [
   'completedOn',
   'scope',
   'examined',
+  'causes',
   'findings',
   'actions',
   'occurredOn',
@@ -558,23 +560,40 @@ export function readAssurance(content: string, path: string, context: FileContex
   ];
   if (!(assuranceTypeValues as readonly string[]).includes(type))
     problems.push(`Give the type: one of ${assuranceTypeValues.join(', ')}.`);
+  const causes = list(values.causes).map((entry) => {
+    const item = (entry ?? {}) as Record<string, unknown>;
+    return { id: text(item.id), kind: text(item.kind) || 'cause', statement: text(item.statement) };
+  });
   const findings = list(values.findings).map((entry) => {
     const item = (entry ?? {}) as Record<string, unknown>;
-    return { id: text(item.id), text: text(item.text) };
+    const behind = list(item.causes).map(text).filter(Boolean);
+    return { id: text(item.id), text: text(item.text), ...(behind.length ? { causeIds: behind } : {}) };
   });
   const actions = list(values.actions).map((entry) => {
     const item = (entry ?? {}) as Record<string, unknown>;
     const actionOwner = personId(context, text(item.owner), `owner of action ${text(item.id)}`);
     if (actionOwner.problem) problems.push(actionOwner.problem);
     const finding = text(item.finding);
+    const cause = text(item.cause);
     return {
       id: text(item.id),
       what: text(item.what),
       ownerId: actionOwner.id ?? '',
       dueOn: text(item.due),
       ...(finding ? { findingId: finding } : {}),
+      ...(cause ? { causeId: cause } : {}),
     };
   });
+  for (const cause of causes)
+    problems.push(
+      ...(/^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$/.test(cause.id)
+        ? []
+        : [`A cause's id is up to 20 letters and digits, such as C1: ${cause.id || '(none)'}.`]),
+      ...((assuranceCauseKindValues as readonly string[]).includes(cause.kind)
+        ? []
+        : [`Give the kind of cause ${cause.id}: one of ${assuranceCauseKindValues.join(', ')}.`]),
+      ...lengthProblem(`the statement of cause ${cause.id}`, cause.statement, 2000),
+    );
   for (const finding of findings)
     problems.push(
       ...(/^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$/.test(finding.id)
@@ -596,6 +615,7 @@ export function readAssurance(content: string, path: string, context: FileContex
     ...optional('completedOn'),
     scope: text(values.scope),
     examined: text(values.examined),
+    ...(causes.length ? { causes } : {}),
     findings,
     actions,
     ...optional('occurredOn'),
@@ -766,6 +786,10 @@ The text of the document, as it is in force.
   assurance: {
     file: 'audit.yaml',
     text: `# A safety assurance record: an audit, a review or an investigation, with its findings and the actions it sets.
+# An investigation or an assessment of a change may also list causes, each a cause or a contributing_factor:
+#   causes:
+#     - { id: C1, kind: cause, statement: The checklist had no line for the signature. }
+# A finding names the causes behind it with causes: [C1], and an action the cause it addresses with cause: C1.
 id: IA-1
 title: Internal audit 1
 owner: Avery Example

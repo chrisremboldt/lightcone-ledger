@@ -239,6 +239,22 @@ actions:
 
 `type` is one of `audit`, `program_evaluation`, `occurrence_investigation`, `noncompliance_investigation`, `management_review`, `change_assessment`, `hazard_notice_sent` or `hazard_notice_received`; some ask for one more value ([Safety assurance records](../design/assurance-records.md)).
 
+An investigation (either type) and an assessment of a change may also list what caused the event and what contributed to it, in the organization's own words, whatever method it used to find them. A finding names the causes behind it, and an action the cause it addresses:
+
+```yaml
+type: occurrence_investigation
+occurredOn: 2026-03-02
+causes:
+  - { id: C1, kind: cause, statement: The battery was below the stated minimum at takeoff. }
+  - { id: C2, kind: contributing_factor, statement: The preflight checklist has no line for the battery level. }
+findings:
+  - { id: F1, text: The aircraft took off with a battery at 31 percent., causes: [C1, C2] }
+actions:
+  - { id: A1, what: Add the battery level to the preflight checklist., owner: Rowan Example, due: 2026-04-15, finding: F1, cause: C2 }
+```
+
+`kind` is `cause` or `contributing_factor`; left out, it is `cause`. The other types list no causes, and a file that gives them one is refused. `safety check` counts the causes it read, and `safety close-action` prints the cause the action addresses.
+
 ```sh
 pnpm ledger safety draft assurance examples/first-operator/safety/internal-audit.yaml
 pnpm ledger safety sign ERS-IA-2026-1 --reason "The audit as completed"                      # a person who may adopt; signed

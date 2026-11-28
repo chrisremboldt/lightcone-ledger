@@ -1245,6 +1245,18 @@
 .assurance-item:last-of-type {
   border-bottom: 0;
 }
+.assurance-causes-behind {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.assurance-causes-behind legend {
+  padding: 0;
+  font-weight: 400;
+}
 .assurance-list {
   display: grid;
   gap: 10px;

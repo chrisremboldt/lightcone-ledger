@@ -130,6 +130,55 @@ describe('safety files', () => {
     expect(read('assurance', 'management-review.yaml').items[0]!.problems).toEqual([]);
   });
 
+  it('reads an investigation with its causes, the causes behind a finding and the cause an action addresses', () => {
+    const file = `id: INV-1
+title: Hard landing of RIDGE-AC-1
+owner: Avery Example
+type: occurrence_investigation
+performedOn: 2026-11-20
+occurredOn: 2026-11-18
+scope: The hard landing of RIDGE-AC-1.
+examined: The flight record and the battery log.
+causes:
+  - { id: C1, kind: cause, statement: The battery was below the stated minimum at takeoff. }
+  - { id: C2, kind: contributing_factor, statement: The checklist has no line for the battery level. }
+  - { id: C3, statement: The spare battery was at the other site. }
+findings:
+  - { id: F1, text: The aircraft took off at 31 percent., causes: [C1, C2] }
+actions:
+  - { id: A1, what: Add the line., owner: Rowan Example, due: 2026-12-15, finding: F1, cause: C2 }
+`;
+    const item = readSafetyFile('assurance', file, 'investigation.yaml', context).items[0]!;
+    expect(item.problems).toEqual([]);
+    expect(item.draft!.body).toMatchObject({
+      causes: [
+        { id: 'C1', kind: 'cause', statement: 'The battery was below the stated minimum at takeoff.' },
+        { id: 'C2', kind: 'contributing_factor', statement: 'The checklist has no line for the battery level.' },
+        { id: 'C3', kind: 'cause', statement: 'The spare battery was at the other site.' },
+      ],
+      findings: [{ id: 'F1', causeIds: ['C1', 'C2'] }],
+      actions: [{ id: 'A1', ownerId: 'person-rowan', findingId: 'F1', causeId: 'C2' }],
+    });
+    const wrong = readSafetyFile(
+      'assurance',
+      file.replace('kind: contributing_factor', 'kind: root').replace('cause: C2 }', 'cause: C8 }'),
+      'investigation.yaml',
+      context,
+    ).items[0]!;
+    expect(wrong.draft).toBeUndefined();
+    expect(wrong.problems).toEqual([
+      'Give the kind of cause C2: one of cause, contributing_factor.',
+      'Action A1 addresses cause C8, which this record does not hold.',
+    ]);
+    const audit = readSafetyFile(
+      'assurance',
+      file.replace('type: occurrence_investigation', 'type: audit').replace(/occurredOn: .*\n/, ''),
+      'audit.yaml',
+      context,
+    ).items[0]!;
+    expect(audit.problems).toEqual(['An audit of operational processes and systems does not record causes.']);
+  });
+
   it('reads a report and never quotes it in a problem', () => {
     const report = read('report', 'safety-report-SR-1.md').items[0]!;
     expect(report.problems).toEqual([]);

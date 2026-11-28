@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import {
+  assuranceCauseKindWords,
   REAUTHENTICATION_HEADER,
+  type AssuranceBody,
   type Command,
   type CommandResponse,
   type CurrentPrincipalResponse,
@@ -408,8 +410,10 @@ function draftWords(item: DraftItem): string {
   if (draft.kind === 'hazard') return 'an identified hazard, to be assessed by a person';
   if (draft.kind === 'control') return `a proposed control on hazard ${item.hazardReference}`;
   if (draft.kind === 'document') return 'a draft document revision, to be reviewed, adopted and issued by a person';
-  if (draft.kind === 'assurance')
-    return `a draft safety assurance record with ${draft.body.findings.length} findings and ${draft.body.actions.length} actions, to be signed by a person`;
+  if (draft.kind === 'assurance') {
+    const causes = draft.body.causes?.length ?? 0;
+    return `a draft safety assurance record with ${causes ? `${causes} causes or contributing factors, ` : ''}${draft.body.findings.length} findings and ${draft.body.actions.length} actions, to be signed by a person`;
+  }
   return 'a received safety report';
 }
 
@@ -831,7 +835,11 @@ export async function runSafety(context: Context, request: SafetyRequest): Promi
         request,
         shown,
         'Closing an action',
-        [`Close: action ${action.id} of ${recordName(shown.record)}: ${action.what}`, `Owner: ${action.owner.name}.`],
+        [
+          `Close: action ${action.id} of ${recordName(shown.record)}: ${action.what}`,
+          `Owner: ${action.owner.name}.`,
+          ...addressedCause(shown, action.causeId),
+        ],
         (note) => ({ kind: 'action.close', note, actionId: action.id }),
       );
     }
@@ -841,6 +849,14 @@ export async function runSafety(context: Context, request: SafetyRequest): Promi
         `Unknown command: safety ${request.verb ?? '(none)'}. pnpm ledger --help lists the safety commands.`,
       );
   }
+}
+
+/** The cause an action addresses, as a line, when it names one the record holds. */
+function addressedCause(shown: SmsRecordDetailResponse, causeId: string | null): string[] {
+  const cause = (shown.current.body as AssuranceBody).causes?.find((candidate) => candidate.id === causeId);
+  return cause
+    ? [`Addresses ${assuranceCauseKindWords[cause.kind].toLowerCase()} ${cause.id}: ${cause.statement}`]
+    : [];
 }
 
 function instantFrom(text: string, zone: string): string {

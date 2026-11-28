@@ -758,7 +758,7 @@ export interface SmsAssuranceSignOutcome {
 export interface SmsActionCloseOutcome {
   actionId: string;
   /** The action as the signed version that set it holds it. */
-  action: { what: string; ownerId: string; dueOn: string; findingId: string | null };
+  action: { what: string; ownerId: string; dueOn: string; findingId: string | null; causeId: string | null };
   setIn: { versionNumber: number; bodyDigest: string };
 }
 export interface SmsDocumentReviewOutcome {
@@ -1043,6 +1043,8 @@ export interface SmsAssuranceActionView {
   owner: SmsPersonRef;
   dueOn: string;
   findingId: string | null;
+  /** The cause or contributing factor the action addresses. */
+  causeId: string | null;
   /** proposed: on a version no one has signed yet; open: set by a signature; closed: what was done is recorded. */
   state: 'proposed' | 'open' | 'closed';
   overdue: boolean;

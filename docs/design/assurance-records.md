@@ -32,8 +32,8 @@ Every type records:
 - **performed**: the date the activity was done (`performedOn`), or the dates it ran (`performedOn` to `completedOn`). Neither may be in the future.
 - **scope**: what it covered.
 - **examined**: what it looked at: the processes, records, flights, places or people.
-- **findings**: what it found, each with a short id (`F1`, `F2`) and its text. None is allowed: an audit can find nothing.
-- **actions**: what it set, each with a short id (`A1`), what is to be done, an owner (an active person of the organization) and a due date. An action may name the finding it answers.
+- **findings**: what it found, each with a short id (`F1`, `F2`) and its text. None is allowed: an audit can find nothing. A finding may name the causes behind it (`causeIds`).
+- **actions**: what it set, each with a short id (`A1`), what is to be done, an owner (an active person of the organization) and a due date. An action may name the finding it answers (`findingId`) and the cause it addresses (`causeId`).
 
 The type selects the fields the form asks for, beside those:
 
@@ -43,8 +43,11 @@ The type selects the fields the form asks for, beside those:
 | `occurrence_investigation`, `noncompliance_investigation` | the safety report it started from, optional (`fromReport`) |
 | `change_assessment` | the system or change described (`system`, required) |
 | `hazard_notice_sent`, `hazard_notice_received` | the other organization (`counterpart`, required) |
+| `occurrence_investigation`, `noncompliance_investigation`, `change_assessment` | causes and contributing factors, optional (`causes`) |
 
-One validation function (`assuranceBodyProblems` in the contracts) is used by the web form and by the domain, so a form never shows a record as ready that Ledger then refuses. It refuses a type-specific field on a type that does not ask for it, a missing required one, a duplicate finding or action id, an action naming a finding the record does not hold, dates in the future and a completion before the start.
+**Causes.** A cause has a short id (`C1`), a statement and a kind a person chooses from two words: `cause` or `contributing_factor`. The statement is the person's own: Ledger offers no list of categories, asks no chain of questions and draws no diagram. It gives the result of whatever method the organization uses a place to stand, as separate statements that a finding and an action can point at. The two investigations and the assessment of a change list them, because those are the records that ask why something happened or could; an audit, an evaluation, a review and a hazard notice do not, and a body of one of those types that carries causes is refused. A record with no causes leaves the list out, so there is one way to write "none" and a body's digest does not depend on which was chosen. The signature binds the version's body, so it covers the causes as it covers everything else, and the signing screen shows them. An export carries them in the record's body, with nothing added to its format.
+
+One validation function (`assuranceBodyProblems` in the contracts) is used by the web form and by the domain, so a form never shows a record as ready that Ledger then refuses. It refuses a type-specific field on a type that does not ask for it, a missing required one, causes on a type that lists none, a duplicate cause, finding or action id, a finding or an action naming a cause the record does not hold, an action naming a finding it does not hold, dates in the future and a completion before the start.
 
 **An investigation from a safety report** names the report in `fromReport`. Ledger checks that it is a report of the organization and writes a `derived_from` link to it. Nothing is copied from the report: the link shows the report's restricted title ("Safety report recorded 2026-03-04"), and the investigation stays an ordinary record that anyone who reads safety records can read. Opening one needs no permission to read reports; reading the report itself still does.
 
@@ -61,7 +64,7 @@ An action is **set** when a version listing it is signed. Actions on a draft tha
 
 - **Open** from the signature of the first version that lists it until it is closed.
 - **Owned** by the person it names. Changing the owner, the text or the due date of an open action is a revision, signed again. An open action that a later signed version no longer lists is no longer set; a closed one cannot be removed.
-- **Closed** with decision `action.close`: the action's id and what was done (the decision's note). The action's owner or the record's owner closes it, holding `sms:write` and `decision:write`. The outcome keeps the action as it was set (text, owner, due date, the version that set it) beside who closed it. Closing changes no version, so the signature stays current.
+- **Closed** with decision `action.close`: the action's id and what was done (the decision's note). The action's owner or the record's owner closes it, holding `sms:write` and `decision:write`. The outcome keeps the action as it was set (text, owner, due date, the finding it answers, the cause it addresses, the version that set it) beside who closed it. Closing changes no version, so the signature stays current. A later version must keep a closed action as it was closed, the cause it addresses included, so that cause stays in the record; its statement may still be reworded, since the closing names it by id.
 - **Overdue** when it is open after its due date. Days are the organization's own: an action due on a day is overdue from the start of the next day in the organization's time zone, and a date in the future is one after today there.
 
 The Safety home lists, for everyone who reads safety records, the open actions due in the next 30 days and the overdue ones, grouped by owner, overdue first.
@@ -112,7 +115,15 @@ No new lock is taken in a new place, so no new ordering test is needed.
 
 Nothing is rewritten and no old row needs changing.
 
-## 10. Not done here
+## 10. A check that an action worked: designed, not built
+
+An action is closed when it is done. Whether what was done had the effect intended is a second fact, recorded later by a person who went back and looked, and it has no place yet. The design, so that the next change does not have to find it again:
+
+- It is a decision of its own, `action.check`, on the assurance record, as the closing is: the action's id, the day the person looked, what they looked at, and one of three results (it had the effect intended; it did not; it could not be told yet, with a day to look again). It is recorded by a person who holds what closing needs (`sms:write` and `decision:write`, the action's owner or the record's owner), who may be the person who closed it: Ledger records who, and an organization that wants a second person says so in its own procedure. It changes no version, so the signature stays current, and it never reopens or edits the closed action. A check that found no effect is followed by a further action in the record's next version, which names the first by id.
+- An action may state a day by which its effect is to be checked. The Safety home would list checks due and overdue beside actions due, by owner, and the summary of a period would count closed actions with a check, with none, and with a check that found no effect.
+- **It needs a migration, which is why it is not built.** The table of decisions admits a decision on a safety record only when its kind is one of a list (the `decisions_target` check, last replaced in migration 0085). A new kind is refused by the database until a migration replaces that check with the same one plus `action.check`. Nothing else is needed: no table, no column, no change to a recorded row. The alternatives were weighed and left: keeping the check in the record's body would change a signed version or force a new signature for a fact recorded after it; keeping it only as a command in the journal would leave it out of the decisions an export carries and of the basis a decision pins; recording it under the closing's kind would make one kind mean two things.
+
+## 11. Not done here
 
 - A channel for anyone to submit a safety report, and the report's own procedure, are separate work.
 - Nothing fictional is seeded: an organization made with `pnpm org:create` has no assurance record until a person records one.

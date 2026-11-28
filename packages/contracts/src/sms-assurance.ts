@@ -35,6 +35,8 @@ export interface AssuranceTypeDefinition {
   recordClass: 'safety_assurance_output' | 'srm_output' | 'safety_communication';
   /** The type's own fields, each required or optional. */
   fields: Partial<Record<AssuranceTypeField, 'required' | 'optional'>>;
+  /** Whether a record of this type lists causes and contributing factors. */
+  causes?: true;
 }
 
 export const assuranceTypes: Record<AssuranceType, AssuranceTypeDefinition> = {
@@ -52,11 +54,13 @@ export const assuranceTypes: Record<AssuranceType, AssuranceTypeDefinition> = {
     title: 'Investigation of an incident or accident',
     recordClass: 'safety_assurance_output',
     fields: { occurredOn: 'required', fromReport: 'optional' },
+    causes: true,
   },
   noncompliance_investigation: {
     title: 'Investigation of a report of possible non-compliance',
     recordClass: 'safety_assurance_output',
     fields: { fromReport: 'optional' },
+    causes: true,
   },
   management_review: {
     title: 'Review of safety performance by the accountable executive',
@@ -67,6 +71,7 @@ export const assuranceTypes: Record<AssuranceType, AssuranceTypeDefinition> = {
     title: 'Assessment of a new or changed system',
     recordClass: 'srm_output',
     fields: { system: 'required' },
+    causes: true,
   },
   hazard_notice_sent: {
     title: 'Hazard notice sent to another organization',
@@ -80,10 +85,34 @@ export const assuranceTypes: Record<AssuranceType, AssuranceTypeDefinition> = {
   },
 };
 
-/** A finding or action id a person reads and types, such as F1 or A2. Unique within the record. */
+/** A cause, finding or action id a person reads and types, such as C1, F1 or A2. Unique among its own in the record. */
 export const AssuranceItemIdSchema = Type.String({ pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$' });
 
-export const AssuranceFindingSchema = strict({ id: AssuranceItemIdSchema, text: Text(4000) });
+export const assuranceCauseKindValues = ['cause', 'contributing_factor'] as const;
+export type AssuranceCauseKind = (typeof assuranceCauseKindValues)[number];
+/** What a person calls each kind of cause. */
+export const assuranceCauseKindWords: Record<AssuranceCauseKind, string> = {
+  cause: 'Cause',
+  contributing_factor: 'Contributing factor',
+};
+
+export const AssuranceCauseSchema = strict(
+  {
+    id: AssuranceItemIdSchema,
+    kind: literals(assuranceCauseKindValues),
+    statement: Text(2000, 'The cause or contributing factor, in the person’s own words.'),
+  },
+  'A cause or a contributing factor: the result of whatever method the organization uses, as a statement findings and actions can name.',
+);
+export type AssuranceCause = Static<typeof AssuranceCauseSchema>;
+
+export const AssuranceFindingSchema = strict({
+  id: AssuranceItemIdSchema,
+  text: Text(4000),
+  causeIds: Type.Optional(
+    Type.Array(AssuranceItemIdSchema, { minItems: 1, maxItems: 50, description: 'The causes behind the finding.' }),
+  ),
+});
 export type AssuranceFinding = Static<typeof AssuranceFindingSchema>;
 
 export const AssuranceActionSchema = strict(
@@ -93,8 +122,9 @@ export const AssuranceActionSchema = strict(
     ownerId: Id,
     dueOn: Day,
     findingId: Type.Optional(AssuranceItemIdSchema),
+    causeId: Type.Optional(AssuranceItemIdSchema),
   },
-  'An action the record sets: what is to be done, by whom, by when, and optionally the finding it answers.',
+  'An action the record sets: what is to be done, by whom, by when, and optionally the finding it answers and the cause it addresses.',
 );
 export type AssuranceAction = Static<typeof AssuranceActionSchema>;
 
@@ -105,6 +135,14 @@ export const AssuranceBodySchema = strict(
     completedOn: Type.Optional(Day),
     scope: Text(4000, 'What the activity covered.'),
     examined: Text(8000, 'What it looked at: processes, records, flights, places or people.'),
+    causes: Type.Optional(
+      Type.Array(AssuranceCauseSchema, {
+        minItems: 1,
+        maxItems: 50,
+        description:
+          'Causes and contributing factors, on the types that list them. A record with none leaves this out.',
+      }),
+    ),
     findings: Type.Array(AssuranceFindingSchema, { maxItems: 50 }),
     actions: Type.Array(AssuranceActionSchema, { maxItems: 50 }),
     occurredOn: Type.Optional(Day),
@@ -156,17 +194,34 @@ export function assuranceBodyProblems(body: AssuranceBody, today: string): strin
   }
   if (body.completedOn && body.completedOn < body.performedOn)
     problems.push('The date it was completed cannot be before the date it was performed.');
+  if (body.causes && !definition.causes) problems.push(`${withArticle(definition.title)} does not record causes.`);
+  for (const id of duplicates((body.causes ?? []).map((cause) => cause.id)))
+    problems.push(`Two causes are numbered ${id}.`);
   for (const id of duplicates(body.findings.map((finding) => finding.id)))
     problems.push(`Two findings are numbered ${id}.`);
   for (const id of duplicates(body.actions.map((action) => action.id)))
     problems.push(`Two actions are numbered ${id}.`);
+  const causes = new Set((body.causes ?? []).map((cause) => cause.id));
+  for (const finding of body.findings) {
+    for (const id of duplicates(finding.causeIds ?? []))
+      problems.push(`Finding ${finding.id} names cause ${id} twice.`);
+    for (const id of new Set(finding.causeIds ?? []))
+      if (!causes.has(id)) problems.push(`Finding ${finding.id} names cause ${id}, which this record does not hold.`);
+  }
   const findings = new Set(body.findings.map((finding) => finding.id));
   for (const action of body.actions) {
     if (!validDay(action.dueOn)) problems.push(`Give action ${action.id} a due date.`);
     if (action.findingId && !findings.has(action.findingId))
       problems.push(`Action ${action.id} answers finding ${action.findingId}, which this record does not hold.`);
+    if (action.causeId && !causes.has(action.causeId))
+      problems.push(`Action ${action.id} addresses cause ${action.causeId}, which this record does not hold.`);
   }
   return problems;
+}
+
+/** Whether a record of this type lists causes and contributing factors. */
+export function assuranceTypeListsCauses(type: AssuranceType): boolean {
+  return assuranceTypes[type]?.causes === true;
 }
 
 const fieldWords: Record<AssuranceTypeField, string> = {

@@ -12,7 +12,7 @@ import type {
   SmsRecordDetailResponse,
   SmsSigningPreviewResponse,
 } from '@ledger/contracts';
-import { REAUTHENTICATION_HEADER } from '@ledger/contracts';
+import { assuranceCauseKindWords, REAUTHENTICATION_HEADER } from '@ledger/contracts';
 import { Badge, Button, Notice, Spinner } from '@ledger/ui';
 import { json, time, timeZoneLabel } from './format.js';
 import { acceptanceLabels, plainError } from './sms-labels.js';
@@ -565,6 +565,19 @@ function AssuranceStatement({ body }: { body: AssuranceBody & { type: string } }
           <dd>{body.examined}</dd>
         </div>
       </dl>
+      {body.causes?.length ? (
+        <>
+          <h4 className="sms-subhead">Causes and contributing factors</h4>
+          <ul className="sms-control-list">
+            {body.causes.map((cause) => (
+              <li key={cause.id}>
+                <strong>{cause.id}</strong> {cause.statement}{' '}
+                <span className="muted">· {assuranceCauseKindWords[cause.kind]}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
       <h4 className="sms-subhead">What it found</h4>
       {body.findings.length === 0 ? (
         <p className="muted">No findings.</p>
@@ -573,6 +586,7 @@ function AssuranceStatement({ body }: { body: AssuranceBody & { type: string } }
           {body.findings.map((finding) => (
             <li key={finding.id}>
               <strong>{finding.id}</strong> {finding.text}
+              {finding.causeIds?.length ? <span className="muted"> · from {finding.causeIds.join(', ')}</span> : null}
             </li>
           ))}
         </ul>
@@ -584,7 +598,11 @@ function AssuranceStatement({ body }: { body: AssuranceBody & { type: string } }
         <ul className="sms-control-list">
           {body.actions.map((action) => (
             <li key={action.id}>
-              <strong>{action.id}</strong> {action.what} <span className="muted">· due {action.dueOn}</span>
+              <strong>{action.id}</strong> {action.what}{' '}
+              <span className="muted">
+                · due {action.dueOn}
+                {action.causeId ? ` · addresses ${action.causeId}` : ''}
+              </span>
             </li>
           ))}
         </ul>

@@ -87,7 +87,7 @@ export async function requireAssuranceDraft(
     const closed = await closedActions(client, tenantId, previous.record.id);
     for (const [id, closing] of closed) {
       const kept = body.actions.find((action) => action.id === id);
-      const was = (closing.outcome as SmsActionCloseOutcome).action;
+      const was = closedActionFacts(closing);
       if (!kept || canonicalDigest(actionFacts(kept)) !== canonicalDigest(was))
         throw new DomainError(400, 'closed_action_changed', `Action ${id} is closed; keep it as it was closed`);
     }
@@ -110,7 +110,19 @@ export async function requireAssuranceDraft(
 }
 
 function actionFacts(action: AssuranceAction): SmsActionCloseOutcome['action'] {
-  return { what: action.what, ownerId: action.ownerId, dueOn: action.dueOn, findingId: action.findingId ?? null };
+  return {
+    what: action.what,
+    ownerId: action.ownerId,
+    dueOn: action.dueOn,
+    findingId: action.findingId ?? null,
+    causeId: action.causeId ?? null,
+  };
+}
+
+/** The action a closing kept. A closing recorded before actions could name a cause names none. */
+function closedActionFacts(closing: SmsDecisionRecord): SmsActionCloseOutcome['action'] {
+  const kept = (closing.outcome as SmsActionCloseOutcome).action;
+  return { ...kept, causeId: kept.causeId ?? null };
 }
 
 async function decisionsOf(client: PoolClient, tenantId: string, recordId: string, kind: string) {
@@ -185,7 +197,7 @@ export function settledActions(signed: SignedVersion[], closes: Map<string, SmsD
     const closing = closes.get(id) ?? null;
     const current = latest?.body.actions.find((action) => action.id === id);
     if (!closing && !current) continue;
-    const facts = closing ? (closing.outcome as SmsActionCloseOutcome).action : actionFacts(current!);
+    const facts = closing ? closedActionFacts(closing) : actionFacts(current!);
     settled.push({
       action: { id, ...facts },
       setIn: closing
@@ -285,6 +297,7 @@ export async function assuranceView(
         owner: person(directory, entry.action.ownerId),
         dueOn: entry.action.dueOn,
         findingId: entry.action.findingId,
+        causeId: entry.action.causeId,
         state: entry.closed ? ('closed' as const) : ('open' as const),
         overdue: !entry.closed && entry.action.dueOn < today,
         setIn: entry.setIn.versionNumber,
@@ -304,6 +317,7 @@ export async function assuranceView(
         owner: person(directory, action.ownerId),
         dueOn: action.dueOn,
         findingId: action.findingId ?? null,
+        causeId: action.causeId ?? null,
         state: 'proposed' as const,
         overdue: false,
         setIn: null,

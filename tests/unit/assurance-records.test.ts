@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { assuranceBodyProblems, type AssuranceBody } from '../../packages/contracts/src/index.js';
+import {
+  assuranceBodyProblems,
+  assuranceTypeListsCauses,
+  assuranceTypeValues,
+  type AssuranceBody,
+  type SmsDecisionRecord,
+} from '../../packages/contracts/src/index.js';
 import { actionsDueByOwner, settledActions, type OpenAction } from '../../packages/domain/src/sms-assurance.js';
 import { recordsCountedV1 } from '../../packages/domain/src/check-kind-library-on-file.js';
 import {
@@ -69,10 +75,12 @@ describe('the safety assurance form', () => {
     scope: ' Preflight records. ',
     examined: 'Ten flight records.',
     findings: [
-      { id: 'F1', text: 'Two assessments signed after takeoff.' },
-      { id: 'F2', text: '   ' },
+      { id: 'F1', text: 'Two assessments signed after takeoff.', causeIds: [] },
+      { id: 'F2', text: '   ', causeIds: [] },
     ],
-    actions: [{ id: 'A1', what: 'Brief the crews.', ownerId: 'avery', dueOn: '2026-12-01', findingId: 'F1' }],
+    actions: [
+      { id: 'A1', what: 'Brief the crews.', ownerId: 'avery', dueOn: '2026-12-01', findingId: 'F1', causeId: '' },
+    ],
   });
 
   it('builds the body from what was typed, dropping blank rows and trimming text', () => {
@@ -110,7 +118,7 @@ describe('the safety assurance form', () => {
     const draft = assuranceDraft(
       {
         ...emptyAssuranceForm('occurrence_investigation'),
-        actions: [{ id: 'A1', what: 'Replace the propeller.', ownerId: '', dueOn: '', findingId: '' }],
+        actions: [{ id: 'A1', what: 'Replace the propeller.', ownerId: '', dueOn: '', findingId: '', causeId: '' }],
       },
       today,
     );
@@ -129,6 +137,87 @@ describe('the safety assurance form', () => {
     expect(nextItemId('F', [])).toBe('F1');
     const back = assuranceFormFrom('Preflight records audit', audit);
     expect(assuranceDraft(back, today).body).toEqual(audit);
+  });
+});
+
+describe('causes and contributing factors', () => {
+  const investigation: AssuranceBody = {
+    assuranceType: 'occurrence_investigation',
+    performedOn: '2026-11-20',
+    occurredOn: '2026-11-18',
+    scope: 'The hard landing of RIDGE-AC-1.',
+    examined: 'The flight record and the battery log.',
+    causes: [
+      { id: 'C1', kind: 'cause', statement: 'The battery was below the stated minimum at takeoff.' },
+      { id: 'C2', kind: 'contributing_factor', statement: 'The checklist has no line for the battery level.' },
+    ],
+    findings: [{ id: 'F1', text: 'The aircraft took off at 31 percent.', causeIds: ['C1', 'C2'] }],
+    actions: [
+      { id: 'A1', what: 'Add the line.', ownerId: 'avery', dueOn: '2026-12-01', findingId: 'F1', causeId: 'C2' },
+    ],
+  };
+
+  it('are accepted on an investigation and on an assessment of a change, named by a finding and by an action', () => {
+    expect(assuranceBodyProblems(investigation, today)).toEqual([]);
+    const { occurredOn, ...rest } = investigation;
+    void occurredOn;
+    expect(
+      assuranceBodyProblems({ ...rest, assuranceType: 'change_assessment', system: 'A new launch site' }, today),
+    ).toEqual([]);
+    expect(assuranceBodyProblems({ ...rest, assuranceType: 'noncompliance_investigation' }, today)).toEqual([]);
+    expect(assuranceTypeListsCauses('occurrence_investigation')).toBe(true);
+    expect(assuranceTypeValues.filter((type) => assuranceTypeListsCauses(type))).toEqual([
+      'occurrence_investigation',
+      'noncompliance_investigation',
+      'change_assessment',
+    ]);
+  });
+
+  it('are refused on a type that lists none, when numbered twice, and when a mention names one not held', () => {
+    expect(assuranceBodyProblems({ ...audit, causes: investigation.causes }, today)).toEqual([
+      'An audit of operational processes and systems does not record causes.',
+    ]);
+    expect(
+      assuranceBodyProblems(
+        {
+          ...investigation,
+          causes: [...investigation.causes!, { id: 'C1', kind: 'cause', statement: 'Again.' }],
+          findings: [{ id: 'F1', text: 'A finding.', causeIds: ['C2', 'C2', 'C7'] }],
+          actions: [{ ...investigation.actions[0]!, causeId: 'C9' }],
+        },
+        today,
+      ),
+    ).toEqual([
+      'Two causes are numbered C1.',
+      'Finding F1 names cause C2 twice.',
+      'Finding F1 names cause C7, which this record does not hold.',
+      'Action A1 addresses cause C9, which this record does not hold.',
+    ]);
+  });
+
+  it('are built by the form, which drops a blank one with every mention of it and reads a version back', () => {
+    const back = assuranceFormFrom('Hard landing of RIDGE-AC-1', investigation);
+    expect(assuranceDraft(back, today)).toMatchObject({ problems: [], body: investigation });
+    expect(nextItemId('C', back.causes)).toBe('C3');
+    const blanked = assuranceDraft(
+      { ...back, causes: back.causes.map((cause) => (cause.id === 'C2' ? { ...cause, statement: ' ' } : cause)) },
+      today,
+    );
+    expect(blanked.problems).toEqual([]);
+    expect(blanked.body.causes).toEqual([investigation.causes![0]]);
+    expect(blanked.body.findings).toEqual([
+      { id: 'F1', text: 'The aircraft took off at 31 percent.', causeIds: ['C1'] },
+    ]);
+    expect(blanked.body.actions[0]).not.toHaveProperty('causeId');
+  });
+
+  it('are left out when the chosen type lists none, and when there are none', () => {
+    const back = assuranceFormFrom('Hard landing of RIDGE-AC-1', investigation);
+    const asAudit = assuranceDraft({ ...back, assuranceType: 'audit' }, today);
+    expect(asAudit.problems).toEqual([]);
+    expect(asAudit.body).not.toHaveProperty('causes');
+    expect(asAudit.body.findings[0]).not.toHaveProperty('causeIds');
+    expect(assuranceDraft({ ...back, causes: [] }, today).body).not.toHaveProperty('causes');
   });
 });
 
@@ -209,6 +298,27 @@ describe('the actions a signature sets', () => {
 
   it('drops an open action a later signature no longer lists', () => {
     expect(settledActions([signed(1, audit), signed(2, { ...audit, actions: [] })], new Map())).toEqual([]);
+  });
+
+  it('reads a closing recorded before actions could name a cause as naming none', () => {
+    const closing = {
+      id: 'close-1',
+      recordedAt: '2026-11-21T13:00:00.000Z',
+      outcome: {
+        actionId: 'A1',
+        action: { what: 'Brief the crews.', ownerId: 'avery', dueOn: '2026-12-01', findingId: 'F1' },
+        setIn: { versionNumber: 1, bodyDigest: '1'.repeat(64) },
+      },
+    } as unknown as SmsDecisionRecord;
+    const [settled] = settledActions([signed(1, audit)], new Map([['A1', closing]]));
+    expect(settled!.action).toEqual({
+      id: 'A1',
+      what: 'Brief the crews.',
+      ownerId: 'avery',
+      dueOn: '2026-12-01',
+      findingId: 'F1',
+      causeId: null,
+    });
   });
 });
 

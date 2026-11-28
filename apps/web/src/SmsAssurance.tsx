@@ -1,9 +1,13 @@
 import { useState, type FormEvent } from 'react';
 import type { LedgerClient } from '@ledger/contracts/client';
 import {
+  assuranceCauseKindValues,
+  assuranceCauseKindWords,
+  assuranceTypeListsCauses,
   assuranceTypes,
   assuranceTypeValues,
   type AssuranceBody,
+  type AssuranceCauseKind,
   type AssuranceItemRef,
   type AssuranceType,
   type AssuranceTypeField,
@@ -195,6 +199,8 @@ export function AssuranceForm({
   const closed = new Set(
     (revising?.assurance?.actions ?? []).filter((action) => action.state === 'closed').map((action) => action.id),
   );
+  const listsCauses = assuranceTypeListsCauses(state.assuranceType);
+  const causesNamed = listsCauses ? state.causes.filter((cause) => cause.statement.trim()) : [];
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -285,6 +291,70 @@ export function AssuranceForm({
       <label htmlFor="assurance-examined">What it looked at</label>
       <textarea id="assurance-examined" rows={3} value={state.examined} onChange={text('examined')} required />
 
+      {listsCauses && (
+        <fieldset className="assurance-items">
+          <legend>Causes and contributing factors</legend>
+          <p className="safety-form-note">
+            What your own method found, in your own words. A finding can name the causes behind it and an action the
+            cause it addresses. None is allowed.
+          </p>
+          {state.causes.map((cause, index) => {
+            const change = (patch: Partial<typeof cause>) =>
+              set(
+                'causes',
+                state.causes.map((row, at) => (at === index ? { ...row, ...patch } : row)),
+              );
+            return (
+              <div key={cause.id} className="assurance-item">
+                <label>
+                  Kind of {cause.id}
+                  <select
+                    value={cause.kind}
+                    onChange={(event) => change({ kind: event.target.value as AssuranceCauseKind })}
+                  >
+                    {assuranceCauseKindValues.map((kind) => (
+                      <option key={kind} value={kind}>
+                        {assuranceCauseKindWords[kind]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Statement of {cause.id}
+                  <textarea
+                    rows={2}
+                    value={cause.statement}
+                    maxLength={2000}
+                    onChange={(event) => change({ statement: event.target.value })}
+                  />
+                </label>
+                <Button
+                  type="button"
+                  kind="quiet"
+                  onClick={() =>
+                    set(
+                      'causes',
+                      state.causes.filter((_, at) => at !== index),
+                    )
+                  }
+                >
+                  Remove {cause.id}
+                </Button>
+              </div>
+            );
+          })}
+          <Button
+            type="button"
+            kind="quiet"
+            onClick={() =>
+              set('causes', [...state.causes, { id: nextItemId('C', state.causes), kind: 'cause', statement: '' }])
+            }
+          >
+            Add a cause or contributing factor
+          </Button>
+        </fieldset>
+      )}
+
       <fieldset className="assurance-items">
         <legend>What it found</legend>
         {state.findings.length === 0 && <p className="safety-form-note">No findings. An audit can find nothing.</p>}
@@ -303,6 +373,35 @@ export function AssuranceForm({
                 }
               />
             </label>
+            {causesNamed.length > 0 && (
+              <fieldset className="assurance-causes-behind">
+                <legend>Causes behind finding {finding.id} (optional)</legend>
+                {causesNamed.map((cause) => (
+                  <label key={cause.id} className="sms-check">
+                    <input
+                      type="checkbox"
+                      checked={finding.causeIds.includes(cause.id)}
+                      onChange={(event) =>
+                        set(
+                          'findings',
+                          state.findings.map((row, at) =>
+                            at === index
+                              ? {
+                                  ...row,
+                                  causeIds: event.target.checked
+                                    ? [...row.causeIds.filter((id) => id !== cause.id), cause.id]
+                                    : row.causeIds.filter((id) => id !== cause.id),
+                                }
+                              : row,
+                          ),
+                        )
+                      }
+                    />
+                    <span>{cause.id}</span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
             <Button
               type="button"
               kind="quiet"
@@ -320,7 +419,9 @@ export function AssuranceForm({
         <Button
           type="button"
           kind="quiet"
-          onClick={() => set('findings', [...state.findings, { id: nextItemId('F', state.findings), text: '' }])}
+          onClick={() =>
+            set('findings', [...state.findings, { id: nextItemId('F', state.findings), text: '', causeIds: [] }])
+          }
         >
           Add a finding
         </Button>
@@ -392,6 +493,23 @@ export function AssuranceForm({
                   </select>
                 </label>
               )}
+              {causesNamed.length > 0 && (
+                <label>
+                  Cause action {action.id} addresses (optional)
+                  <select
+                    value={action.causeId}
+                    disabled={locked}
+                    onChange={(event) => change({ causeId: event.target.value })}
+                  >
+                    <option value="">None</option>
+                    {causesNamed.map((cause) => (
+                      <option key={cause.id} value={cause.id}>
+                        {cause.id}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               {locked ? (
                 <p className="safety-form-note">Action {action.id} is closed and stays as it was closed.</p>
               ) : (
@@ -417,7 +535,7 @@ export function AssuranceForm({
           onClick={() =>
             set('actions', [
               ...state.actions,
-              { id: nextItemId('A', state.actions), what: '', ownerId: '', dueOn: '', findingId: '' },
+              { id: nextItemId('A', state.actions), what: '', ownerId: '', dueOn: '', findingId: '', causeId: '' },
             ])
           }
         >
@@ -531,6 +649,24 @@ export function AssuranceSections({
         </dl>
       </section>
 
+      {assuranceTypeListsCauses(body.assuranceType) && (
+        <section className="safety-section" aria-label="Causes and contributing factors">
+          <h3>Causes and contributing factors</h3>
+          {!body.causes?.length && <p className="sms-empty">No cause or contributing factor recorded.</p>}
+          <ul className="assurance-list">
+            {(body.causes ?? []).map((cause) => (
+              <li key={cause.id} data-testid={`assurance-cause-${cause.id}`}>
+                <strong>{cause.id}</strong> {cause.statement}{' '}
+                <small className="muted">
+                  · {assuranceCauseKindWords[cause.kind]}
+                  {causeMentions(body, cause.id)}
+                </small>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section className="safety-section" aria-label="What it found">
         <h3>What it found</h3>
         {body.findings.length === 0 && <p className="sms-empty">No findings recorded.</p>}
@@ -538,6 +674,7 @@ export function AssuranceSections({
           {body.findings.map((finding) => (
             <li key={finding.id} data-testid={`assurance-finding-${finding.id}`}>
               <strong>{finding.id}</strong> {finding.text}
+              {finding.causeIds?.length ? <small className="muted"> · from {listOfIds(finding.causeIds)}</small> : null}
               <HazardLinks hazards={hazardsOf({ kind: 'finding', id: finding.id })} onOpen={onOpen} />
               {hazardButton({ kind: 'finding', id: finding.id })}
               {hazardFrom?.kind === 'finding' && hazardFrom.id === finding.id && (
@@ -621,6 +758,15 @@ export function AssuranceSections({
   );
 }
 
+const listOfIds = (ids: string[]) => ids.join(', ');
+
+/** Which findings name a cause and which actions address it, as the end of its line. */
+function causeMentions(body: AssuranceBody, causeId: string): string {
+  const findings = body.findings.filter((finding) => finding.causeIds?.includes(causeId)).map((finding) => finding.id);
+  const actions = body.actions.filter((action) => action.causeId === causeId).map((action) => action.id);
+  return `${findings.length ? ` · behind ${listOfIds(findings)}` : ''}${actions.length ? ` · addressed by ${listOfIds(actions)}` : ''}`;
+}
+
 function ActionLine({ action }: { action: SmsAssuranceActionView }) {
   const state =
     action.state === 'closed'
@@ -636,6 +782,7 @@ function ActionLine({ action }: { action: SmsAssuranceActionView }) {
       <small className="muted">
         · {action.owner.name} · due {action.dueOn}
         {action.findingId ? ` · answers ${action.findingId}` : ''}
+        {action.causeId ? ` · addresses ${action.causeId}` : ''}
       </small>{' '}
       <Badge tone={state.tone}>{state.label}</Badge>
     </p>

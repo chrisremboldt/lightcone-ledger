@@ -37944,9 +37944,18 @@ export interface operations {
                             scope: string;
                             /** @description What it looked at: processes, records, flights, places or people. */
                             examined: string;
+                            /** @description Causes and contributing factors, on the types that list them. A record with none leaves this out. */
+                            causes?: {
+                                id: string;
+                                kind: "cause" | "contributing_factor";
+                                /** @description The cause or contributing factor, in the person’s own words. */
+                                statement: string;
+                            }[];
                             findings: {
                                 id: string;
                                 text: string;
+                                /** @description The causes behind the finding. */
+                                causeIds?: string[];
                             }[];
                             actions: {
                                 id: string;
@@ -37959,6 +37968,7 @@ export interface operations {
                                  */
                                 dueOn: string;
                                 findingId?: string;
+                                causeId?: string;
                             }[];
                             /**
                              * Format: date
@@ -38351,9 +38361,18 @@ export interface operations {
                             scope: string;
                             /** @description What it looked at: processes, records, flights, places or people. */
                             examined: string;
+                            /** @description Causes and contributing factors, on the types that list them. A record with none leaves this out. */
+                            causes?: {
+                                id: string;
+                                kind: "cause" | "contributing_factor";
+                                /** @description The cause or contributing factor, in the person’s own words. */
+                                statement: string;
+                            }[];
                             findings: {
                                 id: string;
                                 text: string;
+                                /** @description The causes behind the finding. */
+                                causeIds?: string[];
                             }[];
                             actions: {
                                 id: string;
@@ -38366,6 +38385,7 @@ export interface operations {
                                  */
                                 dueOn: string;
                                 findingId?: string;
+                                causeId?: string;
                             }[];
                             /**
                              * Format: date
