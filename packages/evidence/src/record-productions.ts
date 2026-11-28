@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   OPERATOR_RECORD_SOURCE_ID,
+  RECORD_PRODUCTION_EARLIER_FORMATS,
   RECORD_PRODUCTION_FORMAT,
   RECORD_PRODUCTION_LIMITS,
   RECORD_PRODUCTION_PAGE_LIMIT,
@@ -14,12 +15,16 @@ import {
   type RecordProductionSelection,
 } from '@ledger/contracts';
 import {
+  checkpointStatement,
   encodeHistoryCursor,
   getOrganizationSummary,
   historyCursor,
   historyLimit,
   historyPrecise,
+  journalProof,
   organizationRecordTypes,
+  requestJournalCheckpoint,
+  type JournalProofAnswer,
   type OrganizationRecordTypes,
   operatorRecordObservationTypes,
   readRecordRows,
@@ -114,13 +119,18 @@ async function journalPositions(
   eventIds: string[],
 ): Promise<RecordProductionJournalPosition[]> {
   if (!eventIds.length) return [];
-  const rows = await client.query<{ name: string; sequence: string; head_hash: string }>(
-    `SELECT s.name,s.sequence,s.head_hash FROM streams s
+  const rows = await client.query<{ id: string; name: string; sequence: string; head_hash: string }>(
+    `SELECT s.id,s.name,s.sequence,s.head_hash FROM streams s
      WHERE s.tenant_id=$1 AND s.id IN (SELECT e.stream_id FROM journal_events e WHERE e.tenant_id=$1 AND e.id=ANY($2::text[]))
      ORDER BY s.name`,
     [tenantId, eventIds],
   );
-  return rows.rows.map((row) => ({ stream: row.name, sequence: Number(row.sequence), headHash: row.head_hash }));
+  return rows.rows.map((row) => ({
+    stream: row.name,
+    streamId: row.id,
+    sequence: Number(row.sequence),
+    headHash: row.head_hash,
+  }));
 }
 
 async function readOriginals(
@@ -287,6 +297,7 @@ async function loadSources(
       principal.tenantId,
       rows.map((row) => row.event_id),
     ),
+    checkpoint: await checkpointStatement(client, principal.tenantId),
     limits,
   };
 }
@@ -393,13 +404,17 @@ export async function createRecordProduction(
       record,
     ],
   );
+  // Last, like any queue row: a checkpoint that covers this production and its positions is made soon after.
+  await requestJournalCheckpoint(client, principal.tenantId);
   return record;
 }
+
+const KNOWN_FORMATS: readonly string[] = [RECORD_PRODUCTION_FORMAT, ...RECORD_PRODUCTION_EARLIER_FORMATS];
 
 function integral(row: ProductionRow): void {
   const record = row.metadata;
   if (
-    record.format !== RECORD_PRODUCTION_FORMAT ||
+    !KNOWN_FORMATS.includes(record.format) ||
     record.archiveSha256 !== row.archive_sha256 ||
     record.manifestSha256 !== row.manifest_sha256 ||
     record.byteLength !== row.byte_length
@@ -427,6 +442,39 @@ export async function getRecordProduction(
   id: string,
 ): Promise<RecordProduction> {
   return (await retained(client, principal, id)).metadata;
+}
+
+/**
+ * GET /v1/record-productions/{id}/journal-proof: the proof that the production's own journal entry, which names its
+ * manifest's digest, and each journal position its manifest states are under a signed checkpoint.
+ */
+export async function getRecordProductionProof(
+  client: PoolClient,
+  principal: AuthContext,
+  id: string,
+): Promise<JournalProofAnswer> {
+  const row = await retained(client, principal, id);
+  if (row.metadata.format !== RECORD_PRODUCTION_FORMAT)
+    throw new DomainError(
+      409,
+      'production_format_earlier',
+      'This file was made before Ledger signed checkpoints; it has no proof. Check it with the verifier of the release that made it.',
+    );
+  const event = (
+    await client.query<{ payload: { journal?: RecordProductionJournalPosition[] } }>(
+      'SELECT payload FROM journal_events WHERE tenant_id=$1 AND id=$2',
+      [principal.tenantId, row.metadata.eventId],
+    )
+  ).rows[0];
+  return journalProof(client, principal.tenantId, {
+    export: { format: row.metadata.format, id: row.id, manifestDigest: row.manifest_sha256 },
+    issueEventId: row.metadata.eventId,
+    positions: (event?.payload.journal ?? []).map((position) => ({
+      streamId: position.streamId,
+      sequence: String(position.sequence),
+      entryHash: position.headHash,
+    })),
+  });
 }
 
 /** The kept .zip, refused unless its bytes match the recorded digest and length. */

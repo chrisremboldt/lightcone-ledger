@@ -483,14 +483,21 @@ export async function getNoticeWebhook(
 ): Promise<NoticeWebhookResponse> {
   requireAdministrator(actor);
   const row = (
-    await client.query<{ url: string; set_at: Date; set_by: string; name: string }>(
-      `SELECT w.url,w.set_at,w.set_by,p.name FROM notice_webhooks w
+    await client.query<{ url: string; checkpoints: boolean; set_at: Date; set_by: string; name: string }>(
+      `SELECT w.url,w.checkpoints,w.set_at,w.set_by,p.name FROM notice_webhooks w
        JOIN principals p ON p.tenant_id=w.tenant_id AND p.id=w.set_by WHERE w.tenant_id=$1`,
       [actor.tenantId],
     )
   ).rows[0];
   return {
-    webhook: row ? { url: row.url, setAt: row.set_at.toISOString(), setBy: { id: row.set_by, name: row.name } } : null,
+    webhook: row
+      ? {
+          url: row.url,
+          checkpoints: row.checkpoints,
+          setAt: row.set_at.toISOString(),
+          setBy: { id: row.set_by, name: row.name },
+        }
+      : null,
     httpAllowed,
   };
 }
@@ -525,6 +532,7 @@ export async function setNoticeWebhook(
   actor: AuthContext,
   url: string | null,
   httpAllowed: boolean,
+  checkpoints = false,
 ): Promise<NoticeWebhookSetResponse> {
   requireAdministrator(actor);
   const address = url?.trim() ?? null;
@@ -536,18 +544,19 @@ export async function setNoticeWebhook(
   const event = await appendEvent(client, actor, {
     type: 'notice.webhook',
     stream: `notices:webhook`,
-    payload: { kind: 'notice.webhook', url: address },
+    payload: {
+      kind: 'notice.webhook',
+      url: address,
+      ...(address !== null && checkpoints ? { checkpoints: true } : {}),
+    },
   });
   await client.query('DELETE FROM notice_webhooks WHERE tenant_id=$1', [actor.tenantId]);
   const secret = address === null ? null : randomBytes(32).toString('base64url');
   if (address !== null)
-    await client.query('INSERT INTO notice_webhooks(tenant_id,url,secret,set_at,set_by) VALUES($1,$2,$3,$4,$5)', [
-      actor.tenantId,
-      address,
-      secret,
-      event.received_at,
-      actor.id,
-    ]);
+    await client.query(
+      'INSERT INTO notice_webhooks(tenant_id,url,secret,set_at,set_by,checkpoints) VALUES($1,$2,$3,$4,$5,$6)',
+      [actor.tenantId, address, secret, event.received_at, actor.id, checkpoints],
+    );
   await client.query(
     'INSERT INTO command_records(id,tenant_id,kind,actor_id,recorded_at,payload) VALUES($1,$2,$3,$4,$5,$6)',
     [event.id, actor.tenantId, 'notice.webhook', actor.id, event.received_at, event.payload],
@@ -556,7 +565,12 @@ export async function setNoticeWebhook(
     webhook:
       address === null
         ? null
-        : { url: address, setAt: event.received_at.toISOString(), setBy: { id: actor.id, name: actor.name } },
+        : {
+            url: address,
+            checkpoints,
+            setAt: event.received_at.toISOString(),
+            setBy: { id: actor.id, name: actor.name },
+          },
     secret,
     commandId: event.id,
   };

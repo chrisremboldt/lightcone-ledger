@@ -7,7 +7,7 @@ import type {
   CommandLinkSource,
   CommandResponse,
   FindingPacketResponse,
-  FindingPacketV2,
+  FindingPacket,
   TimelineResponse,
 } from '@ledger/contracts';
 import { command, complete, createFlight, read, reportLinkStatus, withLinkStatusGrant } from './mission-fixture.js';
@@ -111,7 +111,7 @@ test('a person issues a lost-link finding packet from the decision record and it
     const issueResponse = await issued;
     expect(issueResponse.status(), await issueResponse.text()).toBe(201);
     const record = ((await issueResponse.json()) as FindingPacketResponse).record;
-    expect(record).toMatchObject({ findingId, format: 'ledger.finding-packet.2' });
+    expect(record).toMatchObject({ findingId, format: 'ledger.finding-packet.3' });
     expect(packetWrites).toEqual(['/v1/finding-packets']);
     await expect(panel.getByRole('status')).toContainText('Finding packet confirmed');
     const shownDigest = panel.getByTestId('packet-manifest-digest');
@@ -124,7 +124,7 @@ test('a person issues a lost-link finding packet from the decision record and it
     expect(download.suggestedFilename()).toBe(`ledger-finding-packet-${record.id}.json`);
     const file = testInfo.outputPath('finding-packet.json');
     await download.saveAs(file);
-    const packet = JSON.parse(await readFile(file, 'utf8')) as FindingPacketV2;
+    const packet = JSON.parse(await readFile(file, 'utf8')) as FindingPacket;
     expect(packet.artifacts.map((item) => item.id)).toContain(receipt.artifactId);
     expect(packet.artifacts.every((item) => item.bytesBase64 !== null)).toBe(true);
     const verified = spawnSync(
@@ -140,7 +140,7 @@ test('a person issues a lost-link finding packet from the decision record and it
     expect(verified.status, verified.stderr).toBe(0);
     expect(JSON.parse(verified.stdout)).toMatchObject({
       status: 'verified',
-      format: 'ledger.finding-packet.2',
+      format: 'ledger.finding-packet.3',
       findingId,
       originals: { leftOut: [] },
     });

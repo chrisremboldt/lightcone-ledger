@@ -9,6 +9,7 @@ import {
   recordImportColumns,
   storedUnit,
 } from './operator-record-import.js';
+import type { CheckpointStatement } from './journal-checkpoints.js';
 
 /**
  * Producing records on request: one .zip a person can open and an inspector can read, holding a CSV per record type
@@ -16,7 +17,12 @@ import {
  * docs/design/record-productions.md.
  */
 
-export const RECORD_PRODUCTION_FORMAT = 'ledger.record-production.1';
+export const RECORD_PRODUCTION_FORMAT = 'ledger.record-production.2';
+/**
+ * The names files made before were issued under. Their records stay listed and their files downloadable; a file of
+ * an earlier name is checked with the verifier of the release that made it.
+ */
+export const RECORD_PRODUCTION_EARLIER_FORMATS = ['ledger.record-production.1'] as const;
 
 /**
  * Bounds of one produced file. 10,000 records is several years of one aircraft's or person's records, or most of a
@@ -253,7 +259,13 @@ export const RecordProductionCountsSchema = Type.Object(
 export const RecordProductionSchema = Type.Object(
   {
     id: Id,
-    format: Type.Literal(RECORD_PRODUCTION_FORMAT),
+    format: Type.Union(
+      [
+        Type.Literal(RECORD_PRODUCTION_FORMAT),
+        ...RECORD_PRODUCTION_EARLIER_FORMATS.map((format) => Type.Literal(format)),
+      ],
+      { description: 'The file’s format. Ledger makes the first; a file made under an earlier name keeps it.' },
+    ),
     eventId: Id,
     organization: Type.Object({ id: Id, name: Type.String(), timeZone: Type.String() }, Closed),
     producedBy: Type.Object({ id: Id, name: Type.Optional(Type.String()) }, Closed),
@@ -344,6 +356,8 @@ export interface RecordProductionFlight {
 
 export interface RecordProductionJournalPosition {
   readonly stream: string;
+  /** The stream's id, which its entry hashes cover; the name is how the organization's records know it. */
+  readonly streamId: string;
   readonly sequence: number;
   readonly headHash: string;
 }
@@ -360,6 +374,8 @@ export interface RecordProductionManifest {
   readonly selection: RecordProductionSelection;
   /** Each journal stream the records were read from, at the position it stood at when they were read. */
   readonly journal: readonly RecordProductionJournalPosition[];
+  /** Where the journal's signed checkpoints stood when the file was made. */
+  readonly checkpoint: CheckpointStatement;
   readonly counts: Static<typeof RecordProductionCountsSchema>;
   readonly limits: RecordProductionLimits;
   readonly files: readonly RecordProductionManifestFile[];

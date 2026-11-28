@@ -167,8 +167,11 @@ import {
   getTimeline,
   requireRow,
   responseMeta,
+  checkpointSettings,
+  configureJournalCheckpoints,
   configureNoticeChannels,
   noticeDeployment,
+  type CheckpointKeys,
 } from '@ledger/domain';
 import { sha256 } from '@ledger/integrity';
 import { examplePacksEnabled, packOffered, registerPackFolder, registerStandardPacks } from '@ledger/standard-packs';
@@ -204,6 +207,7 @@ import { registerRequiredRecordRoutes } from './required-records.js';
 import { registerRecordProductionRoutes, SHARED_RECORDS_PATHS } from './record-productions.js';
 import { PROGRAM_VIEW_PATHS, registerProgramViewRoutes } from './program-view-routes.js';
 import { registerReportRoutes } from './report-routes.js';
+import { JOURNAL_PUBLIC_PATHS, registerJournalRoutes } from './journal-routes.js';
 import { registerControlWindowRoutes } from './control-windows.js';
 import { registerPeopleRoutes } from './people-routes.js';
 import { registerNoticeRoutes } from './notice-routes.js';
@@ -239,6 +243,11 @@ export interface AppOptions {
   identityProvider?: Pick<TokenVerifierOptions, 'fetch' | 'keyRefetchCooldownMs'>;
   /** Whether email notices are written; defaults to whether LEDGER_SMTP_HOST configures a mail server. */
   noticeEmail?: boolean;
+  /**
+   * The public keys the deployment signs journal checkpoints with, or null for none; defaults to the
+   * LEDGER_CHECKPOINT_* variables. The API never signs.
+   */
+  journalCheckpoints?: CheckpointKeys | null;
   /** Called with every route as it is registered, before any; a test reads the whole route table through it. */
   onRoute?: (route: { method: string | string[]; url: string }) => void;
   /** The process's metrics; unset, the API measures nothing. */
@@ -449,6 +458,10 @@ export async function createApp(options: AppOptions = {}) {
     throw new Error('Development authentication cannot run in production');
   // Email notices need a mail server and the address links open at; a start with one and not the other is refused.
   configureNoticeChannels({ email: options.noticeEmail ?? Boolean(noticeDeployment(process.env).smtp) });
+  // A deployment with no signing key makes no checkpoints, and every export says so.
+  configureJournalCheckpoints(
+    options.journalCheckpoints !== undefined ? options.journalCheckpoints : checkpointSettings(process.env),
+  );
   const pool = options.pool ?? options.db ?? createPool();
   const ownPool = !options.pool && !options.db;
   const store = options.objectStore ?? createObjectStore();
@@ -522,6 +535,7 @@ export async function createApp(options: AppOptions = {}) {
       request.url.startsWith('/openapi.json') ||
       request.url === '/v1/sign-in' ||
       (request.method === 'POST' && UNAUTHENTICATED_REPORT_PATHS.includes(request.url)) ||
+      (request.method === 'GET' && JOURNAL_PUBLIC_PATHS.includes(request.url.split('?')[0]!)) ||
       request.method === 'OPTIONS' ||
       (webDir && isWebAppRequest(request.method, request.url))
     )
@@ -652,6 +666,7 @@ export async function createApp(options: AppOptions = {}) {
   });
   registerControlWindowRoutes(app, { pool, principal, key });
   registerReportRoutes(app, { pool, principal });
+  registerJournalRoutes(app, { pool, principal });
   registerPeopleRoutes(app, { pool, env, principal });
   registerNoticeRoutes(app, { pool, env, principal });
   registerProgramViewRoutes(app, { pool, env, principal, key, boundedOperation: boundedPublicRead });

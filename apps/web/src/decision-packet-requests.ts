@@ -3,8 +3,9 @@ import { ApiError, type LedgerClient } from '@ledger/contracts/client';
 import {
   DECISION_PACKET_LIMITS,
   DECISION_PACKET_V2_LIMITS,
+  FINDING_PACKET_EARLIER_FORMATS,
+  FINDING_PACKET_FORMAT,
   FINDING_PACKET_LIMITS,
-  FINDING_PACKET_V2_LIMITS,
   type DecisionPacketRecord,
   type FindingPacketCreate,
   type FindingPacketRecord,
@@ -120,18 +121,17 @@ function issuedRecord(record: PacketRecord, tenantId: string, limits: Record<str
 }
 
 function findingRecordMatches(record: FindingPacketRecord, findingId: string, tenantId: string): boolean {
-  const version2 = record.format === 'ledger.finding-packet.2';
-  if (!version2 && record.format !== 'ledger.finding-packet.1') return false;
-  const limits = version2 ? FINDING_PACKET_V2_LIMITS : FINDING_PACKET_LIMITS;
+  const formats: readonly string[] = [FINDING_PACKET_FORMAT, ...FINDING_PACKET_EARLIER_FORMATS];
+  if (!formats.includes(record.format)) return false;
+  const limits = FINDING_PACKET_LIMITS;
   return (
     issuedRecord(record, tenantId, limits) &&
     record.findingId === findingId &&
     boundedId(record.eventId) &&
     boundedCount(record.counts.evaluations, 1, limits.maxEvaluations) &&
     boundedCount(record.counts.hazards, 0, limits.maxHazards) &&
-    (!version2 ||
-      (boundedCount(record.counts.originalBytes, 0, FINDING_PACKET_V2_LIMITS.maxOriginalBytes) &&
-        boundedCount(record.counts.leftOutOriginals, 0, record.counts.artifacts)))
+    boundedCount(record.counts.originalBytes, 0, limits.maxOriginalBytes) &&
+    boundedCount(record.counts.leftOutOriginals, 0, record.counts.artifacts)
   );
 }
 

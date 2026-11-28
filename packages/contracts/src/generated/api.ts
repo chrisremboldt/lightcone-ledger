@@ -2556,6 +2556,146 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/finding-packets/{id}/journal-proof": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the journal proof of a finding packet
+         * @description Returns where the proof stands (`ready`, `waiting` for the checkpoint that covers the packet, or `none` when this deployment has no signing key) and, when ready, the proof: the signed checkpoint, the journal entry that records the packet’s issue, which names its manifest digest, every journal entry the packet carries with its path to the checkpoint’s head, and any time-stamp token kept for the checkpoint. Save `proof` as a file beside the packet. Needs `evidence:read`.
+         */
+        get: operations["getFindingPacketJournalProof"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/record-productions/{id}/journal-proof": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the journal proof of a production of records
+         * @description Returns where the proof stands (`ready`, `waiting` for the checkpoint that covers the production, or `none` when this deployment has no signing key) and, when ready, the proof: the signed checkpoint, the production’s own journal entry, which names its manifest’s SHA-256, each journal position its manifest states with its path to the checkpoint’s head, and any time-stamp token kept for the checkpoint. Save `proof` as a file beside the .zip. Needs `evidence:read`.
+         */
+        get: operations["getRecordProductionJournalProof"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/journal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read where the journal’s signed checkpoints stand
+         * @description Returns whether this deployment signs checkpoints, the name the organization’s journal has in them, how many entries are counted into its tree, the latest checkpoint with where its time-stamp stands, and each refusal to add entries or to sign. A deployment with no signing key answers with that statement. Needs `evidence:read`.
+         */
+        get: operations["readJournalStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/journal/checkpoints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the signed checkpoints of the journal
+         * @description Returns the organization’s checkpoints, newest first; with `since`, those signed at or after that time, oldest first and each with its time-stamp tokens, which is what a person saves somewhere the deployment cannot write. Needs `evidence:read`.
+         */
+        get: operations["listJournalCheckpoints"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/journal/checkpoints/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read one signed checkpoint as a file to keep
+         * @description Returns one checkpoint: the signed note exactly as signed, what it states, where its time-stamp and its webhook post stand, and every time-stamp token kept for it, byte for byte. Needs `evidence:read`.
+         */
+        get: operations["getJournalCheckpoint"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/journal/keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the public keys the deployment signs checkpoints with
+         * @description Returns the current key and every retired one, each as base64, as a PEM and with its SHA-256, and the name the deployment signs under. It names no organization. With `Accept: text/plain`, the same as a page that prints. Keep the keys somewhere the deployment cannot write: a checkpoint is checked against a key obtained beforehand. Needs no sign-in.
+         */
+        get: operations["readJournalKeys"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/journal/consistency": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the proof that the journal only grew between two sizes
+         * @description Returns the RFC 6962 consistency proof between two sizes of the organization’s journal tree, for checking a checkpoint kept earlier against a later one. Answers 400 when the tree has not reached a size. Needs `evidence:read`.
+         */
+        get: operations["readJournalConsistency"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/subject-exports": {
         parameters: {
             query?: never;
@@ -3480,7 +3620,7 @@ export interface components {
         FindingPacketCreate: {
             findingId: string;
         };
-        /** @description An issued finding packet. Ledger issues version 2; version 1 packets issued earlier stay readable. */
+        /** @description An issued finding packet. */
         FindingPacketRecord: {
             id: string;
             tenantId: string;
@@ -3494,46 +3634,8 @@ export interface components {
             byteLength: number;
             packetSha256: string;
             manifestDigest: string;
-            /** @constant */
-            format: "ledger.finding-packet.1";
-            counts: {
-                evaluations: number;
-                events: number;
-                receipts: number;
-                artifacts: number;
-                hazards: number;
-            };
-            limits: {
-                /** @constant */
-                maxEvaluations: 32;
-                /** @constant */
-                maxEvents: 512;
-                /** @constant */
-                maxReceipts: 256;
-                /** @constant */
-                maxArtifacts: 256;
-                /** @constant */
-                maxHazards: 8;
-                /** @constant */
-                maxEnvelopeBytes: 262144;
-                /** @constant */
-                maxPacketBytes: 4194304;
-            };
-        } | {
-            id: string;
-            tenantId: string;
-            findingId: string;
-            subjectKey: string;
-            /** @description The journal event that records the issue: who issued the packet and when. */
-            eventId: string;
-            issuedBy: string;
-            /** Format: date-time */
-            issuedAt: string;
-            byteLength: number;
-            packetSha256: string;
-            manifestDigest: string;
-            /** @constant */
-            format: "ledger.finding-packet.2";
+            /** @description The packet’s format. Ledger issues the first; a packet issued under an earlier name keeps it. */
+            format: "ledger.finding-packet.3" | "ledger.finding-packet.2";
             counts: {
                 evaluations: number;
                 events: number;
@@ -3566,7 +3668,7 @@ export interface components {
         };
         FindingPacketManifest: {
             /** @constant */
-            format: "ledger.finding-packet.1";
+            format: "ledger.finding-packet.3";
             packetId: string;
             tenantId: string;
             issuedBy: string;
@@ -3662,8 +3764,7 @@ export interface components {
                 kind: "artifact";
                 id: string;
                 digest: string;
-                /** @constant */
-                reason: "observation_source";
+                reason: "observation_source" | "observation_source_digest_only";
             } | {
                 /** @constant */
                 kind: "origin";
@@ -3671,367 +3772,26 @@ export interface components {
                 digest: string;
                 /** @constant */
                 reason: "hazard_origin";
-            })[];
-            counts: {
-                evaluations: number;
-                events: number;
-                receipts: number;
-                artifacts: number;
-                hazards: number;
-            };
-            limits: {
-                /** @constant */
-                maxEvaluations: 32;
-                /** @constant */
-                maxEvents: 512;
-                /** @constant */
-                maxReceipts: 256;
-                /** @constant */
-                maxArtifacts: 256;
-                /** @constant */
-                maxHazards: 8;
-                /** @constant */
-                maxEnvelopeBytes: 262144;
-                /** @constant */
-                maxPacketBytes: 4194304;
-            };
-            limitations: string[];
-        };
-        FindingPacket: {
-            /** @constant */
-            format: "ledger.finding-packet.1";
-            manifest: {
-                /** @constant */
-                format: "ledger.finding-packet.1";
-                packetId: string;
-                tenantId: string;
-                issuedBy: string;
-                /** Format: date-time */
-                issuedAt: string;
-                finding: {
-                    id: string;
-                    /** @description sourceId is present exactly when scope is source. */
-                    subject: {
-                        scope: "ledger" | "source";
-                        kind: "flight" | "aircraft" | "person" | "site" | "organization" | "component";
-                        id: string;
-                        sourceId?: string;
-                    };
-                    subjectKey: string;
-                    packId: string;
-                    ruleId: string;
-                    /** Format: date-time */
-                    openedAt: string;
-                    initialEvaluationId: string;
-                    latestEvaluationId: string;
-                    status: string;
-                };
-                /** @description Plain-word statements a reader needs first: the adoption mode and any proposed rule text. */
-                statements: string[];
-                evaluations: {
-                    id: string;
-                    digest: string;
-                    /** Format: date-time */
-                    recordedAt: string;
-                    mode: "shadow" | "active";
-                    adoptionId: string;
-                    ruleSourceKind: string;
-                    outcome: string;
-                    evidenceState: string;
-                    observations: {
-                        observationId: string;
-                        eventId: string;
-                        receiptId: string;
-                        artifactId: string;
-                        replacesObservationId: string | null;
-                    }[];
-                    corrections: {
-                        kind: "replacement" | "withdrawal" | "subject_resolution";
-                        eventId: string;
-                        observationId: string;
-                    }[];
-                    subjectState: {
-                        name: string;
-                        kind: string;
-                        revision: string | null;
-                        digest: string;
-                    } | null;
-                }[];
-                adoptions: {
-                    id: string;
-                    digest: string;
-                    mode: "shadow" | "active";
-                    packId: string;
-                    packVersion: number;
-                    packDigest: string;
-                }[];
-                decisions: {
-                    treatments: {
-                        id: string;
-                        evaluationId: string;
-                        action: string;
-                    }[];
-                    hazards: {
-                        recordId: string;
-                        openingEventId: string;
-                        originDigest: string;
-                        evaluationId: string;
-                        assessmentIds: string[];
-                        acceptanceIds: string[];
-                    }[];
-                };
-                inventory: ({
-                    /** @constant */
-                    kind: "event";
-                    id: string;
-                    digest: string;
-                    reason: "finding_evaluation" | "evaluation_adoption" | "read_observation" | "corrected_observation" | "observation_correction" | "finding_treatment" | "hazard_opening" | "hazard_assessment" | "hazard_acceptance";
-                } | {
-                    /** @constant */
-                    kind: "receipt";
-                    id: string;
-                    digest: string;
-                    /** @constant */
-                    reason: "observation_receipt";
-                } | {
-                    /** @constant */
-                    kind: "artifact";
-                    id: string;
-                    digest: string;
-                    /** @constant */
-                    reason: "observation_source";
-                } | {
-                    /** @constant */
-                    kind: "origin";
-                    id: string;
-                    digest: string;
-                    /** @constant */
-                    reason: "hazard_origin";
-                })[];
-                counts: {
-                    evaluations: number;
-                    events: number;
-                    receipts: number;
-                    artifacts: number;
-                    hazards: number;
-                };
-                limits: {
-                    /** @constant */
-                    maxEvaluations: 32;
-                    /** @constant */
-                    maxEvents: 512;
-                    /** @constant */
-                    maxReceipts: 256;
-                    /** @constant */
-                    maxArtifacts: 256;
-                    /** @constant */
-                    maxHazards: 8;
-                    /** @constant */
-                    maxEnvelopeBytes: 262144;
-                    /** @constant */
-                    maxPacketBytes: 4194304;
-                };
-                limitations: string[];
-            };
-            manifestDigest: string;
-            events: {
-                canonicalEnvelope: string;
-                envelopeDigest: string;
-                previousHash: string;
-                entryHash: string;
-                /** @constant */
-                encodingVersion: "ledger.v6.sha256.jcs.1";
-            }[];
-            receipts: {
-                tenantId: string;
-                id: string;
-                eventId: string;
-                sourceId: string;
-                kind: string;
-                /** Format: date-time */
-                occurredAt: string;
-                /** Format: date-time */
-                receivedAt: string;
-                sourceRevision: string | null;
-                artifactId: string | null;
-                payload: {
-                    [key: string]: unknown;
-                };
-                inputSubject: {
-                    [key: string]: unknown;
-                };
-            }[];
-            artifacts: {
-                tenantId: string;
-                id: string;
-                sha256: string;
-                byteLength: number;
-                contentType: string;
-            }[];
-            origins: {
-                recordId: string;
-                /** @description findingKind says whether the evaluation is a flight evaluation or a generic rule evaluation. related: the related subject of a finding from a rule that fans out. */
-                origin: {
-                    /** @constant */
-                    kind: "finding";
-                    findingId: string;
-                    findingKind: "flight" | "subject";
-                    /** @description sourceId is present exactly when scope is source. */
-                    subject: {
-                        scope: "ledger" | "source";
-                        kind: "flight" | "aircraft" | "person" | "site" | "organization" | "component";
-                        id: string;
-                        sourceId?: string;
-                    };
-                    subjectKey: string;
-                    evaluationId: string;
-                    evaluationDigest: string;
-                    /** Format: date-time */
-                    evaluationRecordedAt: string;
-                    /** @description The rule that produced the evaluation, kept as data. Ledger never branches on it. */
-                    rule: {
-                        packId: string | null;
-                        packVersion: number | null;
-                        ruleId: string;
-                        ruleVersion: number;
-                        ruleDigest: string | null;
-                        bindingId: string | null;
-                        bindingVersion: number | null;
-                        title: string;
-                    };
-                    /** @description name is the leaf’s name for the relation; subject is the related subject as resolved. */
-                    related?: {
-                        name: string;
-                        /** @description sourceId is present exactly when scope is source. */
-                        subject: {
-                            scope: "ledger" | "source";
-                            kind: "flight" | "aircraft" | "person" | "site" | "organization" | "component";
-                            id: string;
-                            sourceId?: string;
-                        };
-                        subjectKey: string;
-                    };
-                };
-            }[];
-        };
-        FindingPacketManifestV2: {
-            packetId: string;
-            tenantId: string;
-            issuedBy: string;
-            /** Format: date-time */
-            issuedAt: string;
-            finding: {
-                id: string;
-                /** @description sourceId is present exactly when scope is source. */
-                subject: {
-                    scope: "ledger" | "source";
-                    kind: "flight" | "aircraft" | "person" | "site" | "organization" | "component";
-                    id: string;
-                    sourceId?: string;
-                };
-                subjectKey: string;
-                packId: string;
-                ruleId: string;
-                /** Format: date-time */
-                openedAt: string;
-                initialEvaluationId: string;
-                latestEvaluationId: string;
-                status: string;
-            };
-            /** @description Plain-word statements a reader needs first: the adoption mode and any proposed rule text. */
-            statements: string[];
-            evaluations: {
-                id: string;
-                digest: string;
-                /** Format: date-time */
-                recordedAt: string;
-                mode: "shadow" | "active";
-                adoptionId: string;
-                ruleSourceKind: string;
-                outcome: string;
-                evidenceState: string;
-                observations: {
-                    observationId: string;
-                    eventId: string;
-                    receiptId: string;
-                    artifactId: string;
-                    replacesObservationId: string | null;
-                }[];
-                corrections: {
-                    kind: "replacement" | "withdrawal" | "subject_resolution";
-                    eventId: string;
-                    observationId: string;
-                }[];
-                subjectState: {
-                    name: string;
-                    kind: string;
-                    revision: string | null;
-                    digest: string;
-                } | null;
-            }[];
-            adoptions: {
-                id: string;
-                digest: string;
-                mode: "shadow" | "active";
-                packId: string;
-                packVersion: number;
-                packDigest: string;
-            }[];
-            decisions: {
-                treatments: {
-                    id: string;
-                    evaluationId: string;
-                    action: string;
-                }[];
-                hazards: {
-                    recordId: string;
-                    openingEventId: string;
-                    originDigest: string;
-                    evaluationId: string;
-                    assessmentIds: string[];
-                    acceptanceIds: string[];
-                }[];
-            };
-            limitations: string[];
-            /** @constant */
-            format: "ledger.finding-packet.2";
-            inventory: ({
-                /** @constant */
-                kind: "event";
-                id: string;
-                digest: string;
-                reason: "finding_evaluation" | "evaluation_adoption" | "read_observation" | "corrected_observation" | "observation_correction" | "finding_treatment" | "hazard_opening" | "hazard_assessment" | "hazard_acceptance";
-            } | {
-                /** @constant */
-                kind: "receipt";
-                id: string;
-                digest: string;
-                /** @constant */
-                reason: "observation_receipt";
-            } | {
-                /** @constant */
-                kind: "artifact";
-                id: string;
-                digest: string;
-                /** @constant */
-                reason: "observation_source";
-            } | {
-                /** @constant */
-                kind: "origin";
-                id: string;
-                digest: string;
-                /** @constant */
-                reason: "hazard_origin";
-            } | {
-                /** @constant */
-                kind: "artifact";
-                id: string;
-                digest: string;
-                /** @constant */
-                reason: "observation_source_digest_only";
             })[];
             /** @description The sources whose bytes were left out to keep within the bound, largest first (ties by id). Bytes are left out in that order until the rest fit. */
             leftOutOriginals: string[];
+            /** @description Where the journal’s checkpoints stood when the export was made. An export of a deployment with no signing key says so. */
+            checkpoint: {
+                /** @constant */
+                state: "none";
+                /** @constant */
+                statement: "No checkpoint: this deployment has no signing key.";
+            } | {
+                /** @constant */
+                state: "proof_follows";
+                /** @description The name the organization’s journal goes by in its checkpoints; null before its first pass. */
+                origin: string | null;
+                publicKeySha256: string;
+                /** @description The latest signed checkpoint of the organization when the export was made. */
+                latest: string | null;
+                /** @constant */
+                statement: "A proof that this export is under a signed checkpoint is issued after it, as a separate file.";
+            };
             counts: {
                 evaluations: number;
                 events: number;
@@ -4061,11 +3821,14 @@ export interface components {
                 /** @constant */
                 maxOriginalBytes: 1048576;
             };
+            limitations: string[];
         };
-        FindingPacketV2: {
+        FindingPacket: {
             /** @constant */
-            format: "ledger.finding-packet.2";
+            format: "ledger.finding-packet.3";
             manifest: {
+                /** @constant */
+                format: "ledger.finding-packet.3";
                 packetId: string;
                 tenantId: string;
                 issuedBy: string;
@@ -4143,9 +3906,6 @@ export interface components {
                         acceptanceIds: string[];
                     }[];
                 };
-                limitations: string[];
-                /** @constant */
-                format: "ledger.finding-packet.2";
                 inventory: ({
                     /** @constant */
                     kind: "event";
@@ -4164,8 +3924,7 @@ export interface components {
                     kind: "artifact";
                     id: string;
                     digest: string;
-                    /** @constant */
-                    reason: "observation_source";
+                    reason: "observation_source" | "observation_source_digest_only";
                 } | {
                     /** @constant */
                     kind: "origin";
@@ -4173,16 +3932,26 @@ export interface components {
                     digest: string;
                     /** @constant */
                     reason: "hazard_origin";
-                } | {
-                    /** @constant */
-                    kind: "artifact";
-                    id: string;
-                    digest: string;
-                    /** @constant */
-                    reason: "observation_source_digest_only";
                 })[];
                 /** @description The sources whose bytes were left out to keep within the bound, largest first (ties by id). Bytes are left out in that order until the rest fit. */
                 leftOutOriginals: string[];
+                /** @description Where the journal’s checkpoints stood when the export was made. An export of a deployment with no signing key says so. */
+                checkpoint: {
+                    /** @constant */
+                    state: "none";
+                    /** @constant */
+                    statement: "No checkpoint: this deployment has no signing key.";
+                } | {
+                    /** @constant */
+                    state: "proof_follows";
+                    /** @description The name the organization’s journal goes by in its checkpoints; null before its first pass. */
+                    origin: string | null;
+                    publicKeySha256: string;
+                    /** @description The latest signed checkpoint of the organization when the export was made. */
+                    latest: string | null;
+                    /** @constant */
+                    statement: "A proof that this export is under a signed checkpoint is issued after it, as a separate file.";
+                };
                 counts: {
                     evaluations: number;
                     events: number;
@@ -4212,6 +3981,7 @@ export interface components {
                     /** @constant */
                     maxOriginalBytes: 1048576;
                 };
+                limitations: string[];
             };
             manifestDigest: string;
             events: {
@@ -4297,7 +4067,7 @@ export interface components {
             }[];
         };
         FindingPacketResponse: {
-            /** @description An issued finding packet. Ledger issues version 2; version 1 packets issued earlier stay readable. */
+            /** @description An issued finding packet. */
             record: {
                 id: string;
                 tenantId: string;
@@ -4311,46 +4081,8 @@ export interface components {
                 byteLength: number;
                 packetSha256: string;
                 manifestDigest: string;
-                /** @constant */
-                format: "ledger.finding-packet.1";
-                counts: {
-                    evaluations: number;
-                    events: number;
-                    receipts: number;
-                    artifacts: number;
-                    hazards: number;
-                };
-                limits: {
-                    /** @constant */
-                    maxEvaluations: 32;
-                    /** @constant */
-                    maxEvents: 512;
-                    /** @constant */
-                    maxReceipts: 256;
-                    /** @constant */
-                    maxArtifacts: 256;
-                    /** @constant */
-                    maxHazards: 8;
-                    /** @constant */
-                    maxEnvelopeBytes: 262144;
-                    /** @constant */
-                    maxPacketBytes: 4194304;
-                };
-            } | {
-                id: string;
-                tenantId: string;
-                findingId: string;
-                subjectKey: string;
-                /** @description The journal event that records the issue: who issued the packet and when. */
-                eventId: string;
-                issuedBy: string;
-                /** Format: date-time */
-                issuedAt: string;
-                byteLength: number;
-                packetSha256: string;
-                manifestDigest: string;
-                /** @constant */
-                format: "ledger.finding-packet.2";
+                /** @description The packet’s format. Ledger issues the first; a packet issued under an earlier name keeps it. */
+                format: "ledger.finding-packet.3" | "ledger.finding-packet.2";
                 counts: {
                     evaluations: number;
                     events: number;
@@ -4384,7 +4116,7 @@ export interface components {
             requestId: string;
         };
         FindingPacketListResponse: {
-            records: ({
+            records: {
                 id: string;
                 tenantId: string;
                 findingId: string;
@@ -4397,46 +4129,8 @@ export interface components {
                 byteLength: number;
                 packetSha256: string;
                 manifestDigest: string;
-                /** @constant */
-                format: "ledger.finding-packet.1";
-                counts: {
-                    evaluations: number;
-                    events: number;
-                    receipts: number;
-                    artifacts: number;
-                    hazards: number;
-                };
-                limits: {
-                    /** @constant */
-                    maxEvaluations: 32;
-                    /** @constant */
-                    maxEvents: 512;
-                    /** @constant */
-                    maxReceipts: 256;
-                    /** @constant */
-                    maxArtifacts: 256;
-                    /** @constant */
-                    maxHazards: 8;
-                    /** @constant */
-                    maxEnvelopeBytes: 262144;
-                    /** @constant */
-                    maxPacketBytes: 4194304;
-                };
-            } | {
-                id: string;
-                tenantId: string;
-                findingId: string;
-                subjectKey: string;
-                /** @description The journal event that records the issue: who issued the packet and when. */
-                eventId: string;
-                issuedBy: string;
-                /** Format: date-time */
-                issuedAt: string;
-                byteLength: number;
-                packetSha256: string;
-                manifestDigest: string;
-                /** @constant */
-                format: "ledger.finding-packet.2";
+                /** @description The packet’s format. Ledger issues the first; a packet issued under an earlier name keeps it. */
+                format: "ledger.finding-packet.3" | "ledger.finding-packet.2";
                 counts: {
                     evaluations: number;
                     events: number;
@@ -4466,7 +4160,7 @@ export interface components {
                     /** @constant */
                     maxOriginalBytes: 1048576;
                 };
-            })[];
+            }[];
             page: {
                 limit: number;
                 returned: number;
@@ -16299,6 +15993,8 @@ export interface operations {
                         webhook: {
                             /** @description Where each notice is posted. */
                             url: string;
+                            /** @description Whether each signed checkpoint of the organization’s journal is posted there too. */
+                            checkpoints: boolean;
                             /** Format: date-time */
                             setAt: string;
                             setBy: {
@@ -16433,6 +16129,8 @@ export interface operations {
                 "application/json": {
                     /** @description The https address to post notices to, or null to remove the webhook. */
                     url: string | null;
+                    /** @description Whether each signed checkpoint of the organization’s journal is posted there too, as a call whose version is ledger.checkpoint.1. Left out: they are not. */
+                    checkpoints?: boolean;
                 };
             };
         };
@@ -16447,6 +16145,8 @@ export interface operations {
                         webhook: {
                             /** @description Where each notice is posted. */
                             url: string;
+                            /** @description Whether each signed checkpoint of the organization’s journal is posted there too. */
+                            checkpoints: boolean;
                             /** Format: date-time */
                             setAt: string;
                             setBy: {
@@ -29688,8 +29388,8 @@ export interface operations {
                     "application/json": {
                         records: {
                             id: string;
-                            /** @constant */
-                            format: "ledger.record-production.1";
+                            /** @description The file’s format. Ledger makes the first; a file made under an earlier name keeps it. */
+                            format: "ledger.record-production.2" | "ledger.record-production.1";
                             eventId: string;
                             organization: {
                                 id: string;
@@ -29912,8 +29612,8 @@ export interface operations {
                     "application/json": {
                         record: {
                             id: string;
-                            /** @constant */
-                            format: "ledger.record-production.1";
+                            /** @description The file’s format. Ledger makes the first; a file made under an earlier name keeps it. */
+                            format: "ledger.record-production.2" | "ledger.record-production.1";
                             eventId: string;
                             organization: {
                                 id: string;
@@ -30123,8 +29823,8 @@ export interface operations {
                     "application/json": {
                         record: {
                             id: string;
-                            /** @constant */
-                            format: "ledger.record-production.1";
+                            /** @description The file’s format. Ledger makes the first; a file made under an earlier name keeps it. */
+                            format: "ledger.record-production.2" | "ledger.record-production.1";
                             eventId: string;
                             organization: {
                                 id: string;
@@ -30310,7 +30010,7 @@ export interface operations {
             /** @description The kept .zip, checked against its recorded SHA-256. Keep X-Manifest-SHA256 apart from the file to verify it later. */
             200: {
                 headers: {
-                    "X-Evidence-Format"?: "ledger.record-production.1";
+                    "X-Evidence-Format"?: "ledger.record-production.2" | "ledger.record-production.1";
                     "X-Content-SHA256"?: string;
                     "X-Manifest-SHA256"?: string;
                     [name: string]: unknown;
@@ -44570,7 +44270,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        records: ({
+                        records: {
                             id: string;
                             tenantId: string;
                             findingId: string;
@@ -44583,46 +44283,8 @@ export interface operations {
                             byteLength: number;
                             packetSha256: string;
                             manifestDigest: string;
-                            /** @constant */
-                            format: "ledger.finding-packet.1";
-                            counts: {
-                                evaluations: number;
-                                events: number;
-                                receipts: number;
-                                artifacts: number;
-                                hazards: number;
-                            };
-                            limits: {
-                                /** @constant */
-                                maxEvaluations: 32;
-                                /** @constant */
-                                maxEvents: 512;
-                                /** @constant */
-                                maxReceipts: 256;
-                                /** @constant */
-                                maxArtifacts: 256;
-                                /** @constant */
-                                maxHazards: 8;
-                                /** @constant */
-                                maxEnvelopeBytes: 262144;
-                                /** @constant */
-                                maxPacketBytes: 4194304;
-                            };
-                        } | {
-                            id: string;
-                            tenantId: string;
-                            findingId: string;
-                            subjectKey: string;
-                            /** @description The journal event that records the issue: who issued the packet and when. */
-                            eventId: string;
-                            issuedBy: string;
-                            /** Format: date-time */
-                            issuedAt: string;
-                            byteLength: number;
-                            packetSha256: string;
-                            manifestDigest: string;
-                            /** @constant */
-                            format: "ledger.finding-packet.2";
+                            /** @description The packet’s format. Ledger issues the first; a packet issued under an earlier name keeps it. */
+                            format: "ledger.finding-packet.3" | "ledger.finding-packet.2";
                             counts: {
                                 evaluations: number;
                                 events: number;
@@ -44652,7 +44314,7 @@ export interface operations {
                                 /** @constant */
                                 maxOriginalBytes: 1048576;
                             };
-                        })[];
+                        }[];
                         page: {
                             limit: number;
                             returned: number;
@@ -44797,7 +44459,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        /** @description An issued finding packet. Ledger issues version 2; version 1 packets issued earlier stay readable. */
+                        /** @description An issued finding packet. */
                         record: {
                             id: string;
                             tenantId: string;
@@ -44811,46 +44473,8 @@ export interface operations {
                             byteLength: number;
                             packetSha256: string;
                             manifestDigest: string;
-                            /** @constant */
-                            format: "ledger.finding-packet.1";
-                            counts: {
-                                evaluations: number;
-                                events: number;
-                                receipts: number;
-                                artifacts: number;
-                                hazards: number;
-                            };
-                            limits: {
-                                /** @constant */
-                                maxEvaluations: 32;
-                                /** @constant */
-                                maxEvents: 512;
-                                /** @constant */
-                                maxReceipts: 256;
-                                /** @constant */
-                                maxArtifacts: 256;
-                                /** @constant */
-                                maxHazards: 8;
-                                /** @constant */
-                                maxEnvelopeBytes: 262144;
-                                /** @constant */
-                                maxPacketBytes: 4194304;
-                            };
-                        } | {
-                            id: string;
-                            tenantId: string;
-                            findingId: string;
-                            subjectKey: string;
-                            /** @description The journal event that records the issue: who issued the packet and when. */
-                            eventId: string;
-                            issuedBy: string;
-                            /** Format: date-time */
-                            issuedAt: string;
-                            byteLength: number;
-                            packetSha256: string;
-                            manifestDigest: string;
-                            /** @constant */
-                            format: "ledger.finding-packet.2";
+                            /** @description The packet’s format. Ledger issues the first; a packet issued under an earlier name keeps it. */
+                            format: "ledger.finding-packet.3" | "ledger.finding-packet.2";
                             counts: {
                                 evaluations: number;
                                 events: number;
@@ -45013,7 +44637,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        /** @description An issued finding packet. Ledger issues version 2; version 1 packets issued earlier stay readable. */
+                        /** @description An issued finding packet. */
                         record: {
                             id: string;
                             tenantId: string;
@@ -45027,46 +44651,8 @@ export interface operations {
                             byteLength: number;
                             packetSha256: string;
                             manifestDigest: string;
-                            /** @constant */
-                            format: "ledger.finding-packet.1";
-                            counts: {
-                                evaluations: number;
-                                events: number;
-                                receipts: number;
-                                artifacts: number;
-                                hazards: number;
-                            };
-                            limits: {
-                                /** @constant */
-                                maxEvaluations: 32;
-                                /** @constant */
-                                maxEvents: 512;
-                                /** @constant */
-                                maxReceipts: 256;
-                                /** @constant */
-                                maxArtifacts: 256;
-                                /** @constant */
-                                maxHazards: 8;
-                                /** @constant */
-                                maxEnvelopeBytes: 262144;
-                                /** @constant */
-                                maxPacketBytes: 4194304;
-                            };
-                        } | {
-                            id: string;
-                            tenantId: string;
-                            findingId: string;
-                            subjectKey: string;
-                            /** @description The journal event that records the issue: who issued the packet and when. */
-                            eventId: string;
-                            issuedBy: string;
-                            /** Format: date-time */
-                            issuedAt: string;
-                            byteLength: number;
-                            packetSha256: string;
-                            manifestDigest: string;
-                            /** @constant */
-                            format: "ledger.finding-packet.2";
+                            /** @description The packet’s format. Ledger issues the first; a packet issued under an earlier name keeps it. */
+                            format: "ledger.finding-packet.3" | "ledger.finding-packet.2";
                             counts: {
                                 evaluations: number;
                                 events: number;
@@ -45222,10 +44808,10 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Exact packet bytes for one finding: its evaluations, the records they read and the decisions recorded about it. No journal membership, complete-prefix, evaluator replay or determination that a requirement is met. */
+            /** @description Exact packet bytes for one finding: its evaluations, the records they read and the decisions recorded about it. No complete-prefix, evaluator replay or determination that a requirement is met; that its entries are in the journal is shown by its journal proof. */
             200: {
                 headers: {
-                    "X-Evidence-Format"?: "ledger.finding-packet.1" | "ledger.finding-packet.2";
+                    "X-Evidence-Format"?: "ledger.finding-packet.3" | "ledger.finding-packet.2";
                     "X-Content-SHA256"?: string;
                     "X-Manifest-SHA256"?: string;
                     [name: string]: unknown;
@@ -45233,10 +44819,10 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
-                        format: "ledger.finding-packet.1";
+                        format: "ledger.finding-packet.3";
                         manifest: {
                             /** @constant */
-                            format: "ledger.finding-packet.1";
+                            format: "ledger.finding-packet.3";
                             packetId: string;
                             tenantId: string;
                             issuedBy: string;
@@ -45332,8 +44918,7 @@ export interface operations {
                                 kind: "artifact";
                                 id: string;
                                 digest: string;
-                                /** @constant */
-                                reason: "observation_source";
+                                reason: "observation_source" | "observation_source_digest_only";
                             } | {
                                 /** @constant */
                                 kind: "origin";
@@ -45341,233 +44926,26 @@ export interface operations {
                                 digest: string;
                                 /** @constant */
                                 reason: "hazard_origin";
-                            })[];
-                            counts: {
-                                evaluations: number;
-                                events: number;
-                                receipts: number;
-                                artifacts: number;
-                                hazards: number;
-                            };
-                            limits: {
-                                /** @constant */
-                                maxEvaluations: 32;
-                                /** @constant */
-                                maxEvents: 512;
-                                /** @constant */
-                                maxReceipts: 256;
-                                /** @constant */
-                                maxArtifacts: 256;
-                                /** @constant */
-                                maxHazards: 8;
-                                /** @constant */
-                                maxEnvelopeBytes: 262144;
-                                /** @constant */
-                                maxPacketBytes: 4194304;
-                            };
-                            limitations: string[];
-                        };
-                        manifestDigest: string;
-                        events: {
-                            canonicalEnvelope: string;
-                            envelopeDigest: string;
-                            previousHash: string;
-                            entryHash: string;
-                            /** @constant */
-                            encodingVersion: "ledger.v6.sha256.jcs.1";
-                        }[];
-                        receipts: {
-                            tenantId: string;
-                            id: string;
-                            eventId: string;
-                            sourceId: string;
-                            kind: string;
-                            /** Format: date-time */
-                            occurredAt: string;
-                            /** Format: date-time */
-                            receivedAt: string;
-                            sourceRevision: string | null;
-                            artifactId: string | null;
-                            payload: {
-                                [key: string]: unknown;
-                            };
-                            inputSubject: {
-                                [key: string]: unknown;
-                            };
-                        }[];
-                        artifacts: {
-                            tenantId: string;
-                            id: string;
-                            sha256: string;
-                            byteLength: number;
-                            contentType: string;
-                        }[];
-                        origins: {
-                            recordId: string;
-                            /** @description findingKind says whether the evaluation is a flight evaluation or a generic rule evaluation. related: the related subject of a finding from a rule that fans out. */
-                            origin: {
-                                /** @constant */
-                                kind: "finding";
-                                findingId: string;
-                                findingKind: "flight" | "subject";
-                                /** @description sourceId is present exactly when scope is source. */
-                                subject: {
-                                    scope: "ledger" | "source";
-                                    kind: "flight" | "aircraft" | "person" | "site" | "organization" | "component";
-                                    id: string;
-                                    sourceId?: string;
-                                };
-                                subjectKey: string;
-                                evaluationId: string;
-                                evaluationDigest: string;
-                                /** Format: date-time */
-                                evaluationRecordedAt: string;
-                                /** @description The rule that produced the evaluation, kept as data. Ledger never branches on it. */
-                                rule: {
-                                    packId: string | null;
-                                    packVersion: number | null;
-                                    ruleId: string;
-                                    ruleVersion: number;
-                                    ruleDigest: string | null;
-                                    bindingId: string | null;
-                                    bindingVersion: number | null;
-                                    title: string;
-                                };
-                                /** @description name is the leaf’s name for the relation; subject is the related subject as resolved. */
-                                related?: {
-                                    name: string;
-                                    /** @description sourceId is present exactly when scope is source. */
-                                    subject: {
-                                        scope: "ledger" | "source";
-                                        kind: "flight" | "aircraft" | "person" | "site" | "organization" | "component";
-                                        id: string;
-                                        sourceId?: string;
-                                    };
-                                    subjectKey: string;
-                                };
-                            };
-                        }[];
-                    } | {
-                        /** @constant */
-                        format: "ledger.finding-packet.2";
-                        manifest: {
-                            packetId: string;
-                            tenantId: string;
-                            issuedBy: string;
-                            /** Format: date-time */
-                            issuedAt: string;
-                            finding: {
-                                id: string;
-                                /** @description sourceId is present exactly when scope is source. */
-                                subject: {
-                                    scope: "ledger" | "source";
-                                    kind: "flight" | "aircraft" | "person" | "site" | "organization" | "component";
-                                    id: string;
-                                    sourceId?: string;
-                                };
-                                subjectKey: string;
-                                packId: string;
-                                ruleId: string;
-                                /** Format: date-time */
-                                openedAt: string;
-                                initialEvaluationId: string;
-                                latestEvaluationId: string;
-                                status: string;
-                            };
-                            /** @description Plain-word statements a reader needs first: the adoption mode and any proposed rule text. */
-                            statements: string[];
-                            evaluations: {
-                                id: string;
-                                digest: string;
-                                /** Format: date-time */
-                                recordedAt: string;
-                                mode: "shadow" | "active";
-                                adoptionId: string;
-                                ruleSourceKind: string;
-                                outcome: string;
-                                evidenceState: string;
-                                observations: {
-                                    observationId: string;
-                                    eventId: string;
-                                    receiptId: string;
-                                    artifactId: string;
-                                    replacesObservationId: string | null;
-                                }[];
-                                corrections: {
-                                    kind: "replacement" | "withdrawal" | "subject_resolution";
-                                    eventId: string;
-                                    observationId: string;
-                                }[];
-                                subjectState: {
-                                    name: string;
-                                    kind: string;
-                                    revision: string | null;
-                                    digest: string;
-                                } | null;
-                            }[];
-                            adoptions: {
-                                id: string;
-                                digest: string;
-                                mode: "shadow" | "active";
-                                packId: string;
-                                packVersion: number;
-                                packDigest: string;
-                            }[];
-                            decisions: {
-                                treatments: {
-                                    id: string;
-                                    evaluationId: string;
-                                    action: string;
-                                }[];
-                                hazards: {
-                                    recordId: string;
-                                    openingEventId: string;
-                                    originDigest: string;
-                                    evaluationId: string;
-                                    assessmentIds: string[];
-                                    acceptanceIds: string[];
-                                }[];
-                            };
-                            limitations: string[];
-                            /** @constant */
-                            format: "ledger.finding-packet.2";
-                            inventory: ({
-                                /** @constant */
-                                kind: "event";
-                                id: string;
-                                digest: string;
-                                reason: "finding_evaluation" | "evaluation_adoption" | "read_observation" | "corrected_observation" | "observation_correction" | "finding_treatment" | "hazard_opening" | "hazard_assessment" | "hazard_acceptance";
-                            } | {
-                                /** @constant */
-                                kind: "receipt";
-                                id: string;
-                                digest: string;
-                                /** @constant */
-                                reason: "observation_receipt";
-                            } | {
-                                /** @constant */
-                                kind: "artifact";
-                                id: string;
-                                digest: string;
-                                /** @constant */
-                                reason: "observation_source";
-                            } | {
-                                /** @constant */
-                                kind: "origin";
-                                id: string;
-                                digest: string;
-                                /** @constant */
-                                reason: "hazard_origin";
-                            } | {
-                                /** @constant */
-                                kind: "artifact";
-                                id: string;
-                                digest: string;
-                                /** @constant */
-                                reason: "observation_source_digest_only";
                             })[];
                             /** @description The sources whose bytes were left out to keep within the bound, largest first (ties by id). Bytes are left out in that order until the rest fit. */
                             leftOutOriginals: string[];
+                            /** @description Where the journal’s checkpoints stood when the export was made. An export of a deployment with no signing key says so. */
+                            checkpoint: {
+                                /** @constant */
+                                state: "none";
+                                /** @constant */
+                                statement: "No checkpoint: this deployment has no signing key.";
+                            } | {
+                                /** @constant */
+                                state: "proof_follows";
+                                /** @description The name the organization’s journal goes by in its checkpoints; null before its first pass. */
+                                origin: string | null;
+                                publicKeySha256: string;
+                                /** @description The latest signed checkpoint of the organization when the export was made. */
+                                latest: string | null;
+                                /** @constant */
+                                statement: "A proof that this export is under a signed checkpoint is issued after it, as a separate file.";
+                            };
                             counts: {
                                 evaluations: number;
                                 events: number;
@@ -45597,6 +44975,7 @@ export interface operations {
                                 /** @constant */
                                 maxOriginalBytes: 1048576;
                             };
+                            limitations: string[];
                         };
                         manifestDigest: string;
                         events: {
@@ -45680,6 +45059,1227 @@ export interface operations {
                                 };
                             };
                         }[];
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Missing capability */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Scoped object unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Stale basis or conflicting idempotency content */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Bounded intake exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+        };
+    };
+    getFindingPacketJournalProof: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description ready: the proof is given. waiting: no checkpoint covers the export yet. none: this deployment has no signing key. */
+                        state: "ready" | "waiting" | "none";
+                        /** @description Where the proof stands, in words. */
+                        statement: string;
+                        proof: {
+                            /** @constant */
+                            format: "ledger.journal-proof.1";
+                            tenantId: string;
+                            export: {
+                                format: string;
+                                id: string;
+                                manifestDigest: string;
+                            };
+                            checkpoint: {
+                                /** @description A signed checkpoint exactly as signed: three lines, an empty line and its signature lines. */
+                                note: string;
+                                /** @description A count, in decimal. */
+                                treeSize: string;
+                                /** @description A SHA-256 hash in base64. */
+                                rootHash: string;
+                                /** Format: date-time */
+                                signedAt: string;
+                            };
+                            issue: {
+                                canonicalEnvelope: string;
+                                previousHash: string;
+                                entryHash: string;
+                                /** @description A count, in decimal. */
+                                leafIndex: string;
+                                /** @description The audit path from the leaf to the root. */
+                                inclusion: string[];
+                            } | null;
+                            positions: {
+                                streamId: string;
+                                /** @description A count, in decimal. */
+                                sequence: string;
+                                previousHash: string;
+                                envelopeDigest: string;
+                                entryHash: string;
+                                /** @description A count, in decimal. */
+                                leafIndex: string;
+                                /** @description The audit path from the leaf to the root. */
+                                inclusion: string[];
+                            }[];
+                            notCovered: {
+                                streamId: string;
+                                /** @description A count, in decimal. */
+                                sequence: string;
+                                entryHash: string;
+                                reason: string;
+                            }[];
+                            timestamps: {
+                                authority: string;
+                                /** Format: date-time */
+                                receivedAt: string;
+                                /** @description The authority’s answer, byte for byte. */
+                                responseBase64: string;
+                            }[];
+                        } | null;
+                        /** @description Where the time-stamp of the proof’s checkpoint stands; null until the proof is ready. */
+                        timestamp: {
+                            /** @description kept: an authority’s token is kept. waiting: one was asked for and has not been kept yet. given_up: asking failed five times. not_asked: no time-stamp authority was configured when the checkpoint was signed. */
+                            state: "kept" | "waiting" | "given_up" | "not_asked";
+                            /** @description The same in words, with the authority and the time it stated, or why not. */
+                            statement: string;
+                            authority: string | null;
+                            /** @description The time the authority’s token states. Ledger does not check the token’s signature. */
+                            time: string | null;
+                            attempts: number;
+                        } | null;
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Missing capability */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Scoped object unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Stale basis or conflicting idempotency content */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Bounded intake exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+        };
+    };
+    getRecordProductionJournalProof: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description ready: the proof is given. waiting: no checkpoint covers the export yet. none: this deployment has no signing key. */
+                        state: "ready" | "waiting" | "none";
+                        /** @description Where the proof stands, in words. */
+                        statement: string;
+                        proof: {
+                            /** @constant */
+                            format: "ledger.journal-proof.1";
+                            tenantId: string;
+                            export: {
+                                format: string;
+                                id: string;
+                                manifestDigest: string;
+                            };
+                            checkpoint: {
+                                /** @description A signed checkpoint exactly as signed: three lines, an empty line and its signature lines. */
+                                note: string;
+                                /** @description A count, in decimal. */
+                                treeSize: string;
+                                /** @description A SHA-256 hash in base64. */
+                                rootHash: string;
+                                /** Format: date-time */
+                                signedAt: string;
+                            };
+                            issue: {
+                                canonicalEnvelope: string;
+                                previousHash: string;
+                                entryHash: string;
+                                /** @description A count, in decimal. */
+                                leafIndex: string;
+                                /** @description The audit path from the leaf to the root. */
+                                inclusion: string[];
+                            } | null;
+                            positions: {
+                                streamId: string;
+                                /** @description A count, in decimal. */
+                                sequence: string;
+                                previousHash: string;
+                                envelopeDigest: string;
+                                entryHash: string;
+                                /** @description A count, in decimal. */
+                                leafIndex: string;
+                                /** @description The audit path from the leaf to the root. */
+                                inclusion: string[];
+                            }[];
+                            notCovered: {
+                                streamId: string;
+                                /** @description A count, in decimal. */
+                                sequence: string;
+                                entryHash: string;
+                                reason: string;
+                            }[];
+                            timestamps: {
+                                authority: string;
+                                /** Format: date-time */
+                                receivedAt: string;
+                                /** @description The authority’s answer, byte for byte. */
+                                responseBase64: string;
+                            }[];
+                        } | null;
+                        /** @description Where the time-stamp of the proof’s checkpoint stands; null until the proof is ready. */
+                        timestamp: {
+                            /** @description kept: an authority’s token is kept. waiting: one was asked for and has not been kept yet. given_up: asking failed five times. not_asked: no time-stamp authority was configured when the checkpoint was signed. */
+                            state: "kept" | "waiting" | "given_up" | "not_asked";
+                            /** @description The same in words, with the authority and the time it stated, or why not. */
+                            statement: string;
+                            authority: string | null;
+                            /** @description The time the authority’s token states. Ledger does not check the token’s signature. */
+                            time: string | null;
+                            attempts: number;
+                        } | null;
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Missing capability */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Scoped object unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Stale basis or conflicting idempotency content */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Bounded intake exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+        };
+    };
+    readJournalStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Whether this deployment signs checkpoints. */
+                        signing: boolean;
+                        /** @description Where the organization’s checkpoints stand, in words. */
+                        statement: string;
+                        /** @description The name the organization’s journal goes by in its checkpoints. */
+                        origin: string | null;
+                        publicKeySha256: string | null;
+                        /** @description A count, in decimal. */
+                        entries: string;
+                        latest: {
+                            /** @constant */
+                            version: "ledger.checkpoint.1";
+                            id: string;
+                            origin: string;
+                            /** @description A count, in decimal. */
+                            treeSize: string;
+                            /** @description A SHA-256 hash in base64. */
+                            rootHash: string;
+                            /**
+                             * Format: date-time
+                             * @description The time the deployment stated and signed: its own statement, not a witness.
+                             */
+                            signedAt: string;
+                            cause: "interval" | "export" | "idle";
+                            /** @description A signed checkpoint exactly as signed: three lines, an empty line and its signature lines. */
+                            note: string;
+                            publicKeySha256: string;
+                            timestamp: {
+                                /** @description kept: an authority’s token is kept. waiting: one was asked for and has not been kept yet. given_up: asking failed five times. not_asked: no time-stamp authority was configured when the checkpoint was signed. */
+                                state: "kept" | "waiting" | "given_up" | "not_asked";
+                                /** @description The same in words, with the authority and the time it stated, or why not. */
+                                statement: string;
+                                authority: string | null;
+                                /** @description The time the authority’s token states. Ledger does not check the token’s signature. */
+                                time: string | null;
+                                attempts: number;
+                            };
+                            webhook: {
+                                state: "sent" | "waiting" | "given_up" | "not_asked";
+                                statement: string;
+                                attempts: number;
+                            };
+                            /** @description Each time-stamp token kept for the checkpoint. Given when one checkpoint is read; empty in a list. */
+                            tokens: {
+                                authority: string;
+                                /** Format: date-time */
+                                receivedAt: string;
+                                /** @description The authority’s answer, byte for byte. */
+                                responseBase64: string;
+                            }[];
+                        } | null;
+                        /** @description Each refusal to add a stream’s entries to the tree, or to sign, newest first. */
+                        problems: {
+                            kind: "stream" | "tree" | "origin";
+                            /** Format: date-time */
+                            foundAt: string;
+                            statement: string;
+                        }[];
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Missing capability */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Scoped object unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Stale basis or conflicting idempotency content */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Bounded intake exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+        };
+    };
+    listJournalCheckpoints: {
+        parameters: {
+            query?: {
+                since?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        checkpoints: {
+                            /** @constant */
+                            version: "ledger.checkpoint.1";
+                            id: string;
+                            origin: string;
+                            /** @description A count, in decimal. */
+                            treeSize: string;
+                            /** @description A SHA-256 hash in base64. */
+                            rootHash: string;
+                            /**
+                             * Format: date-time
+                             * @description The time the deployment stated and signed: its own statement, not a witness.
+                             */
+                            signedAt: string;
+                            cause: "interval" | "export" | "idle";
+                            /** @description A signed checkpoint exactly as signed: three lines, an empty line and its signature lines. */
+                            note: string;
+                            publicKeySha256: string;
+                            timestamp: {
+                                /** @description kept: an authority’s token is kept. waiting: one was asked for and has not been kept yet. given_up: asking failed five times. not_asked: no time-stamp authority was configured when the checkpoint was signed. */
+                                state: "kept" | "waiting" | "given_up" | "not_asked";
+                                /** @description The same in words, with the authority and the time it stated, or why not. */
+                                statement: string;
+                                authority: string | null;
+                                /** @description The time the authority’s token states. Ledger does not check the token’s signature. */
+                                time: string | null;
+                                attempts: number;
+                            };
+                            webhook: {
+                                state: "sent" | "waiting" | "given_up" | "not_asked";
+                                statement: string;
+                                attempts: number;
+                            };
+                            /** @description Each time-stamp token kept for the checkpoint. Given when one checkpoint is read; empty in a list. */
+                            tokens: {
+                                authority: string;
+                                /** Format: date-time */
+                                receivedAt: string;
+                                /** @description The authority’s answer, byte for byte. */
+                                responseBase64: string;
+                            }[];
+                        }[];
+                        hasMore: boolean;
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Missing capability */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Scoped object unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Stale basis or conflicting idempotency content */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Bounded intake exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+        };
+    };
+    getJournalCheckpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description A signed checkpoint of the organization’s journal, as a file to keep somewhere the deployment cannot write. */
+                        checkpoint: {
+                            /** @constant */
+                            version: "ledger.checkpoint.1";
+                            id: string;
+                            origin: string;
+                            /** @description A count, in decimal. */
+                            treeSize: string;
+                            /** @description A SHA-256 hash in base64. */
+                            rootHash: string;
+                            /**
+                             * Format: date-time
+                             * @description The time the deployment stated and signed: its own statement, not a witness.
+                             */
+                            signedAt: string;
+                            cause: "interval" | "export" | "idle";
+                            /** @description A signed checkpoint exactly as signed: three lines, an empty line and its signature lines. */
+                            note: string;
+                            publicKeySha256: string;
+                            timestamp: {
+                                /** @description kept: an authority’s token is kept. waiting: one was asked for and has not been kept yet. given_up: asking failed five times. not_asked: no time-stamp authority was configured when the checkpoint was signed. */
+                                state: "kept" | "waiting" | "given_up" | "not_asked";
+                                /** @description The same in words, with the authority and the time it stated, or why not. */
+                                statement: string;
+                                authority: string | null;
+                                /** @description The time the authority’s token states. Ledger does not check the token’s signature. */
+                                time: string | null;
+                                attempts: number;
+                            };
+                            webhook: {
+                                state: "sent" | "waiting" | "given_up" | "not_asked";
+                                statement: string;
+                                attempts: number;
+                            };
+                            /** @description Each time-stamp token kept for the checkpoint. Given when one checkpoint is read; empty in a list. */
+                            tokens: {
+                                authority: string;
+                                /** Format: date-time */
+                                receivedAt: string;
+                                /** @description The authority’s answer, byte for byte. */
+                                responseBase64: string;
+                            }[];
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Missing capability */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Scoped object unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Stale basis or conflicting idempotency content */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Bounded intake exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+        };
+    };
+    readJournalKeys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        statement: string;
+                        /** @description The deployment’s name in every checkpoint’s origin, and before /clock in the name its time is signed under. */
+                        origin: string | null;
+                        keys: {
+                            /** @description The 32-byte Ed25519 public key, base64. */
+                            publicKey: string;
+                            sha256: string;
+                            pem: string;
+                            state: "current" | "retired";
+                        }[];
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Missing capability */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Scoped object unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Stale basis or conflicting idempotency content */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Bounded intake exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+        };
+    };
+    readJournalConsistency: {
+        parameters: {
+            query?: {
+                first?: number;
+                second?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        origin: string;
+                        /** @description A count, in decimal. */
+                        first: string;
+                        /** @description A count, in decimal. */
+                        second: string;
+                        proof: string[];
+                        requestId: string;
                     };
                 };
             };

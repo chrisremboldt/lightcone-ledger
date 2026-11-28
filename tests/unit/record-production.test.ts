@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
   findOperatorRecordDefinition,
   interpretRecordRow,
+  NO_CHECKPOINT_STATEMENT,
   parseRecordFile,
   producedCsvColumns,
   producedRecordCsv,
@@ -318,7 +319,15 @@ function sources(includeOriginals: boolean): ProductionSources {
     originals: [original],
     flights: [],
     originalBytes: includeOriginals ? new Map([['artifact-1', Buffer.from('subjectId\r\n')]]) : new Map(),
-    journal: [{ stream: 'source:principal-avery:operator-records:artifact-1', sequence: 2, headHash: 'b'.repeat(64) }],
+    journal: [
+      {
+        stream: 'source:principal-avery:operator-records:artifact-1',
+        streamId: '00000000-0000-4000-8000-0000000000a1',
+        sequence: 2,
+        headHash: 'b'.repeat(64),
+      },
+    ],
+    checkpoint: { state: 'none', statement: NO_CHECKPOINT_STATEMENT },
     limits: { maxRecords: 10, maxSubjects: 5, maxOriginalBytes: 1024, maxArchiveBytes: 1024 * 1024 },
   };
 }
@@ -346,7 +355,8 @@ describe('Produced file and its verifier', () => {
       'originals/artifact-1/aircraft_identity.csv',
     ]);
     expect(assembled.manifest).toMatchObject({
-      format: 'ledger.record-production.1',
+      format: 'ledger.record-production.2',
+      checkpoint: { state: 'none', statement: NO_CHECKPOINT_STATEMENT },
       organization: { name: 'Example Ridge Survey' },
       reason: issue.reason,
       requestedBy: issue.requestedBy,
@@ -359,6 +369,9 @@ describe('Produced file and its verifier', () => {
     expect(index).not.toMatch(/<script|https?:\/\//);
     expect(index).toContain('Example Quad X8, EX-0001 (aircraft RIDGE-AC-1)');
     expect(index).toContain('Replaced by rec-2');
+    // A deployment with no signing key says so on the page an inspector reads, never by leaving it out.
+    expect(index).toContain('<h2>Journal checkpoint</h2>');
+    expect(index).toContain(NO_CHECKPOINT_STATEMENT);
     const verified = verifyRecordProduction(assembled.archive, { expectedManifestDigest: assembled.manifestSha256 });
     expect(verified).toMatchObject({
       status: 'verified',

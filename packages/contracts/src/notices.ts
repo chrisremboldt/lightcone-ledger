@@ -87,6 +87,9 @@ export type NoticeEmailParams = Static<typeof NoticeEmailParamsSchema>;
 export const NoticeWebhookSchema = Type.Object(
   {
     url: Type.String({ description: 'Where each notice is posted.' }),
+    checkpoints: Type.Boolean({
+      description: 'Whether each signed checkpoint of the organization’s journal is posted there too.',
+    }),
     setAt: Type.String({ format: 'date-time' }),
     setBy: Type.Object({ id: Type.String(), name: Type.String() }, { additionalProperties: false }),
   },
@@ -109,6 +112,12 @@ export const NoticeWebhookUpdateSchema = Type.Object(
     url: Type.Union([Type.String({ minLength: 10, maxLength: 2000, pattern: '^https?://\\S+$' }), Type.Null()], {
       description: 'The https address to post notices to, or null to remove the webhook.',
     }),
+    checkpoints: Type.Optional(
+      Type.Boolean({
+        description:
+          'Whether each signed checkpoint of the organization’s journal is posted there too, as a call whose version is ledger.checkpoint.1. Left out: they are not.',
+      }),
+    ),
   },
   { additionalProperties: false },
 );

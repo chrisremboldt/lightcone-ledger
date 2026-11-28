@@ -27,7 +27,7 @@ The same CLI dispatches `ledger.decision-packet.2` to its separate verifier. V2 
 
 ## Finding packets
 
-`ledger.finding-packet.2` is the generic packet for one finding, from any rule about any subject, and the packet Ledger issues from the flight screens and the findings list. `ledger.finding-packet.1`, issued earlier, stays valid. Both have one verifier, which contains no rule-, pack- or observation-type-specific code: every check follows the references the records make. See `docs/design/finding-packets.md`.
+`ledger.finding-packet.3` is the generic packet for one finding, from any rule about any subject, and the packet Ledger issues from the flight screens and the findings list. Its verifier contains no rule-, pack- or observation-type-specific code: every check follows the references the records make. See `docs/design/finding-packets.md`.
 
 ```sh
 node tools/verifier/finding-packet-cli.mjs packet.json \
@@ -45,27 +45,56 @@ It checks, and on failure names the check and the path of the offending item:
 - each correction event (replacement, withdrawal, subject resolution) and the corrected observation are present, and the correction lies within the cut;
 - each recorded subject state matches its digest;
 - each hazard origin pins one of the packet's evaluations by digest, its opening is the record opening of that hazard, and each assessment or acceptance is of that hazard and of the right kind;
-- the plain-language statements match the evaluations' adoption modes and kinds of rule text.
+- the plain-language statements match the evaluations' adoption modes and kinds of rule text;
+- each carried original (`bytesBase64`) is canonical base64 whose length and SHA-256 match the source item its receipt names (failure code `packet_original`, naming the source), and the carried bytes total at most `maxOriginalBytes` (1 MiB);
+- `manifest.leftOutOriginals` lists exactly the sources without bytes, left out largest first (ties by id); each is listed in the inventory as `observation_source_digest_only` and counted, and the statements say how many were left out;
+- `manifest.checkpoint` says where the journal's signed checkpoints stood, in one of the two sentences a deployment makes (`packet_checkpoint`).
 
-For version 2 it also checks, before the records' links:
+Its result adds `originals`: how many sources' bytes were carried, their total length, and each left-out source with its digest, length and content type.
 
-- each carried original (`bytesBase64`) is canonical base64 whose length and SHA-256 match the source item its receipt names (failure code `packet_original`, naming the source);
-- the carried bytes total at most `maxOriginalBytes` (1 MiB);
-- `manifest.leftOutOriginals` lists exactly the sources without bytes, left out largest first (ties by id); each is listed in the inventory as `observation_source_digest_only` and counted, and the statements say how many were left out.
+The result is `verified` (exit `0`) when the manifest is tied to something you brought: `--expected-manifest-sha256`, the digest kept separately (a `packet_anchor` failure when it differs), or a journal proof under a public key you gave (below). Without either it is `internally_consistent` (exit `2`) and says that only the packet's internal consistency was checked, not that it is the packet that was issued. Any failure exits `1`. Every result lists under `notChecked` what the packet cannot show.
 
-Its result then adds `originals`: how many sources' bytes were carried, their total length, and each left-out source with its digest, length and content type.
-
-With `--expected-manifest-sha256` the result is `verified` (exit `0`), or a `packet_anchor` failure when the manifest differs from the digest kept separately. Without it the result is `internally_consistent` (exit `2`) and says that only the packet's internal consistency was checked, not that it is the packet that was issued. Any failure exits `1`. Every result lists under `notChecked` what the packet cannot show: source original bytes (version 1) or the bytes left out to keep within the bound (version 2), journal membership and complete-prefix continuity, complete selection, the evaluator's logic, rule content behind a rule digest, and the content of correction, treatment and hazard decision events beyond what they name.
-
-The older formats above keep their own verifiers unchanged. Decision packets are no longer issued (`POST /v1/decision-packets` answers `410 decision_packet_retired`); those issued earlier stay downloadable and verify with `decision-packet-cli.mjs`.
+A packet issued under an earlier name (`ledger.finding-packet.2`, `.1`) is refused with `packet_format`: check it with the verifier of the release that issued it. Decision packets are no longer issued (`POST /v1/decision-packets` answers `410 decision_packet_retired`); those issued earlier stay downloadable and verify with `decision-packet-cli.mjs`.
 
 ## Records produced on request
 
-`ledger.record-production.1` is a .zip an organization produces for an inspector: `index.html`, `manifest.json`, a CSV per record type under `records/`, and original files under `originals/` when asked. See `docs/design/record-productions.md`.
+`ledger.record-production.2` is a .zip an organization produces for an inspector: `index.html`, `manifest.json`, a CSV per record type under `records/`, and original files under `originals/` when asked. See `docs/design/record-productions.md`.
 
 ```sh
 node tools/verifier/record-production-cli.mjs records.zip \
   --expected-manifest-sha256 DIGEST_SENT_SEPARATELY
 ```
 
-It reads the .zip with Node's own `zlib` (stored and deflate entries only; no encryption or ZIP64), checks each entry's CRC-32 and length, that every file the manifest lists is present with its length and SHA-256 and nothing else is, that `index.html` holds no script and loads nothing from elsewhere, that each records CSV has the produced columns and the rows the manifest states, that every row names a listed original, that the counts match, that included originals match their listed digests, and the manifest against the digest you kept. Exit `0` verified, `2` internally consistent (no digest given), `1` failed with named issues. `notChecked` lists what it cannot show.
+It reads the .zip with Node's own `zlib` (stored and deflate entries only; no encryption or ZIP64), checks each entry's CRC-32 and length, that every file the manifest lists is present with its length and SHA-256 and nothing else is, that `index.html` holds no script and loads nothing from elsewhere, that each records CSV has the produced columns and the rows the manifest states, that every row names a listed original, that the counts match, that included originals match their listed digests, that the manifest says where checkpoints stood (`checkpoint_statement`), and the manifest against the digest you kept. Exit `0` verified, `2` internally consistent (neither a digest nor a proof under a key given), `1` failed with named issues. `notChecked` lists what it cannot show. A file of `ledger.record-production.1` is checked with the verifier of the release that made it.
+
+## The journal proof
+
+A deployment with a signing key signs checkpoints of each organization's journal and issues, beside a finding packet or a production of records, a journal proof (`ledger.journal-proof.1`). `checkpoint.mjs` checks it with `node:crypto` alone; both commands above take the same options:
+
+```sh
+node tools/verifier/finding-packet-cli.mjs packet.json --journal-proof proof.json \
+  --checkpoint-key keys.txt \
+  --kept-checkpoint kept.txt --consistency consistency.json \
+  --write-timestamp timestamps/
+```
+
+- `--journal-proof FILE`: the proof.
+- `--checkpoint-key KEY_OR_FILE`, repeatable: the deployment's public key as you obtained it: base64, a PEM file, or the keys page (`GET /v1/journal/keys`) as text or JSON.
+- `--kept-checkpoint FILE`, repeatable, each followed by its own `--consistency FILE`: a checkpoint you kept earlier, and the consistency proof between it and the proof's checkpoint (`GET /v1/journal/consistency`).
+- `--write-timestamp DIRECTORY`: writes the checkpoint and each time-stamp token as files and prints the `openssl ts -verify` command for each.
+
+| Code | The check |
+| --- | --- |
+| `checkpoint_format` | the proof is the format; the checkpoint is a signed note of three lines |
+| `checkpoint_key`, `checkpoint_signature` | the checkpoint's log signature verifies under a key you gave; another key's fails with `checkpoint_key` |
+| `checkpoint_issue` | the journal entry that records the export's issue recomputes, is of the export's organization, names its manifest digest and is under the checkpoint's head |
+| `checkpoint_position` | every journal position the export states is in the proof with the same entry hash, recomputes for that organization, stream and sequence, and is under the head at its leaf index |
+| `checkpoint_consistency` | each kept checkpoint verifies under a given key, is of the same journal, and the later checkpoint only added to the earlier |
+| `checkpoint_backdated` | no entry states it was received more than five minutes before the signed time of a kept checkpoint that does not cover it |
+| `timestamp_imprint` | a time-stamp token that could be read is about this checkpoint's SHA-256 |
+
+The checkpoint's time is the deployment's own statement, signed under the name `<origin>/clock`: not a witness, and the result says so. Of a time-stamp token the verifier reads only what it is about and the time it states; the walk accepts at most 65,536 bytes of DER with definite lengths, a granted `TimeStampResp`, signed data whose content is a `TSTInfo` of version 1 with a SHA-256 imprint. Anything else is `not_checked` with the reason, never a failure. The authority's signature and certificate are never checked here: that is `openssl ts -verify`, with a root certificate you chose.
+
+`node tools/verifier/journal-check.mjs` checks a whole database against its stored checkpoints and a folder of kept ones, from what `psql` prints for its own query (`--query`); see `docs/design/journal-checkpoints.md`.
+
+The safety export's command (`sms-cli.mjs`) gives the same three results: `verified` with the digest kept at export, `internally_consistent` (exit `2`) without it.

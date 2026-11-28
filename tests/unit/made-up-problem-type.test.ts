@@ -47,8 +47,7 @@ import { assessedControlEntry } from '../../packages/domain/src/sms-controls.js'
 import { riskAcceptanceContent } from '../../packages/domain/src/sms-decisions.js';
 import { exampleRiskMatrix } from '../../packages/domain/src/sms-example-matrix.js';
 import { coveringRiskCapability, evaluateRiskMatrix } from '../../packages/domain/src/sms-matrix.js';
-import { assembleFindingPacket } from '../../packages/evidence/src/finding-packet-assembly.js';
-import { toyFinding, toyIssue, verifyOffline } from './finding-packet-fixture.js';
+import { toyFinding, toyPacket, verifyOffline } from './finding-packet-fixture.js';
 import { forbiddenLiterals, repositoryRoot, scanSource } from './generalisation-guard-scan.js';
 import { rotorIcingObservation, rotorIcingType } from './rotor-icing-observation.js';
 
@@ -504,7 +503,7 @@ describe('a made-up problem type is addable through public extension points only
   });
   test('evidence: the generic evidence packet is issued for the toy finding, bound by digests, with no packet allow-list', () => {
     const { sources, evaluation, pack } = toyFinding({ mode: 'shadow' });
-    const packet = assembleFindingPacket(sources, toyIssue);
+    const packet = toyPacket(sources);
     const ajv = new Ajv({ strict: false });
     (addFormats as unknown as (instance: Ajv) => void)(ajv);
     expect(ajv.validate(FindingPacketSchema, packet), JSON.stringify(ajv.errors)).toBe(true);
@@ -542,7 +541,7 @@ describe('a made-up problem type is addable through public extension points only
   });
   test('evidence: the toy finding packet verifies offline from its bytes alone, by a verifier that names no rule', () => {
     const { sources } = toyFinding({ mode: 'shadow' });
-    const packet = assembleFindingPacket(sources, toyIssue);
+    const packet = toyPacket(sources);
     // Ledger signs no packet, so there are no keys: the holder keeps the manifest digest apart from the packet.
     const { status, result } = verifyOffline(canonicalize(packet), [
       '--expected-manifest-sha256',

@@ -11,6 +11,7 @@ import {
 } from '@ledger/contracts';
 import { Badge, Button, Notice, Spinner } from '@ledger/ui';
 import { time, timeZoneLabel } from './format.js';
+import { JournalProofLine } from './JournalCheckpoints.js';
 import { ProductionSummary } from './RecordSubjects.js';
 import { plainError } from './sms-labels.js';
 import { PlaceLink } from './TopBar.js';
@@ -75,6 +76,10 @@ export function ProducedSet({ client, id, mayShare }: { client: LedgerClient; id
         Produced {when(production.producedAt)} for {production.requestedBy}
       </h2>
       <ProductionSummary client={client} production={production} />
+      <JournalProofLine
+        read={() => client.recordProductionJournalProof(production.id)}
+        filename={`records-${production.producedAt.slice(0, 10)}-${production.id}.journal-proof.json`}
+      />
       <h3>Links to this set</h3>
       <p className="records-note">
         A link opens this set, and nothing else, to someone who does not sign in: the page names your organization and

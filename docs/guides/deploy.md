@@ -297,6 +297,7 @@ Set these for the API, the workers, migrations and the setup commands. One env f
 | `LEDGER_EXAMPLE_PACKS` | API, workers | Leave unset. An organization of your own is offered only the packs that quote a regulation (Part 107, and the proposed Part 108 in shadow) and your own pack files; the invented example and demonstration packs, which name fictional organizations, are offered only to the seeded fictional organizations of a local stack. `1` offers them to every organization; give both processes the same value. |
 | `LEDGER_SMTP_HOST`, `LEDGER_SMTP_PORT`, `LEDGER_SMTP_SECURE`, `LEDGER_SMTP_USER`, `LEDGER_SMTP_PASSWORD`, `LEDGER_SMTP_FROM` | API, workers | The mail server email notices go through. Unset `LEDGER_SMTP_HOST`: no email is sent. See [Notices](#notices-by-email-and-webhook). |
 | `LEDGER_PUBLIC_URL` | API, workers | The address people open Ledger at, such as `https://ledger.example.org`; every link in a notice starts with it. Required with `LEDGER_SMTP_HOST`. |
+| `LEDGER_CHECKPOINT_KEY_FILE` or `LEDGER_CHECKPOINT_KEY`, `LEDGER_CHECKPOINT_ORIGIN`, `LEDGER_CHECKPOINT_PUBLIC_KEY`, `LEDGER_CHECKPOINT_RETIRED_KEYS`, `LEDGER_CHECKPOINT_PREVIOUS_KEY_FILE`, `LEDGER_CHECKPOINT_MINUTES`, `LEDGER_TIMESTAMP_URL` | API, workers | The key the deployment signs checkpoints of each organization's journal with, the name it signs under, and the time-stamp authority it asks, if any. Unset: no checkpoints are made, and every screen and export says so. See [Journal checkpoints](#journal-checkpoints). |
 
 The web app reads one variable when it is built, and nothing about sign-in:
 
@@ -695,6 +696,65 @@ SELECT a.outcome, count(*) FROM notices n LEFT JOIN LATERAL (SELECT outcome FROM
 
 On a local stack, `pnpm dev` starts stand-ins for both: `.env.example` points `LEDGER_SMTP_HOST` at the emulators' mail server stand-in on port 4025, and `http://127.0.0.1:4002/_notices/webhook` receives webhook calls. Open `http://127.0.0.1:4002/_notices` to see what arrived. A recipient at `refused.example`, or a webhook address ending in `?status=500`, shows a failing server.
 
+## Journal checkpoints
+
+Ledger's journal is a hash chain per stream of each organization, and its exports verify offline. A checkpoint adds a signed statement of an organization's whole journal at a moment: how many entries it holds and the head of the tree they are counted into ([docs/design/journal-checkpoints.md](../design/journal-checkpoints.md)). With checkpoints kept **outside the deployment**, a journal that was rewritten, cut short or given a backdated entry no longer agrees with what you hold. Without a signing key Ledger makes none, and says `No checkpoint: this deployment has no signing key.` on its screens and in every finding packet and production of records.
+
+### Turn them on
+
+Make a key. This prints a new Ed25519 key in the two forms the settings take, and its public key; it writes nothing:
+
+```sh
+pnpm checkpoint:key
+```
+
+| Variable | Read by | What it is for |
+| --- | --- | --- |
+| `LEDGER_CHECKPOINT_KEY_FILE` | workers | The path of the private key, a PKCS#8 PEM file (`-----BEGIN PRIVATE KEY-----`) that only the workers can read. |
+| `LEDGER_CHECKPOINT_KEY` | workers | Instead of the file, where only variables can be given: the same key as one line, as `pnpm checkpoint:key` prints it. |
+| `LEDGER_CHECKPOINT_ORIGIN` | API, workers | The name this deployment signs under, in the form of an address without `https://`, such as `ledger.example.org`. Required with a key: without it the API and the workers refuse to start and say so. **Choose it once and never change it**: a journal's checkpoints are told apart by it, and Ledger signs nothing for a journal under a second name. |
+| `LEDGER_CHECKPOINT_PUBLIC_KEY` | API | The current public key, for an API process that is not given the private key. Where the API is given the key settings too (the image's default start gives both processes one file) it works the public key out and never signs. |
+| `LEDGER_CHECKPOINT_RETIRED_KEYS` | API | Every public key this deployment signed with before, separated by commas, so that old checkpoints stay checkable. |
+| `LEDGER_CHECKPOINT_PREVIOUS_KEY_FILE` | workers | Only while you replace a key: the old private key, so that checkpoints carry both signatures for a while. |
+| `LEDGER_CHECKPOINT_MINUTES` | workers | How old an organization's last checkpoint must be before new entries make another. Default 60. |
+| `LEDGER_TIMESTAMP_URL` | workers | Optional. An RFC 3161 time-stamp authority to ask for a token over each checkpoint, such as your certificate authority's. `https` outside a local Ledger. Unset: none is asked. |
+
+Restart the API and the workers. The workers then count each organization's journal entries into its tree, a few thousand at a time, and sign a checkpoint: when entries were added and the last checkpoint is at least `LEDGER_CHECKPOINT_MINUTES` old; within about a minute of a finding packet or a production of records being made; and once a day when nothing was added. The first checkpoint of a journal that existed before the key covers everything recorded until then, and shows only that it existed by that day.
+
+**What a checkpoint is.** Three lines, signed: a name for the journal (`<LEDGER_CHECKPOINT_ORIGIN>/journal/<16 characters>`, which never holds the organization's own id or name), the number of entries, and the head. The same key also signs the time, under the name `<LEDGER_CHECKPOINT_ORIGIN>/clock`. That time is this deployment's own statement. It is not a witness and adds no independence; only a time-stamp authority's token, or a copy someone else holds, does.
+
+**The public key.** `GET /v1/journal/keys` gives the current key and every retired one to anyone, without sign-in, and names no organization; with `Accept: text/plain` it is a page to print. Whoever checks your records needs the key from you before they need it, by another route than the records.
+
+**Replacing the key.** Add the old public key to `LEDGER_CHECKPOINT_RETIRED_KEYS`, set the new private key, and for a day also give the old private key as `LEDGER_CHECKPOINT_PREVIOUS_KEY_FILE`: checkpoints made meanwhile carry both keys' signatures, so someone who trusts the old key has its word for the new one. Then remove the old private key. If a key leaked, replace it at once; a checkpoint signed by it that was kept outside or time-stamped before the leak is still good evidence, one that appears afterwards is not.
+
+### What leaves the deployment
+
+- Nothing, unless you set `LEDGER_TIMESTAMP_URL` or an organization has its checkpoints posted to its webhook.
+- **To the time-stamp authority**: the SHA-256 of the signed checkpoint, 32 bytes, and a random number. No record, no organization, no count. The authority does see your server's address and how often it asks: once per checkpoint per organization. Ledger keeps the authority's answer as it arrived and does not check its signature; whoever relies on the token checks it with `openssl ts -verify` and the authority's root certificate ([Verify an export](verify-an-export.md#6-the-journal-proof)). A failed request is recorded and tried again after 1 minute, 5 minutes, 30 minutes and 2 hours, then given up; the next checkpoint's token covers everything the earlier one did.
+
+### Keep checkpoints where the deployment cannot write
+
+A checkpoint binds the deployment only once someone else holds it. Whoever holds the signing key and the database can rewrite the journal and sign it again, and every check that uses only the deployment then passes. A checkpoint kept outside from before is what shows it.
+
+**Once, at the start.** On a computer that is not the Ledger server, choose a folder the server cannot write (another computer, or a shared drive under a different account) and run `pnpm ledger checkpoints key --folder FOLDER`: it saves the public keys as `keys.txt`. Print `keys.txt` for the binder that holds your backup notes.
+
+**Every week.** From that computer, run `pnpm ledger checkpoints save --folder FOLDER`. It downloads every checkpoint made since the newest one in the folder, with its time-stamp tokens, checks each one's signature against `keys.txt`, and checks that each only added to the one before it. It prints one line: how many it saved, the newest one's count and time, and `consistent`. If it prints anything else, stop: delete and replace nothing in the folder, and ask whoever looks after the server what changed. Nothing in the folder is secret.
+
+**Every month, and before records go to an inspector.** Whoever looks after the server checks the database against that folder, with the owner connection:
+
+```sh
+psql "$DATABASE_ADMIN_URL" -At -c "$(node tools/verifier/journal-check.mjs --query)" \
+  | node tools/verifier/journal-check.mjs --kept FOLDER --checkpoint-key FOLDER/keys.txt
+```
+
+It prints `"status":"verified"` with what it counted, or the first disagreement: the entry that was changed after it was counted, the range of entries between the last kept checkpoint that still matches and the first that does not, a journal that holds fewer entries than a kept checkpoint counts, or an entry that states it was received before a checkpoint that does not cover it.
+
+Each finding packet and each production of records also carries the latest signed checkpoint, so every file you hand over puts one outside the deployment.
+
+### What this does not show
+
+That everything was recorded, or that a recorded value is true. That the deployment showed everyone the same journal, unless two holders compare what they hold. Anything about entries newer than the last checkpoint that left the deployment. That something did not exist earlier than its first checkpoint. After a restore from a backup, checkpoints saved since that backup count entries the journal no longer holds, and the check says so: that is correct, and you write down why.
+
 ## 8. Health checks and metrics
 
 - `GET /healthz` answers `{"status":"ok",...}` without touching the database: use it for liveness.
@@ -717,7 +777,7 @@ What is measured. No label names an organization, a person, a credential, a reco
 | `ledger_http_requests_total`, `ledger_http_request_duration_seconds` | API requests by method, route template and status class (`2xx` ... `5xx`), and how long they took. A live feed counts once, when it closes. |
 | `ledger_http_requests_limited_total` | Requests answered 429 by [the request limit](#the-request-limit), by kind of credential (`human`, `service`, `source`). |
 | `ledger_observations_total` | Observations sent to `POST /v1/inputs`: `accepted`, `refused` as they were, or `failed`. |
-| `ledger_queue_ready_items`, `ledger_queue_leased_items`, `ledger_queue_oldest_ready_seconds` | Each queue's depth across every organization: the items ready to run now (due, or with a lease run out), the items held under a live lease, and how long the longest-ready item has waited. Queues: `projection`, `rule_selection`, `evaluation_deadline`, `rule_evaluation`, `notice_delivery`, `notice_schedule`, `program_read`. Read from the database at each scrape; `ledger_queue_figures_timestamp_seconds` says when they were last read. |
+| `ledger_queue_ready_items`, `ledger_queue_leased_items`, `ledger_queue_oldest_ready_seconds` | Each queue's depth across every organization: the items ready to run now (due, or with a lease run out), the items held under a live lease, and how long the longest-ready item has waited. Queues: `projection`, `rule_selection`, `evaluation_deadline`, `rule_evaluation`, `notice_delivery`, `notice_schedule`, `program_read`, `journal_checkpoint` (an organization's journal due for its pass; where a signing key was set and then taken away, each journal stays ready and nothing takes it) and `checkpoint_delivery` (a checkpoint waiting for its time-stamp or its webhook). Read from the database at each scrape; `ledger_queue_figures_timestamp_seconds` says when they were last read. |
 | `ledger_evaluation_lag_seconds` | How far evaluation is behind: the longest wait among the ready items of the three evaluation queues. |
 | `ledger_queue_leased_total`, `ledger_queue_leased_last_pass` | Items this worker process leased from each queue; a pass leases at most 20 from a queue. |
 | `ledger_queue_oldest_wait_seconds`, `ledger_queue_wait_seconds` | How long the longest-waiting item this process leased in its last pass had been ready to run, per queue, and a histogram of every leased item's wait. |
@@ -833,6 +893,8 @@ cd ../.. && S3_ENDPOINT=http://127.0.0.1:8333 node --env-file=ledger.env infra/v
 ```
 
 With a database of your own, `pg_dump --format=custom --file=ledger.dump "$DATABASE_ADMIN_URL"` does the same. `copy-bucket.mjs` reads the same `S3_*` settings as Ledger, checks every object against the SHA-256 Ledger stored with it, and writes `objects/` and `objects.json`; `aws s3 sync` or `rclone copy` copy the bucket as well, without that check (**unverified** here). Copy the folder off the server.
+
+**The checkpoint keys.** Keep the printed public keys of [Journal checkpoints](#journal-checkpoints) with your backup notes, and the folder of saved checkpoints somewhere the server cannot write: it is not part of a backup, it is what a restored or changed database is checked against. The private key is a setting like any other secret: keep it where your other settings are kept, never in the folder of saved checkpoints. After a restore to an earlier day, `journal-check.mjs` reports that the journal holds fewer entries than the checkpoints saved since: record why, and go on saving checkpoints.
 
 **Why this order.** `pg_dump` reads one consistent snapshot of the database. Ledger stores an upload's bytes before it commits the rows that name them, and never changes or deletes an object, so a bucket copied after the dump holds every object the dump refers to. Copied first, the bucket could miss objects of rows the dump then includes.
 

@@ -8,7 +8,12 @@ import {
   untilDatabaseReachable,
   type ObjectStore,
 } from '@ledger/persistence';
-import { configureNoticeChannels, noticeDeployment } from '@ledger/domain';
+import {
+  checkpointSettings,
+  configureJournalCheckpoints,
+  configureNoticeChannels,
+  noticeDeployment,
+} from '@ledger/domain';
 import { registerPoolMetrics, type MetricsRegistry } from '@ledger/metrics';
 import { examplePacksEnabled, registerPackFolder, registerStandardPacks } from '@ledger/standard-packs';
 import { runOnce } from './index.js';
@@ -45,6 +50,12 @@ export function startWorkers(options: WorkerRuntimeOptions = {}): WorkerRuntime 
     throw new Error(`LEDGER_ENV must be local, test or staging, not ${ledgerEnv}`);
   const notices = { deployment, httpWebhooks: ledgerEnv === 'local' };
   const programReads = { httpAddresses: ledgerEnv === 'local' };
+  // A deployment with no signing key makes no checkpoints; a key without its origin refuses the start.
+  const checkpoints = checkpointSettings(env);
+  configureJournalCheckpoints(checkpoints);
+  const journal = checkpoints?.signing
+    ? { signing: checkpoints.signing, httpAddresses: ledgerEnv === 'local' }
+    : undefined;
   // The same choice the API makes, so both hold the same packs.
   registerStandardPacks({ examples: examplePacksEnabled(env) });
   // The same folder the API reads, so both hold the same packs.
@@ -75,7 +86,7 @@ export function startWorkers(options: WorkerRuntimeOptions = {}): WorkerRuntime 
       let failures = 0;
       while (!stopping) {
         try {
-          const completed = await runOnce(pool, { objectStore, notices, programReads, trace, observer });
+          const completed = await runOnce(pool, { objectStore, notices, programReads, journal, trace, observer });
           observer?.passed(true);
           failures = 0;
           if (!completed) await pause(250);

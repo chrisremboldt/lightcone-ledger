@@ -1,18 +1,26 @@
 import { randomUUID } from 'node:crypto';
 import {
+  FINDING_PACKET_EARLIER_FORMATS,
   FINDING_PACKET_FORMAT,
   FINDING_PACKET_LIMITS,
   FINDING_PACKET_PAGE_LIMIT,
-  FINDING_PACKET_V2_FORMAT,
-  FINDING_PACKET_V2_LIMITS,
+  type FindingPacket,
   type FindingPacketCreate,
   type FindingPacketListResponse,
   type FindingPacketQuery,
   type FindingPacketRecord,
-  type FindingPacketV2,
 } from '@ledger/contracts';
-import { encodeHistoryCursor, historyCursor, historyLimit, historyPrecise } from '@ledger/domain';
-import { canonicalDigest, canonicalize, sha256 } from '@ledger/integrity';
+import {
+  checkpointStatement,
+  encodeHistoryCursor,
+  historyCursor,
+  historyLimit,
+  historyPrecise,
+  journalProof,
+  requestJournalCheckpoint,
+  type JournalProofAnswer,
+} from '@ledger/domain';
+import { canonicalDigest, canonicalize, parseStrictJson, sha256 } from '@ledger/integrity';
 import {
   appendEvent,
   DomainError,
@@ -23,7 +31,7 @@ import {
   type PoolClient,
 } from '@ledger/persistence';
 import {
-  assembleFindingPacketV2,
+  assembleFindingPacket,
   originalsLeaveOutOrder,
   originalsLeftOut,
   type FindingPacketSources,
@@ -31,11 +39,9 @@ import {
 } from './finding-packet-assembly.js';
 import { loadFindingPacketSources } from './finding-packets.js';
 
-const LIMITS = FINDING_PACKET_V2_LIMITS;
-const FORMAT_LIMITS: Record<string, object> = {
-  [FINDING_PACKET_FORMAT]: FINDING_PACKET_LIMITS,
-  [FINDING_PACKET_V2_FORMAT]: FINDING_PACKET_V2_LIMITS,
-};
+const LIMITS = FINDING_PACKET_LIMITS;
+/** The format Ledger issues and the names packets issued before went under; a record of any of them is read. */
+const KNOWN_FORMATS: readonly string[] = [FINDING_PACKET_FORMAT, ...FINDING_PACKET_EARLIER_FORMATS];
 const EVENT_TYPE = 'finding-packet.issue';
 
 interface RecordRow {
@@ -87,17 +93,17 @@ async function readOriginals(
 }
 
 /**
- * Builds the version 2 packet with as many source originals as fit: bytes are left out largest first, first to keep
+ * Builds the packet with as many source originals as fit: bytes are left out largest first, first to keep
  * within the original-byte bound and then, if needed, to keep the whole packet within its byte bound.
  */
 function packWithOriginals(
   sources: FindingPacketSources,
   issue: PacketIssue,
   originals: ReadonlyMap<string, Uint8Array>,
-): { packet: FindingPacketV2; bytes: Buffer } {
+): { packet: FindingPacket; bytes: Buffer } {
   const order = originalsLeaveOutOrder(sources.artifacts).map((item) => item.id);
   for (let count = originalsLeftOut(sources.artifacts).length; count <= order.length; count++) {
-    const packet = assembleFindingPacketV2(sources, issue, originals, order.slice(0, count));
+    const packet = assembleFindingPacket(sources, issue, originals, order.slice(0, count));
     const bytes = Buffer.from(canonicalize(packet), 'utf8');
     if (bytes.length <= LIMITS.maxPacketBytes) return { packet, bytes };
   }
@@ -132,6 +138,7 @@ export async function createFindingPacket(
     .slice(originalsLeftOut(sources.artifacts).length)
     .map((item) => item.id);
   const originals = await readOriginals(client, store, principal.tenantId, carried);
+  const checkpoint = await checkpointStatement(client, principal.tenantId);
   const id = randomUUID();
   let bytes!: Buffer;
   let record!: FindingPacketRecord;
@@ -141,13 +148,13 @@ export async function createFindingPacket(
     type: EVENT_TYPE,
     stream: `finding-packet:${input.findingId}`,
     payload: ({ receivedAt }) => {
-      const issue = { packetId: id, issuedBy: principal.id, issuedAt: receivedAt };
+      const issue = { packetId: id, issuedBy: principal.id, issuedAt: receivedAt, checkpoint };
       const packed = packWithOriginals(sources, issue, originals);
       const packet = packed.packet;
       bytes = packed.bytes;
       record = {
         id,
-        format: FINDING_PACKET_V2_FORMAT,
+        format: FINDING_PACKET_FORMAT,
         tenantId: principal.tenantId,
         findingId: input.findingId,
         subjectKey: sources.finding.subjectKey,
@@ -164,7 +171,7 @@ export async function createFindingPacket(
         kind: EVENT_TYPE,
         packetId: id,
         findingId: input.findingId,
-        format: FINDING_PACKET_V2_FORMAT,
+        format: FINDING_PACKET_FORMAT,
         manifestDigest: record.manifestDigest,
         packetSha256: record.packetSha256,
         byteLength: record.byteLength,
@@ -195,6 +202,8 @@ export async function createFindingPacket(
       record,
     ],
   );
+  // Last, like any queue row: a checkpoint that covers this packet's issue and its entries is made soon after.
+  await requestJournalCheckpoint(client, principal.tenantId);
   return record;
 }
 
@@ -215,9 +224,9 @@ async function retained(client: PoolClient, principal: AuthContext, id: string):
 
 function integral(row: RecordRow): void {
   const record = row.metadata;
-  const limits = FORMAT_LIMITS[row.format];
+  const limits = LIMITS;
   if (
-    !limits ||
+    !KNOWN_FORMATS.includes(row.format) ||
     record.format !== row.format ||
     record.packetSha256 !== row.packet_sha256 ||
     record.manifestDigest !== row.manifest_digest ||
@@ -252,6 +261,36 @@ export async function getFindingPacketContent(
   if (bytes.byteLength !== row.byte_length || sha256(bytes) !== row.packet_sha256)
     throw new DomainError(409, 'finding_packet_integrity_failure', 'Retained packet bytes differ from their record');
   return { record: row.metadata, bytes };
+}
+
+/**
+ * GET /v1/finding-packets/{id}/journal-proof: the proof that the packet's issue, which names its manifest digest, and
+ * every journal entry the packet carries are under a signed checkpoint.
+ */
+export async function getFindingPacketProof(
+  client: PoolClient,
+  principal: AuthContext,
+  id: string,
+  store: ObjectStore,
+): Promise<JournalProofAnswer> {
+  const { record, bytes } = await getFindingPacketContent(client, principal, id, store);
+  if (record.format !== FINDING_PACKET_FORMAT)
+    throw new DomainError(
+      409,
+      'finding_packet_format_earlier',
+      'This packet was issued before Ledger signed checkpoints; it has no proof. Check it with the verifier of the release that issued it.',
+    );
+  const packet = parseStrictJson(Buffer.from(bytes).toString('utf8'), {
+    maxBytes: LIMITS.maxPacketBytes,
+  }) as FindingPacket;
+  return journalProof(client, principal.tenantId, {
+    export: { format: record.format, id: record.id, manifestDigest: record.manifestDigest },
+    issueEventId: record.eventId,
+    positions: packet.events.map((entry) => {
+      const envelope = JSON.parse(entry.canonicalEnvelope) as { streamId: string; sequence: string };
+      return { streamId: envelope.streamId, sequence: envelope.sequence, entryHash: entry.entryHash };
+    }),
+  });
 }
 
 /** Packets issued for one finding, newest first. */

@@ -60,6 +60,10 @@ The administrator's list reads a notice's state from its latest attempt: none is
 
 No new lock is taken in a place a command already takes it, so no ordering test was added.
 
+## A second kind of call: checkpoints
+
+An organization's webhook can also be sent each signed checkpoint of its journal (`journal-checkpoints.md`), when an administrator asks for it; `notice_webhooks.checkpoints` is false unless they do, so a receiver built for notices does not start getting something else. A checkpoint is not a notice: it is about no person and has no key in `notices`. It has its own queue (`journal_checkpoint_deliveries`) and attempts (`journal_checkpoint_attempts`), sent by the same workers with the same headers, the same waits after a failure and the same limit of five attempts. Its body's `version` is `ledger.checkpoint.1`; a receiver tells the two apart by it.
+
 ## Not done here
 
 - A sent notice is not shown on the history of the record it is about. Each record's history is its own projection (a flight's timeline, a safety record's versions and decisions, a finding's treatments); adding a kind of entry to each is more than a small change. The administrator's list shows every notice with the person it is for, the reference and title, and a link to its record.

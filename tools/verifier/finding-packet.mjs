@@ -8,13 +8,15 @@ import {
   sequence,
   sha256,
 } from './integrity.mjs';
+import { checkpointStatementProblem, NO_PROOF_NOT_CHECKED, verifyJournalProof } from './checkpoint.mjs';
 
-// Verifies a ledger.finding-packet.1 or .2 packet: one finding from any rule about any subject. Every check follows the
-// records' references; nothing here depends on which rule, pack or observation type produced the finding. Version 2
-// also carries original source bytes, each checked against the digest and length its receipt's source names.
+// Verifies a ledger.finding-packet.3 packet: one finding from any rule about any subject. Every check follows the
+// records' references; nothing here depends on which rule, pack or observation type produced the finding. The packet
+// carries original source bytes, each checked against the digest and length its receipt's source names, and says
+// where the journal's signed checkpoints stood when it was issued. With the journal proof issued beside it, the
+// packet's issue and every journal entry it carries are checked under a signed checkpoint.
 export { BundleVerificationError, parseStrictJson } from './integrity.mjs';
-export const FINDING_PACKET_FORMAT = 'ledger.finding-packet.1';
-export const FINDING_PACKET_V2_FORMAT = 'ledger.finding-packet.2';
+export const FINDING_PACKET_FORMAT = 'ledger.finding-packet.3';
 export const FINDING_PACKET_LIMITS = Object.freeze({
   maxEvaluations: 32,
   maxEvents: 512,
@@ -23,40 +25,32 @@ export const FINDING_PACKET_LIMITS = Object.freeze({
   maxHazards: 8,
   maxEnvelopeBytes: 262144,
   maxPacketBytes: 4194304,
+  maxOriginalBytes: 1048576,
 });
 export const FINDING_PACKET_LIMITATIONS = Object.freeze([
   'This packet contains one finding, its evaluations, the records they read and the decisions recorded about it; it is not a complete journal prefix, a full subject history or a whole-tenant export.',
-  'Inventory digests commit complete selected records; included journal framing does not prove journal membership or complete-prefix continuity.',
-  'Source originals are identified by their SHA-256 digest, length and content type; their bytes are not included.',
+  'Inventory digests commit complete selected records; the packet alone does not show that its journal entries are in the organization’s journal or that a stream is complete before them. A journal proof issued beside the packet shows the first under a signed checkpoint.',
+  'Source originals are included as their exact bytes, each checked against its SHA-256 digest and length, up to the packet bound; a source left out to keep within the bound is identified by its digest, length and content type only, and the manifest lists it.',
   "Corrections are those recorded within each evaluation's input cut for observations its reads could select; corrections recorded later are not included.",
   'This packet does not replay the evaluator, its check kind or any projection, and does not reconstruct a historical display.',
   'Evidence states and outcomes say what the evidence supported and what needed a person; they are not a determination that any requirement is met. A named person with the authority decides.',
-  "The manifest digest must be retained independently; this packet is not externally timestamped, anchored or a person's electronic signature.",
+  "This packet is not itself signed or time-stamped, and is not a person's electronic signature. Where the deployment signs checkpoints of its journal, the proof that this packet is under one is a separate file; without it, retain the manifest digest independently.",
 ]);
-export const FINDING_PACKET_V2_LIMITS = Object.freeze({ ...FINDING_PACKET_LIMITS, maxOriginalBytes: 1048576 });
-export const FINDING_PACKET_V2_LIMITATIONS = Object.freeze(
-  FINDING_PACKET_LIMITATIONS.map((limitation) =>
-    limitation.startsWith('Source originals')
-      ? 'Source originals are included as their exact bytes, each checked against its SHA-256 digest and length, up to the packet bound; a source left out to keep within the bound is identified by its digest, length and content type only, and the manifest lists it.'
-      : limitation,
-  ),
-);
-/** What this verifier cannot establish from the packet alone; reported with every result. */
+/** What this verifier cannot establish from the packet, whatever else it is given; reported with every result. */
 export const FINDING_PACKET_NOT_CHECKED = Object.freeze([
-  'Source original bytes are not in the packet; each source is checked only as the digest, length and content type its receipt links to.',
-  'Journal membership and complete-prefix continuity: only the links between included consecutive entries of a stream are checked.',
+  'A source whose original bytes were left out to keep within the bound is checked only as the digest, length and content type its receipt links to; the result lists each one.',
+  'Carried original bytes are checked against their digest and length only; they are not parsed or compared with the observation recorded from them.',
+  'Complete-prefix continuity: that no entry of a stream is missing before the ones the packet carries. Each entry’s hash covers the stream’s earlier entries, but they are not in the packet.',
   'Complete selection: the packet cannot show that no other record exists for the finding.',
   'The evaluator, its check kind and any projection are not replayed; outcomes and evidence states are checked as recorded.',
   "A rule's digest is checked against the adopted pack that lists it, not recomputed from the rule's content.",
   'Correction, treatment and hazard decision events are checked for presence, position and what they name, not for the rest of their content.',
 ]);
-export const FINDING_PACKET_V2_NOT_CHECKED = Object.freeze([
-  'A source whose original bytes were left out to keep within the bound is checked only as the digest, length and content type its receipt links to; the result lists each one.',
-  'Carried original bytes are checked against their digest and length only; they are not parsed or compared with the observation recorded from them.',
-  ...FINDING_PACKET_NOT_CHECKED.slice(1),
-]);
+/** Said when no proof with a key shows the packet's entries under a checkpoint. */
+const MEMBERSHIP_NOT_CHECKED =
+  'Journal membership: only the links between included consecutive entries of a stream are checked, not that the entries are in the organization’s journal.';
 const NO_ANCHOR =
-  'No expected manifest digest was given: only the internal consistency of the packet was checked, not that it is the packet that was issued.';
+  'No expected manifest digest was given, and no journal proof with a public key: only the internal consistency of the packet was checked, not that it is the packet that was issued.';
 const ENCODING = 'ledger.v6.sha256.jcs.1';
 const MODES = ['shadow', 'active'];
 const CORRECTION_KINDS = ['replacement', 'withdrawal', 'subject_resolution'];
@@ -75,22 +69,12 @@ const ITEM_REASONS = { receipt: 'observation_receipt', artifact: 'observation_so
 const DIGEST_ONLY = 'observation_source_digest_only';
 const leftOutStatement = (count) =>
   `The original bytes of ${count} ${count === 1 ? 'source were' : 'sources were'} left out to keep this packet within its size bound, largest first; each is identified by its SHA-256 digest, length and content type only.`;
-/** What differs between the two versions of the format. */
-const PROFILES = {
-  [FINDING_PACKET_FORMAT]: {
-    format: FINDING_PACKET_FORMAT,
-    carriesOriginals: false,
-    limits: FINDING_PACKET_LIMITS,
-    limitations: FINDING_PACKET_LIMITATIONS,
-    notChecked: FINDING_PACKET_NOT_CHECKED,
-  },
-  [FINDING_PACKET_V2_FORMAT]: {
-    format: FINDING_PACKET_V2_FORMAT,
-    carriesOriginals: true,
-    limits: FINDING_PACKET_V2_LIMITS,
-    limitations: FINDING_PACKET_V2_LIMITATIONS,
-    notChecked: FINDING_PACKET_V2_NOT_CHECKED,
-  },
+/** The one format this verifier reads. A packet issued under an earlier name is checked with the verifier of the release that issued it. */
+const PROFILE = {
+  format: FINDING_PACKET_FORMAT,
+  limits: FINDING_PACKET_LIMITS,
+  limitations: FINDING_PACKET_LIMITATIONS,
+  notChecked: FINDING_PACKET_NOT_CHECKED,
 };
 const STATEMENTS = {
   shadow:
@@ -270,9 +254,8 @@ function countsShape(counts, path, profile) {
     receipts: [0, maxReceipts],
     artifacts: [0, maxArtifacts],
     hazards: [0, maxHazards],
-    ...(profile.carriesOriginals
-      ? { originalBytes: [0, profile.limits.maxOriginalBytes], leftOutOriginals: [0, maxArtifacts] }
-      : {}),
+    originalBytes: [0, profile.limits.maxOriginalBytes],
+    leftOutOriginals: [0, maxArtifacts],
   };
   fields(counts, Object.keys(bounds), path);
   shape(
@@ -301,7 +284,8 @@ function manifestShape(manifest, profile) {
       'counts',
       'limits',
       'limitations',
-      ...(profile.carriesOriginals ? ['leftOutOriginals'] : []),
+      'leftOutOriginals',
+      'checkpoint',
     ],
     path,
   );
@@ -348,17 +332,17 @@ function manifestShape(manifest, profile) {
         hash(item.digest) &&
         (item.kind === 'event'
           ? EVENT_REASONS.includes(item.reason)
-          : ITEM_REASONS[item.kind] === item.reason ||
-            (profile.carriesOriginals && item.kind === 'artifact' && item.reason === DIGEST_ONLY)),
+          : ITEM_REASONS[item.kind] === item.reason || (item.kind === 'artifact' && item.reason === DIGEST_ONLY)),
       at,
       'The inventory entry has an unknown kind or reason',
     );
   });
-  if (profile.carriesOriginals)
-    shape(
-      list(manifest.leftOutOriginals, `${path}.leftOutOriginals`, FINDING_PACKET_LIMITS.maxArtifacts).every(id),
-      `${path}.leftOutOriginals`,
-    );
+  shape(
+    list(manifest.leftOutOriginals, `${path}.leftOutOriginals`, FINDING_PACKET_LIMITS.maxArtifacts).every(id),
+    `${path}.leftOutOriginals`,
+  );
+  const statementProblem = checkpointStatementProblem(manifest.checkpoint);
+  check(!statementProblem, 'packet_checkpoint', `${path}.checkpoint`, statementProblem);
   countsShape(manifest.counts, `${path}.counts`, profile);
   same(manifest.limits, profile.limits, 'packet_limits', `${path}.limits`, 'The limits differ from the format');
   same(
@@ -458,15 +442,14 @@ function packetShape(packet, profile) {
   list(packet.artifacts, '$.artifacts', limits.maxArtifacts).forEach((artifact, index) => {
     const path = `$.artifacts[${index}]`;
     const names = ['tenantId', 'id', 'sha256', 'byteLength', 'contentType'];
-    fields(artifact, profile.carriesOriginals ? [...names, 'bytesBase64'] : names, path);
+    fields(artifact, [...names, 'bytesBase64'], path);
     shape(
       id(artifact.tenantId) &&
         id(artifact.id) &&
         hash(artifact.sha256) &&
         integer(artifact.byteLength) &&
         typeof artifact.contentType === 'string' &&
-        (!profile.carriesOriginals ||
-          artifact.bytesBase64 === null ||
+        (artifact.bytesBase64 === null ||
           (typeof artifact.bytesBase64 === 'string' &&
             artifact.bytesBase64.length === 4 * Math.ceil(artifact.byteLength / 3))),
       path,
@@ -998,15 +981,11 @@ function checkInventory(packet, manifest, events, evaluations, receipts, artifac
     receipts: receipts.size,
     artifacts: artifacts.size,
     hazards: packet.origins.length,
-    ...(profile.carriesOriginals
-      ? {
-          originalBytes: packet.artifacts.reduce(
-            (sum, artifact) => sum + (artifact.bytesBase64 === null ? 0 : artifact.byteLength),
-            0,
-          ),
-          leftOutOriginals: packet.artifacts.filter((artifact) => artifact.bytesBase64 === null).length,
-        }
-      : {}),
+    originalBytes: packet.artifacts.reduce(
+      (sum, artifact) => sum + (artifact.bytesBase64 === null ? 0 : artifact.byteLength),
+      0,
+    ),
+    leftOutOriginals: packet.artifacts.filter((artifact) => artifact.bytesBase64 === null).length,
   };
   same(manifest.counts, counts, 'packet_counts', '$.manifest.counts', 'The counts differ from the included records');
   return counts;
@@ -1023,9 +1002,7 @@ function checkStatements(manifest, profile) {
     ...(anyShadow && !latestShadow ? [STATEMENTS.someShadow] : []),
     ...(proposed ? [STATEMENTS.proposed] : []),
     STATEMENTS.always,
-    ...(profile.carriesOriginals && manifest.leftOutOriginals.length
-      ? [leftOutStatement(manifest.leftOutOriginals.length)]
-      : []),
+    ...(manifest.leftOutOriginals.length ? [leftOutStatement(manifest.leftOutOriginals.length)] : []),
   ];
   same(
     manifest.statements,
@@ -1105,10 +1082,14 @@ function checkOriginals(packet, manifest, profile) {
 }
 
 /**
- * Verifies a finding packet of either version. With `expectedManifestDigest`, the digest the holder kept separately, the result is
- * `verified`; without it the result is `internally_consistent` and says that authenticity was not checked.
+ * Verifies a finding packet. The result is `verified` when the manifest is tied to something the checker brought:
+ * `expectedManifestDigest`, the digest kept separately, or a journal proof whose checkpoint verifies under a public
+ * key the checker gave and whose issue entry names the manifest's digest. Otherwise it is `internally_consistent`
+ * and says that authenticity was not checked.
+ *
+ * journal: { proof, keys: Buffer[], kept: [{ note, consistency? }] }, each part optional.
  */
-export function verifyFindingPacket(packet, { expectedManifestDigest } = {}) {
+export function verifyFindingPacket(packet, { expectedManifestDigest, journal = {} } = {}) {
   check(
     expectedManifestDigest === undefined || hash(expectedManifestDigest),
     'packet_anchor',
@@ -1116,12 +1097,12 @@ export function verifyFindingPacket(packet, { expectedManifestDigest } = {}) {
     'The expected manifest digest must be 64 lowercase hexadecimal characters',
   );
   check(
-    object(packet) && Object.hasOwn(PROFILES, packet.format),
+    object(packet) && packet.format === PROFILE.format,
     'packet_format',
     '$.format',
-    'Unsupported packet format',
+    `Unsupported packet format: this verifier reads ${PROFILE.format}; a packet issued under an earlier name is checked with the verifier of the release that issued it`,
   );
-  const profile = PROFILES[packet.format];
+  const profile = PROFILE;
   packetShape(packet, profile);
   const { manifest } = packet;
   const manifestDigest = canonicalDigest(manifest);
@@ -1138,7 +1119,7 @@ export function verifyFindingPacket(packet, { expectedManifestDigest } = {}) {
     'The manifest differs from the digest kept separately: this is not the packet that was issued',
   );
   const events = readEvents(packet, manifest.tenantId);
-  const originals = profile.carriesOriginals ? checkOriginals(packet, manifest, profile) : undefined;
+  const originals = checkOriginals(packet, manifest, profile);
   const evaluations = checkEvaluations(manifest, events);
   checkAdoptions(manifest, events, evaluations);
   const { receipts, artifacts } = checkReads(packet, events, evaluations);
@@ -1147,9 +1128,30 @@ export function verifyFindingPacket(packet, { expectedManifestDigest } = {}) {
   checkHazards(packet, manifest, events, evaluations);
   const counts = checkInventory(packet, manifest, events, evaluations, receipts, artifacts, profile);
   checkStatements(manifest, profile);
+  const checkpoint = journal.proof
+    ? verifyJournalProof(
+        journal.proof,
+        {
+          tenantId: manifest.tenantId,
+          manifestDigest,
+          issueRequired: true,
+          positions: packet.events.map((entry) => {
+            const envelope = JSON.parse(entry.canonicalEnvelope);
+            return {
+              streamId: envelope.streamId,
+              sequence: envelope.sequence,
+              entryHash: entry.entryHash,
+              receivedAt: envelope.receivedAt,
+            };
+          }),
+        },
+        { keys: journal.keys ?? [], kept: journal.kept ?? [] },
+      )
+    : undefined;
   const anchored = expectedManifestDigest !== undefined;
+  const signed = checkpoint?.status === 'verified';
   return {
-    status: anchored ? 'verified' : 'internally_consistent',
+    status: anchored || signed ? 'verified' : 'internally_consistent',
     format: profile.format,
     packetId: manifest.packetId,
     tenantId: manifest.tenantId,
@@ -1158,10 +1160,21 @@ export function verifyFindingPacket(packet, { expectedManifestDigest } = {}) {
     manifestDigest,
     authenticity: anchored
       ? { checked: true, message: 'The manifest matches the digest kept separately.' }
-      : { checked: false, message: NO_ANCHOR },
+      : signed
+        ? {
+            checked: true,
+            message:
+              'The manifest’s digest is named by the journal entry that records the packet’s issue, under a checkpoint signed by a key you gave.',
+          }
+        : { checked: false, message: NO_ANCHOR },
     counts,
-    ...(originals ? { originals } : {}),
-    notChecked: [...profile.notChecked],
+    originals,
+    checkpoint: checkpoint ?? { status: 'not_given', statement: manifest.checkpoint.statement },
+    notChecked: [
+      ...(checkpoint ? checkpoint.notChecked : [NO_PROOF_NOT_CHECKED]),
+      ...(signed ? [] : [MEMBERSHIP_NOT_CHECKED]),
+      ...profile.notChecked,
+    ],
     limitations: [...profile.limitations],
   };
 }

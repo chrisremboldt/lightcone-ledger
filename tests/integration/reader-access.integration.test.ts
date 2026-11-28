@@ -72,7 +72,8 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('A reader looks and changes
    * The routes that take no sign-in at all: the safety report submissions, the page of a link, and the read a program
    * grant's secret opens, which answers counts only (docs/design/program-owner-view.md).
    */
-  const unsigned = new Set(['/healthz', '/readyz', '/openapi.json', '/v1/sign-in']);
+  // The deployment's public keys for journal checkpoints name no organization and need no sign-in.
+  const unsigned = new Set(['/healthz', '/readyz', '/openapi.json', '/v1/sign-in', '/v1/journal/keys']);
   const unsignedWrites = new Set([...UNAUTHENTICATED_REPORT_PATHS, ...SHARED_RECORDS_PATHS, ...PROGRAM_VIEW_PATHS]);
 
   /** What a reader is for (decision 1 of the reader preset), each with the request that reads it. */
@@ -99,6 +100,11 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('A reader looks and changes
     '/v1/record-productions/:id': 'production',
     '/v1/record-productions/:id/content': 'production-content',
     '/v1/record-productions/:id/links': 'production-links',
+    // Where the journal's checkpoints stand, and the proof issued beside a produced set: counts and heads of the
+    // journal, and no record. This deployment has no signing key, and each says so.
+    '/v1/record-productions/:id/journal-proof': 'production-proof',
+    '/v1/journal': '/v1/journal',
+    '/v1/journal/checkpoints': '/v1/journal/checkpoints',
     // The reports count records and findings a reader may read; a part they may not, such as hazards, is named as
     // not theirs to read (see reports.integration.test.ts).
     '/v1/reports/summary': '/v1/reports/summary?from=2026-01-01&until=2026-01-31',
@@ -121,6 +127,7 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('A reader looks and changes
       production: fill(key, { id: ids.production! }),
       'production-content': fill(key, { id: ids.production! }),
       'production-links': fill(key, { id: ids.production! }),
+      'production-proof': fill(key, { id: ids.production! }),
       'indicator-history': fill(key, { indicatorId: 'example-airspace.excursions-per-flight-hour', version: '1' }),
     })[value] ?? value;
 
@@ -151,6 +158,9 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('A reader looks and changes
     '/v1/finding-packets',
     '/v1/finding-packets/:id',
     '/v1/finding-packets/:id/content',
+    '/v1/finding-packets/:id/journal-proof',
+    '/v1/journal/checkpoints/:id',
+    '/v1/journal/consistency',
     '/v1/decision-packets',
     '/v1/decision-packets/:id',
     '/v1/decision-packets/:id/content',

@@ -28,6 +28,7 @@ import { refusalWords } from './format.js';
 import { serveMcp } from './mcp.js';
 import { readFlightLog } from './read-log.js';
 import { startRecordMapping } from './record-mapping.js';
+import { saveCheckpointKeys, saveCheckpoints } from './checkpoints.js';
 import { draftPlan, produceRecords } from './records-plan.js';
 import { flightTimeReport, occurrencesReport } from './reports.js';
 import { addPerson, listPeople, listPresets } from './people.js';
@@ -71,6 +72,11 @@ export const usage = `Usage: pnpm ledger <noun> <verb> [options]
               [--subject <kind>:<id>]... [--type <type>]... [--from <date>] [--until <date>] [--originals]
               [--with-flights]           produce records on request as one .zip you can verify offline; a person's
                                          flights are listed, and --with-flights includes their records
+  checkpoints key --folder <folder>      save the public keys this Ledger signs journal checkpoints with as
+                                         keys.txt, in a folder the Ledger server cannot write; run it once
+  checkpoints save --folder <folder>     download every checkpoint made since the newest one in the folder, with
+                                         its time-stamp tokens; each is checked against keys.txt and against the
+                                         one before it, and one that does not only add to it is not saved
   packs list [--all]                     the latest version of each rule pack this Ledger offers; --all lists
                                          earlier versions too
   packs adopted                          the packs your organization has adopted, each version, mode and dates
@@ -184,6 +190,7 @@ const options = {
   json: { type: 'boolean' },
   help: { type: 'boolean', short: 'h' },
   out: { type: 'string' },
+  folder: { type: 'string' },
   mapping: { type: 'string' },
   original: { type: 'string' },
   format: { type: 'string' },
@@ -261,6 +268,8 @@ const commandOptions: Record<string, readonly string[]> = {
     'out',
   ],
   'plan draft': ['out', 'open'],
+  'checkpoints key': ['folder'],
+  'checkpoints save': ['folder'],
   'reports flight-time': ['month', 'csv'],
   'reports occurrences': ['month', 'csv'],
   'packs list': ['all'],
@@ -399,6 +408,12 @@ async function dispatch(
         out: text('out') === undefined ? undefined : path(text('out')!),
         open: values.open === true,
       });
+    case 'checkpoints key':
+    case 'checkpoints save': {
+      if (rest.length) throw new UsageError(`checkpoints ${verb} takes its folder as --folder: ${rest.join(' ')}`);
+      const options = { folder: optionalPath('folder') };
+      return verb === 'key' ? saveCheckpointKeys(context, options) : saveCheckpoints(context, options);
+    }
     case 'reports flight-time':
     case 'reports occurrences': {
       if (rest.length) throw new UsageError(`reports ${verb} takes its month as --month: ${rest.join(' ')}`);

@@ -13,13 +13,12 @@ import { adoptExampleRiskMatrix } from '../../apps/api/src/seed-risk-matrix.js';
 import {
   FINDING_PACKET_FORMAT,
   FINDING_PACKET_LIMITS,
+  NO_CHECKPOINT_STATEMENT,
   FindingPacketSchema,
-  FindingPacketV2Schema,
   type Capability,
   type EvidenceEnvelope,
   type FindingPacket,
   type FindingPacketRecord,
-  type FindingPacketV2,
   type OrganizationCoverageResponse,
   type SmsFindingPromotionResponse,
   type SmsRecordDetailResponse,
@@ -31,7 +30,7 @@ import {
   EXAMPLE_OPERATIONS_PACK_ID,
 } from '../../packages/pack-example-operations/src/index.js';
 import { canonicalDigest, canonicalize, sha256 } from '../../packages/integrity/src/index.js';
-import { assembleFindingPacket } from '../../packages/evidence/src/finding-packet-assembly.js';
+import { assembleFindingPacket, originalsLeaveOutOrder } from '../../packages/evidence/src/finding-packet-assembly.js';
 import { loadFindingPacketSources } from '../../packages/evidence/src/finding-packets.js';
 import {
   appendEvent,
@@ -236,20 +235,20 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('Finding packets on Postgre
   async function issue(t: (typeof tenants)['a'], findingId: string, key = randomUUID()) {
     const response = await call(t.who.safety, 'POST', '/v1/finding-packets', { findingId }, key);
     expect(response.statusCode, response.body).toBe(201);
-    expect(response.headers['x-evidence-format']).toBe('ledger.finding-packet.2');
+    expect(response.headers['x-evidence-format']).toBe('ledger.finding-packet.3');
     return response.json().record as FindingPacketRecord;
   }
 
-  async function content(t: (typeof tenants)['a'], record: FindingPacketRecord): Promise<FindingPacketV2> {
+  async function content(t: (typeof tenants)['a'], record: FindingPacketRecord): Promise<FindingPacket> {
     const response = await call(t.who.safety, 'GET', `/v1/finding-packets/${record.id}/content`);
     expect(response.statusCode, response.body).toBe(200);
     expect(sha256(response.rawPayload)).toBe(record.packetSha256);
     expect(response.headers['x-manifest-sha256']).toBe(record.manifestDigest);
     expect(response.headers['x-evidence-format']).toBe(record.format);
-    const packet = response.json() as FindingPacketV2;
+    const packet = response.json() as FindingPacket;
     const ajv = new Ajv({ strict: false });
     (addFormats as unknown as (instance: Ajv) => void)(ajv);
-    const schema = record.format === FINDING_PACKET_FORMAT ? FindingPacketSchema : FindingPacketV2Schema;
+    const schema = record.format === FINDING_PACKET_FORMAT ? FindingPacketSchema : FindingPacketSchema;
     expect(ajv.validate(schema, packet), JSON.stringify(ajv.errors)).toBe(true);
     expect(canonicalDigest(packet.manifest)).toBe(packet.manifestDigest);
     expect(verifyDownloaded(response.rawPayload, record.manifestDigest)).toMatchObject({
@@ -281,10 +280,11 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('Finding packets on Postgre
   }
 
   /**
-   * Issues a version 1 packet the way Ledger issued them before version 2: from the same records, with digests of the
-   * source originals only. It stands in for a packet issued earlier.
+   * Keeps a packet under the name Ledger issued before it signed checkpoints: the same records, without the statement
+   * about checkpoints. It stands in for a packet an earlier release issued.
    */
-  async function issueVersionOne(t: (typeof tenants)['a'], findingId: string): Promise<FindingPacketRecord> {
+  const EARLIER_FORMAT = 'ledger.finding-packet.2';
+  async function issueEarlier(t: (typeof tenants)['a'], findingId: string): Promise<FindingPacketRecord> {
     return withScope(pool, t.who.safety, async (client, principal) => {
       const sources = await loadFindingPacketSources(client, principal.tenantId, findingId);
       const id = randomUUID();
@@ -295,14 +295,32 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('Finding packets on Postgre
         type: 'finding-packet.issue',
         stream: `finding-packet:${findingId}`,
         payload: ({ receivedAt }) => {
-          packet = assembleFindingPacket(sources, { packetId: id, issuedBy: principal.id, issuedAt: receivedAt });
+          const current = assembleFindingPacket(
+            sources,
+            {
+              packetId: id,
+              issuedBy: principal.id,
+              issuedAt: receivedAt,
+              checkpoint: { state: 'none', statement: NO_CHECKPOINT_STATEMENT },
+            },
+            new Map(),
+            originalsLeaveOutOrder(sources.artifacts).map((item) => item.id),
+          );
+          const { checkpoint: _checkpoint, ...manifest } = current.manifest;
+          const earlier = { ...manifest, format: EARLIER_FORMAT };
+          packet = {
+            ...current,
+            format: EARLIER_FORMAT,
+            manifest: earlier,
+            manifestDigest: canonicalDigest(earlier),
+          } as unknown as FindingPacket;
           bytes = Buffer.from(canonicalize(packet), 'utf8');
-          return { kind: 'finding-packet.issue', packetId: id, findingId, format: FINDING_PACKET_FORMAT };
+          return { kind: 'finding-packet.issue', packetId: id, findingId, format: EARLIER_FORMAT };
         },
       });
       const record: FindingPacketRecord = {
         id,
-        format: FINDING_PACKET_FORMAT,
+        format: EARLIER_FORMAT,
         tenantId: principal.tenantId,
         findingId,
         subjectKey: sources.finding.subjectKey,
@@ -342,7 +360,7 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('Finding packets on Postgre
     });
   }
 
-  const envelopes = (packet: FindingPacket | FindingPacketV2) =>
+  const envelopes = (packet: FindingPacket) =>
     packet.events.map((entry) => JSON.parse(entry.canonicalEnvelope) as EvidenceEnvelope);
 
   beforeAll(async () => {
@@ -398,11 +416,11 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('Finding packets on Postgre
     expect(adoption.type).toBe('rule-pack.adopt');
     expect(packet.receipts.map((item) => item.id)).toEqual([reading.id]);
     expect(packet.artifacts.map((item) => item.id)).toEqual([a.artifactId]);
-    // Version 2 carries the original bytes the observation came from, checked against the receipt's source.
+    // The packet carries the original bytes the observation came from, checked against the receipt's source.
     expect(Buffer.from(packet.artifacts[0]!.bytesBase64!, 'base64')).toEqual(originalLog);
     expect(packet.manifest.leftOutOriginals).toEqual([]);
     expect(record).toMatchObject({
-      format: 'ledger.finding-packet.2',
+      format: 'ledger.finding-packet.3',
       counts: { originalBytes: originalLog.byteLength, leftOutOriginals: 0 },
       limits: { maxOriginalBytes: 1048576 },
     });
@@ -549,20 +567,34 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('Finding packets on Postgre
     expect(reasons[assessed.id]).toBe('hazard_assessment');
   });
 
-  it('keeps a version 1 packet issued earlier readable, listed and verifiable beside version 2 packets', async () => {
+  it('keeps a packet issued under an earlier name listed and downloadable, with no proof, for its own release’s verifier', async () => {
     const a = tenants.a;
     const found = await finding(a);
-    const older = await issueVersionOne(a, found.id);
+    const older = await issueEarlier(a, found.id);
     const read = await call(a.who.safety, 'GET', `/v1/finding-packets/${older.id}`);
     expect(read.statusCode, read.body).toBe(200);
     expect(read.json().record).toEqual(older);
-    const packet = await content(a, older);
-    expect(packet.format).toBe(FINDING_PACKET_FORMAT);
-    expect(verifyDownloaded(Buffer.from(canonicalize(packet)), older.manifestDigest)).toMatchObject({
-      status: 'verified',
-      format: FINDING_PACKET_FORMAT,
+    const download = await call(a.who.safety, 'GET', `/v1/finding-packets/${older.id}/content`);
+    expect(download.statusCode, download.body).toBe(200);
+    expect(download.headers['x-evidence-format']).toBe(EARLIER_FORMAT);
+    expect(sha256(download.rawPayload)).toBe(older.packetSha256);
+    // This release's verifier reads one format, and says which verifier reads the other.
+    expect(verifyDownloaded(download.rawPayload, older.manifestDigest)).toMatchObject({
+      status: 'failed',
+      issues: [{ code: 'packet_format', message: expect.stringMatching(/verifier of the release that issued it/) }],
     });
+    const proof = await call(a.who.safety, 'GET', `/v1/finding-packets/${older.id}/journal-proof`);
+    expect(proof.statusCode, proof.body).toBe(409);
+    expect(proof.json().error.code).toBe('finding_packet_format_earlier');
     const newer = await issue(a, found.id);
+    expect(newer.format).toBe(FINDING_PACKET_FORMAT);
+    // A deployment with no signing key says so in the packet and when asked for its proof.
+    expect((await content(a, newer)).manifest.checkpoint).toEqual({
+      state: 'none',
+      statement: NO_CHECKPOINT_STATEMENT,
+    });
+    const none = await call(a.who.safety, 'GET', `/v1/finding-packets/${newer.id}/journal-proof`);
+    expect(none.json()).toMatchObject({ state: 'none', statement: NO_CHECKPOINT_STATEMENT, proof: null });
     const listed = await call(a.who.safety, 'GET', `/v1/finding-packets?findingId=${encodeURIComponent(found.id)}`);
     expect(listed.json().records.slice(0, 2)).toEqual([newer, older]);
   });

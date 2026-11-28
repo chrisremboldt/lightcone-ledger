@@ -5,26 +5,18 @@ import {
   FINDING_PACKET_FORMAT,
   FINDING_PACKET_LIMITATIONS,
   FINDING_PACKET_LIMITS,
-  FINDING_PACKET_V2_FORMAT,
-  FINDING_PACKET_V2_LIMITATIONS,
-  FINDING_PACKET_V2_LIMITS,
   type EvidenceEnvelope,
   type FindingPacket,
-  type FindingPacketV2,
 } from '../../packages/contracts/src/index.js';
 import { canonicalDigest, canonicalize, entryHash, sha256 } from '../../packages/integrity/src/index.js';
-import {
-  assembleFindingPacket,
-  assembleFindingPacketV2,
-  originalsLeftOut,
-} from '../../packages/evidence/src/finding-packet-assembly.js';
+import { assembleFindingPacket, originalsLeftOut } from '../../packages/evidence/src/finding-packet-assembly.js';
 import {
   BATTERY_RESERVE_LEAF_ID,
   batteryReserveLeafV1,
   exampleOperationsVersionOne,
 } from '../../packages/pack-example-operations/src/index.js';
 import * as verifier from '../../tools/verifier/finding-packet.mjs';
-import { toyFinding, toyIssue, verifyOffline, type ToyFindingOptions } from './finding-packet-fixture.js';
+import { toyFinding, toyIssue, toyPacket, verifyOffline, type ToyFindingOptions } from './finding-packet-fixture.js';
 import { forbiddenLiterals, repositoryRoot, scanSource } from './generalisation-guard-scan.js';
 
 const { verifyFindingPacket } = verifier;
@@ -36,7 +28,7 @@ const battery = {
 };
 
 function packet(options: ToyFindingOptions = {}): FindingPacket {
-  return assembleFindingPacket(toyFinding(options).sources, toyIssue);
+  return toyPacket(toyFinding(options).sources);
 }
 
 function failure(value: FindingPacket, expectedManifestDigest?: string): { code: string; path: string } {
@@ -402,13 +394,14 @@ describe('offline verification of the generic finding packet', () => {
       expect(scanSource(file, text, forbidden), file).toEqual([]);
       for (const specific of ['battery', 'rotor', 'toy', BATTERY_RESERVE_LEAF_ID]) expect(text).not.toContain(specific);
       const imports = [...text.matchAll(/from '([^']+)'/g)].map((match) => match[1]!);
-      for (const source of imports) expect(source, file).toMatch(/^(node:|\.\/(integrity|finding-packet)\.mjs$)/);
+      for (const source of imports)
+        expect(source, file).toMatch(/^(node:|\.\/(integrity|finding-packet|checkpoint|journal-options)\.mjs$)/);
     }
   });
 });
 
-/** A version 2 packet of the toy finding whose one read source has the given original bytes. */
-function packetV2(original: Uint8Array): FindingPacketV2 {
+/** A packet of the toy finding whose one read source has the given original bytes. */
+function packetWith(original: Uint8Array): FindingPacket {
   const { sources } = toyFinding();
   sources.artifacts = sources.artifacts.map((artifact) => ({
     ...artifact,
@@ -416,25 +409,19 @@ function packetV2(original: Uint8Array): FindingPacketV2 {
     byteLength: original.byteLength,
   }));
   const originals = new Map(sources.artifacts.map((artifact) => [artifact.id, original]));
-  return assembleFindingPacketV2(sources, toyIssue, originals, originalsLeftOut(sources.artifacts));
+  return assembleFindingPacket(sources, toyIssue, originals, originalsLeftOut(sources.artifacts));
 }
 
-describe('offline verification of version 2, which carries source originals', () => {
+describe('offline verification of the source originals a packet carries', () => {
   const original = Buffer.from('{"reading":"latest","outsideAirTemperatureCelsius":-3}\n');
 
-  test('keeps the version 2 constants of the packet contract', () => {
-    expect(verifier.FINDING_PACKET_V2_FORMAT).toBe(FINDING_PACKET_V2_FORMAT);
-    expect({ ...verifier.FINDING_PACKET_V2_LIMITS }).toEqual({ ...FINDING_PACKET_V2_LIMITS });
-    expect([...verifier.FINDING_PACKET_V2_LIMITATIONS]).toEqual([...FINDING_PACKET_V2_LIMITATIONS]);
-  });
-
   test('verifies a packet that carries its source bytes', () => {
-    const value = packetV2(original);
+    const value = packetWith(original);
     expect(value.artifacts[0]!.bytesBase64).toBe(original.toString('base64'));
     const result = verifyFindingPacket(value, { expectedManifestDigest: value.manifestDigest });
     expect(result).toMatchObject({
       status: 'verified',
-      format: FINDING_PACKET_V2_FORMAT,
+      format: FINDING_PACKET_FORMAT,
       counts: { originalBytes: original.byteLength, leftOutOriginals: 0 },
       originals: { carried: 1, carriedBytes: original.byteLength, leftOut: [] },
     });
@@ -442,7 +429,7 @@ describe('offline verification of version 2, which carries source originals', ()
   });
 
   test('refuses a changed byte, naming the source whose bytes differ', () => {
-    const value = packetV2(original);
+    const value = packetWith(original);
     const changed = Buffer.from(value.artifacts[0]!.bytesBase64!, 'base64');
     changed[0] = changed[0]! ^ 1;
     value.artifacts[0]!.bytesBase64 = changed.toString('base64');
@@ -456,8 +443,8 @@ describe('offline verification of version 2, which carries source originals', ()
   });
 
   test('verifies an over-bound packet and reports which bytes were left out', () => {
-    const large = Buffer.alloc(FINDING_PACKET_V2_LIMITS.maxOriginalBytes + 1, 0x20);
-    const value = packetV2(large);
+    const large = Buffer.alloc(FINDING_PACKET_LIMITS.maxOriginalBytes + 1, 0x20);
+    const value = packetWith(large);
     expect(value.artifacts[0]!.bytesBase64).toBeNull();
     expect(value.manifest.leftOutOriginals).toEqual(['toy-artifact-1']);
     expect(value.manifest.statements.at(-1)).toMatch(/original bytes of 1 source were left out/);
@@ -490,7 +477,7 @@ describe('offline verification of version 2, which carries source originals', ()
       byteLength,
       contentType: 'application/json',
     });
-    const half = FINDING_PACKET_V2_LIMITS.maxOriginalBytes / 2;
+    const half = FINDING_PACKET_LIMITS.maxOriginalBytes / 2;
     expect(originalsLeftOut([artifact('a', 10), artifact('b', 20)])).toEqual([]);
     expect(originalsLeftOut([artifact('a', half), artifact('c', half + 1), artifact('b', half + 1)])).toEqual([
       'b',
@@ -498,13 +485,17 @@ describe('offline verification of version 2, which carries source originals', ()
     ]);
   });
 
-  test('the CLI verifies a version 2 packet offline, and a version 1 packet still verifies', () => {
-    const value = packetV2(original);
+  test('the CLI verifies a packet offline, and refuses one issued under an earlier name', () => {
+    const value = packetWith(original);
     const verified = verifyOffline(canonicalize(value), ['--expected-manifest-sha256', value.manifestDigest]);
-    expect(verified).toMatchObject({ status: 0, result: { status: 'verified', format: FINDING_PACKET_V2_FORMAT } });
-    const older = packet();
-    expect(
-      verifyOffline(canonicalize(older), ['--expected-manifest-sha256', older.manifestDigest]).result,
-    ).toMatchObject({ status: 'verified', format: FINDING_PACKET_FORMAT });
+    expect(verified).toMatchObject({ status: 0, result: { status: 'verified', format: FINDING_PACKET_FORMAT } });
+    const earlier = { ...structuredClone(value), format: 'ledger.finding-packet.2' };
+    expect(verifyOffline(canonicalize(earlier), ['--expected-manifest-sha256', value.manifestDigest])).toMatchObject({
+      status: 1,
+      result: {
+        status: 'failed',
+        issues: [{ code: 'packet_format', message: expect.stringMatching(/verifier of the release that issued it/) }],
+      },
+    });
   });
 });

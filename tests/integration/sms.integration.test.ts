@@ -1,5 +1,9 @@
 import 'dotenv/config';
+import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../../apps/api/src/index.js';
 import { drainOwnedWork, settleOwnedWork } from './worker-queue.js';
@@ -566,6 +570,31 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('PostgreSQL SMS record enve
     const verified = verifySmsExport(bundle, { expectedManifestDigest: exported.record.manifestDigest });
     expect(verified).toMatchObject({ status: 'verified', counts: { signatures: 2, attachments: 1, withheld: 1 } });
     expect(bundle.manifest.scope.recordIds).toHaveLength(2);
+    // The command gives the three results the other exports' commands give: without the digest kept at export the
+    // file is only consistent with itself, and the command says so and exits 2.
+    const folder = mkdtempSync(join(tmpdir(), 'ledger-safety-export-'));
+    try {
+      const file = join(folder, 'export.json');
+      writeFileSync(file, exported.bytes);
+      const run = (...args: string[]) => {
+        const done = spawnSync(process.execPath, ['tools/verifier/sms-cli.mjs', file, ...args], { encoding: 'utf8' });
+        return { status: done.status, result: JSON.parse(done.stdout) };
+      };
+      expect(run()).toMatchObject({
+        status: 2,
+        result: { status: 'internally_consistent', manifestAnchor: expect.stringMatching(/^not_checked/) },
+      });
+      expect(run('--expected-manifest-sha256', exported.record.manifestDigest)).toMatchObject({
+        status: 0,
+        result: { status: 'verified' },
+      });
+      expect(run('--expected-manifest-sha256', sha256('another export'))).toMatchObject({
+        status: 1,
+        result: { status: 'failed' },
+      });
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
 
     const tamperedSignature = structuredClone(bundle);
     const acceptance = tamperedSignature.signatures.find(

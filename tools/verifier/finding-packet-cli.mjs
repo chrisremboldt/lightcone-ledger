@@ -6,8 +6,9 @@ import {
   parseStrictJson,
   verifyFindingPacket,
 } from './finding-packet.mjs';
+import { JOURNAL_USAGE, takeJournalOptions, writeTimestamps } from './journal-options.mjs';
 
-const usage = 'Usage: node tools/verifier/finding-packet-cli.mjs PACKET.json [--expected-manifest-sha256 DIGEST]';
+const usage = `Usage: node tools/verifier/finding-packet-cli.mjs PACKET.json [--expected-manifest-sha256 DIGEST] ${JOURNAL_USAGE}`;
 
 function parseArguments(args) {
   let file;
@@ -54,7 +55,8 @@ if (args.length === 1 && args[0] === '--help') {
   process.exit(0);
 }
 try {
-  const { file, expectedManifestDigest } = parseArguments(args);
+  const { rest, journal, writeDirectory } = await takeJournalOptions(args);
+  const { file, expectedManifestDigest } = parseArguments(rest);
   const bytes = await readBounded(file);
   let source;
   try {
@@ -62,9 +64,11 @@ try {
   } catch {
     throw new BundleVerificationError('utf8_encoding', '$', 'The packet is not valid UTF-8 JSON');
   }
-  const result = verifyFindingPacket(parseStrictJson(source), { expectedManifestDigest });
+  const result = verifyFindingPacket(parseStrictJson(source), { expectedManifestDigest, journal });
+  if (writeDirectory) result.timestampFiles = await writeTimestamps(writeDirectory, journal.proof);
   console.log(JSON.stringify(result));
-  // Exit 2: consistent, but without the separately kept digest the packet's authenticity was not checked.
+  // Exit 2: consistent, but with neither the separately kept digest nor a proof under a key the packet's
+  // authenticity was not checked.
   if (result.status !== 'verified') process.exitCode = 2;
 } catch (error) {
   console.log(

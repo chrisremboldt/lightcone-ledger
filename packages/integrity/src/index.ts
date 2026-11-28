@@ -37,3 +37,5 @@ export function entryHash(
     ]),
   );
 }
+export * from './merkle.js';
+export * from './signed-note.js';

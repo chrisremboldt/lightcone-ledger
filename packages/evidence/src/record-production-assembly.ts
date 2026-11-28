@@ -3,6 +3,7 @@ import {
   producedCsvPath,
   producedRecordCsv,
   RECORD_PRODUCTION_FORMAT,
+  type CheckpointStatement,
   type OperatorRecordDefinition,
   type ProducedRecordRow,
   type RecordProductionFlight,
@@ -14,7 +15,7 @@ import {
   type RecordProductionSelection,
 } from '@ledger/contracts';
 import { observationRegistry, storedRecord, type RecordRow, type RecordSubject } from '@ledger/domain';
-import { sha256 } from '@ledger/integrity';
+import { readCheckpoint, sha256 } from '@ledger/integrity';
 import { writeZip, type ZipEntry } from './zip.js';
 
 /** A count with its noun, singular for one: "1 record", "3 records". */
@@ -41,6 +42,8 @@ export interface ProductionSources {
   /** Original bytes by artifact id, when originals are included. */
   originalBytes: ReadonlyMap<string, Uint8Array>;
   journal: readonly RecordProductionJournalPosition[];
+  /** Where the journal's signed checkpoints stood when the records were read. */
+  checkpoint: CheckpointStatement;
   limits: RecordProductionLimits;
 }
 
@@ -273,6 +276,7 @@ export function assembleRecordProduction(sources: ProductionSources, issue: Prod
     requestedBy: issue.requestedBy,
     selection: sources.selection,
     journal: sources.journal,
+    checkpoint: sources.checkpoint,
     counts,
     limits: { ...sources.limits },
   } as const;
@@ -352,6 +356,33 @@ function storedText(field: OperatorRecordDefinition['fields'][number], value: un
   if (field.kind === 'number')
     return `${value} ${field.unit === 'Count' ? '' : field.unit.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()}`.trim();
   return String(value);
+}
+
+/** Where the journal's signed checkpoints stood: the statement, and the latest signed note in full when there is one. */
+function checkpointSection(sources: ProductionSources): string {
+  const { checkpoint } = sources;
+  const zone = sources.organization.timeZone;
+  const lines = [`<p>${escape(checkpoint.statement)}</p>`];
+  if (checkpoint.state === 'proof_follows') {
+    if (checkpoint.latest) {
+      const stated = readCheckpoint(checkpoint.latest);
+      const signed =
+        stated.signedAt === null
+          ? ''
+          : `, signed ${zoned(new Date(stated.signedAt * 1000).toISOString(), zone)} (${zone}), ${new Date(stated.signedAt * 1000).toISOString()} UTC`;
+      lines.push(
+        `<p>The latest signed checkpoint of this organization’s journal when this file was made: ${stated.treeSize} ${stated.treeSize === 1 ? 'entry' : 'entries'}${escape(signed)}. The time is this deployment’s own statement. Keep this page: a checkpoint held outside the deployment is what a later change to the journal is checked against.</p>`,
+        `<pre>${escape(checkpoint.latest)}</pre>`,
+      );
+    } else lines.push('<p>No checkpoint of this organization’s journal had been signed when this file was made.</p>');
+    lines.push(
+      `<p>The public key the deployment signs with has the SHA-256 <code>${escape(checkpoint.publicKeySha256)}</code>. Check a checkpoint against a key you obtained yourself, not against this page.</p>`,
+    );
+  }
+  return `<section>
+<h2>Journal checkpoint</h2>
+${lines.join('\n')}
+</section>`;
 }
 
 function flightSection(sources: ProductionSources): string {
@@ -469,6 +500,7 @@ ${plain.map((sentence) => `<p>${escape(sentence)}</p>`).join('\n')}
 <p>manifest.json lists every file in this .zip with its SHA-256. To check it, see the verifier described in Ledger’s guide to verifying an export.</p>
 ${counts.records ? sections.join('\n') : '<p>No records match the selection.</p>'}
 ${flightSection(sources)}
+${checkpointSection(sources)}
 <section>
 <h2>Original files</h2>
 ${originalRows.length ? `<table><thead><tr><th>File</th><th>Records in this file</th><th>Other records in it</th><th>Bytes</th><th>SHA-256</th><th>In this file</th></tr></thead><tbody>${originalRows.join('\n')}</tbody></table>` : '<p>None.</p>'}

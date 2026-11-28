@@ -30,6 +30,7 @@
     "dev": "pnpm --parallel --filter './apps/*' dev",
     "vendor:airspace": "node apps/emulators/scripts/fetch-airspace-link.mjs",
     "db:migrate": "tsx packages/persistence/src/migrate.ts",
+    "checkpoint:key": "node tools/checkpoint-key.mjs",
     "db:backfill:references": "tsx apps/api/src/backfill-observation-references.ts",
     "org:create": "tsx apps/api/src/create-organization.ts",
     "credential:issue": "tsx apps/api/src/issue-credential.ts",

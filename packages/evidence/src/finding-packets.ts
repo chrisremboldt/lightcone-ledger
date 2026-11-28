@@ -2,7 +2,7 @@ import {
   FINDING_PACKET_LIMITS,
   type EvidenceEnvelope,
   type EvidenceReceipt,
-  type FindingPacketArtifact,
+  type FindingPacketSourceDigest,
   type HazardOrigin,
   type RuleEvaluationRecord,
   type SubjectReference,
@@ -348,7 +348,11 @@ async function loadReceipts(client: PoolClient, tenantId: string, ids: string[])
   }));
 }
 
-async function loadArtifacts(client: PoolClient, tenantId: string, ids: string[]): Promise<FindingPacketArtifact[]> {
+async function loadArtifacts(
+  client: PoolClient,
+  tenantId: string,
+  ids: string[],
+): Promise<FindingPacketSourceDigest[]> {
   const wanted = [...new Set(ids)];
   bounded(wanted.length <= LIMITS.maxArtifacts);
   if (!wanted.length) return [];

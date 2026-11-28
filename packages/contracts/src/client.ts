@@ -1,3 +1,12 @@
+import type {
+  JournalCheckpointListResponse,
+  JournalCheckpointQuery,
+  JournalCheckpointResponse,
+  JournalConsistencyResponse,
+  JournalKeysResponse,
+  JournalProofResponse,
+  JournalStatusResponse,
+} from './journal-checkpoints.js';
 import type { DevelopmentTokenResponse } from './development-tokens.js';
 import type {
   FindingsByMonth,
@@ -524,11 +533,47 @@ export class LedgerClient {
       body: JSON.stringify({ reason }),
     });
   }
-  setNoticeWebhook(url: string | null) {
+  setNoticeWebhook(url: string | null, checkpoints = false) {
     return this.request<NoticeWebhookSetResponse>('/v1/notices/webhook', {
       method: 'PUT',
       cache: 'no-store',
-      body: JSON.stringify({ url }),
+      body: JSON.stringify(url === null ? { url } : { url, checkpoints }),
+    });
+  }
+  /** Where the signed checkpoints of the organization's journal stand. */
+  journalStatus() {
+    return this.request<JournalStatusResponse>('/v1/journal', { cache: 'no-store' });
+  }
+  /** The newest checkpoints first; with `since`, those signed at or after a time, oldest first. */
+  journalCheckpoints(query: JournalCheckpointQuery = {}) {
+    return this.request<JournalCheckpointListResponse>(`/v1/journal/checkpoints${queryString(query)}`, {
+      cache: 'no-store',
+    });
+  }
+  /** One checkpoint as a file to keep, with its time-stamp tokens. */
+  journalCheckpoint(id: string) {
+    return this.request<JournalCheckpointResponse>(`/v1/journal/checkpoints/${encodeURIComponent(id)}`, {
+      cache: 'no-store',
+    });
+  }
+  /** The proof that the journal only grew between two sizes. */
+  journalConsistency(first: number, second: number) {
+    return this.request<JournalConsistencyResponse>(`/v1/journal/consistency${queryString({ first, second })}`, {
+      cache: 'no-store',
+    });
+  }
+  /** The deployment's public keys, read without a credential. */
+  journalKeys() {
+    return this.request<JournalKeysResponse>('/v1/journal/keys', { cache: 'no-store' });
+  }
+  findingPacketJournalProof(id: string) {
+    return this.request<JournalProofResponse>(`/v1/finding-packets/${encodeURIComponent(id)}/journal-proof`, {
+      cache: 'no-store',
+    });
+  }
+  recordProductionJournalProof(id: string) {
+    return this.request<JournalProofResponse>(`/v1/record-productions/${encodeURIComponent(id)}/journal-proof`, {
+      cache: 'no-store',
     });
   }
   credentials(query: CredentialListQuery = {}) {

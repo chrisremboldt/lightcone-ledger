@@ -7,7 +7,13 @@ import {
   type FindingPacketParams,
   type FindingPacketQuery,
 } from '@ledger/contracts';
-import { createFindingPacket, getFindingPacket, getFindingPacketContent, listFindingPackets } from '@ledger/evidence';
+import {
+  createFindingPacket,
+  getFindingPacket,
+  getFindingPacketContent,
+  getFindingPacketProof,
+  listFindingPackets,
+} from '@ledger/evidence';
 import { idempotent, withScope, type AuthContext, type ObjectStore, type Pool } from '@ledger/persistence';
 
 interface FindingPacketRouteOptions {
@@ -74,6 +80,25 @@ export function registerFindingPacketRoutes(app: FastifyInstance, options: Findi
         }),
         'evidence:read',
       ),
+  );
+  app.get<{ Params: FindingPacketParams }>(
+    '/v1/finding-packets/:id/journal-proof',
+    { schema: { params: FindingPacketParamsSchema } },
+    async (request, reply) => {
+      reply.header('Cache-Control', 'private, no-store');
+      return boundedOperation(() =>
+        withScope(
+          pool,
+          principal(request),
+          async (client, who) => ({
+            ...(await getFindingPacketProof(client, who, request.params.id, store)),
+            requestId: request.id,
+          }),
+          'evidence:read',
+          true,
+        ),
+      );
+    },
   );
   app.get<{ Params: FindingPacketParams }>(
     '/v1/finding-packets/:id/content',

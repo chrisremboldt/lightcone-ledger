@@ -3,21 +3,36 @@ import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  NO_CHECKPOINT_STATEMENT,
   subjectReferenceKey,
   type CheckedRuleLeaf,
+  type FindingPacket,
   type EvidenceEnvelope,
   type RuleEvaluationRecord,
   type RulePackVersion,
 } from '../../packages/contracts/src/index.js';
-import { canonicalDigest, canonicalize, entryHash, INTEGRITY_VERSION } from '../../packages/integrity/src/index.js';
+import {
+  canonicalDigest,
+  canonicalize,
+  entryHash,
+  INTEGRITY_VERSION,
+  sha256,
+} from '../../packages/integrity/src/index.js';
 import { findCheckKind } from '../../packages/domain/src/check-kinds.js';
 import { defineCheckedRule } from '../../packages/domain/src/checked-rules.js';
 import { findingOrigin, ruleEvaluationView } from '../../packages/domain/src/sms-origins.js';
-import type { FindingPacketSources, PacketEvent } from '../../packages/evidence/src/finding-packet-assembly.js';
+import {
+  assembleFindingPacket,
+  type FindingPacketSources,
+  type PacketEvent,
+  type PacketIssue,
+} from '../../packages/evidence/src/finding-packet-assembly.js';
 
 // One made-up finding with every kind of record a finding packet holds: an evaluation of a toy rule adopted in a
 // toy pack, the observation it read with its receipt and source, a withdrawn earlier reading, a hazard opened from the
 // finding and its assessment. The rule is the toy rule unless a caller passes another rule and its pack.
+/** The bytes the toy source sent. */
+export const TOY_ORIGINAL = Buffer.from('{"toy":"source bytes"}\n');
 const tenantId = 'toy-tenant';
 const organizationId = `organization:${tenantId}`;
 const subject = { scope: 'source' as const, kind: 'aircraft' as const, id: 'toy-tail-1', sourceId: 'toy-sensor' };
@@ -300,8 +315,8 @@ export function toyFinding(options: ToyFindingOptions = {}): ToyFinding {
         {
           tenantId,
           id: 'toy-artifact-1',
-          sha256: canonicalDigest({ toy: 'source bytes' }),
-          byteLength: 42,
+          sha256: sha256(TOY_ORIGINAL),
+          byteLength: TOY_ORIGINAL.byteLength,
           contentType: 'application/json',
         },
       ],
@@ -319,11 +334,17 @@ export function toyFinding(options: ToyFindingOptions = {}): ToyFinding {
   };
 }
 
-export const toyIssue = {
+export const toyIssue: PacketIssue = {
   packetId: '00000000-0000-4000-8000-000000000028',
   issuedBy: 'toy-principal',
   issuedAt: '2026-11-02T11:00:00.000Z',
+  checkpoint: { state: 'none', statement: NO_CHECKPOINT_STATEMENT },
 };
+
+/** The toy finding's packet, carrying the toy source's bytes. */
+export function toyPacket(sources: FindingPacketSources, issue: PacketIssue = toyIssue): FindingPacket {
+  return assembleFindingPacket(sources, issue, new Map(sources.artifacts.map((item) => [item.id, TOY_ORIGINAL])));
+}
 
 /**
  * Runs the finding packet verifier CLI on the packet bytes in a separate process with an empty environment, from a

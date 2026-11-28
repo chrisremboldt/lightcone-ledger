@@ -190,6 +190,7 @@ function NoticeRow({ notice }: { notice: NoticeEntry }) {
 function NoticeWebhook({ client }: { client: LedgerClient }) {
   const [read, setRead] = useState<NoticeWebhookResponse | null>(null);
   const [url, setUrl] = useState('');
+  const [checkpoints, setCheckpoints] = useState(false);
   const [issued, setIssued] = useState<NoticeWebhookSetResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -203,6 +204,7 @@ function NoticeWebhook({ client }: { client: LedgerClient }) {
         if (stopped) return;
         setRead(response);
         setUrl(response.webhook?.url ?? '');
+        setCheckpoints(response.webhook?.checkpoints ?? false);
       })
       .catch((failed) => !stopped && setError(plainError(failed).message));
     return () => {
@@ -214,10 +216,13 @@ function NoticeWebhook({ client }: { client: LedgerClient }) {
     setBusy(true);
     setFailure(null);
     try {
-      const response = await client.setNoticeWebhook(next);
+      const response = await client.setNoticeWebhook(next, checkpoints);
       setIssued(response.secret ? response : null);
       setRead((current) => (current ? { ...current, webhook: response.webhook } : current));
-      if (!next) setUrl('');
+      if (!next) {
+        setUrl('');
+        setCheckpoints(false);
+      }
     } catch (failed) {
       setFailure(plainError(failed).message);
     } finally {
@@ -253,6 +258,12 @@ function NoticeWebhook({ client }: { client: LedgerClient }) {
               <dt>Set</dt>
               <dd>
                 {time(read.webhook.setAt, true)} {timeZoneLabel()} by {read.webhook.setBy.name}
+              </dd>
+              <dt>Journal checkpoints</dt>
+              <dd data-testid="webhook-checkpoints">
+                {read.webhook.checkpoints
+                  ? 'Each signed checkpoint of your journal is posted here too'
+                  : 'Not posted here: only notices are'}
               </dd>
             </>
           )}
@@ -292,6 +303,16 @@ function NoticeWebhook({ client }: { client: LedgerClient }) {
               onChange={(event) => setUrl(event.target.value)}
             />
           </label>
+          <label className="records-check">
+            <input type="checkbox" checked={checkpoints} onChange={(event) => setCheckpoints(event.target.checked)} />
+            <span>Send checkpoints too</span>
+          </label>
+          <p className="records-note">
+            A checkpoint is a signed statement of how many entries your journal holds and their head. Posted to a
+            receiver the Ledger server cannot write to, it is what a later change to the journal is checked against.
+            Each is one call whose <code>version</code> is <code>ledger.checkpoint.1</code>, signed like a notice. Off
+            unless ticked, so a receiver built for notices gets nothing else.
+          </p>
           <p className="records-note">
             {read.httpAllowed
               ? 'An https:// address; this local Ledger also posts to http://, such as the emulators’ receiver.'

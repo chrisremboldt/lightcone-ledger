@@ -25,6 +25,8 @@ try {
     throw new BundleVerificationError('utf8_encoding', '$', 'Export is not valid UTF-8 JSON');
   }
   const result = verifySmsExport(parseStrictJson(source), { expectedManifestDigest });
+  // Without the digest kept at export the file is consistent with itself, and nothing shows it is the one Ledger
+  // issued: the same three results the other exports' commands give.
   console.log(
     JSON.stringify(
       expectedManifestDigest

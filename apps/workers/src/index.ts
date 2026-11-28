@@ -13,6 +13,7 @@ import { runDueRuleEvaluations } from './rule-evaluations.js';
 import { runDueRuleSelections } from './rule-selections.js';
 import { runDueNotices, type NoticeWorkerOptions } from './notices.js';
 import { runDueProgramReads, type ProgramReadOptions } from './program-reads.js';
+import { runDueJournalCheckpoints, type JournalWorkerOptions } from './journal-checkpoints.js';
 import { runLeases, type WorkObserver } from './work-metrics.js';
 export { startWorkers, type WorkerRuntime, type WorkerRuntimeOptions } from './runtime.js';
 export {
@@ -65,6 +66,17 @@ export {
   type ProgramReadLease,
   type ProgramReadOptions,
 } from './program-reads.js';
+export {
+  checkpointWebhookBody,
+  leaseCheckpointDeliveries,
+  leaseJournalTrees,
+  processJournalTree,
+  runDueJournalCheckpoints,
+  sendLeasedCheckpoint,
+  type CheckpointDeliveryLease,
+  type JournalTreeLease,
+  type JournalWorkerOptions,
+} from './journal-checkpoints.js';
 export {
   leaseRuleSelections,
   processRuleSelectionLease,
@@ -218,6 +230,8 @@ export async function runOnce(
     notices?: NoticeWorkerOptions;
     /** Reads the operators program owners follow; the workers' process passes it, a test that calls out leaves it out. */
     programReads?: ProgramReadOptions;
+    /** Counts the journal into its tree and signs checkpoints; the workers' process passes it when it holds a key. */
+    journal?: JournalWorkerOptions;
   } = {},
 ): Promise<number> {
   const leases = await leaseWork(pool, options);
@@ -234,5 +248,7 @@ export async function runOnce(
   if (options.notices) completed += await runDueNotices(pool, { ...options.notices, observer: options.observer });
   if (options.programReads)
     completed += await runDueProgramReads(pool, { ...options.programReads, observer: options.observer });
+  if (options.journal)
+    completed += await runDueJournalCheckpoints(pool, { ...options.journal, observer: options.observer });
   return completed;
 }

@@ -36,6 +36,16 @@ import {
   RecordSubjectsResponseSchema,
 } from './operator-record-subjects.js';
 import { RecordkeepingPlanDraftResponseSchema, RequiredRecordsResponseSchema } from './required-records.js';
+import {
+  JournalCheckpointListResponseSchema,
+  JournalCheckpointQuerySchema,
+  JournalCheckpointResponseSchema,
+  JournalStatusResponseSchema,
+  JournalConsistencyQuerySchema,
+  JournalConsistencyResponseSchema,
+  JournalKeysResponseSchema,
+  JournalProofResponseSchema,
+} from './journal-checkpoints.js';
 import { AcceptedAreaControlParamsSchema, AcceptedAreaControlResponseSchema } from './area-controls.js';
 import {
   FlightPredepartureConfigSchema,
@@ -216,8 +226,6 @@ import {
   FindingPacketManifestSchema,
   FindingPacketRecordSchema,
   FindingPacketSchema,
-  FindingPacketManifestV2Schema,
-  FindingPacketV2Schema,
   FlightRuleSelectionRecordSchema,
   FlightRuleSelectionRecordV1Schema,
   FlightRuleSelectionRecordV2Schema,
@@ -831,8 +839,6 @@ export const openApiDocument = {
       FindingPacketRecord: FindingPacketRecordSchema,
       FindingPacketManifest: FindingPacketManifestSchema,
       FindingPacket: FindingPacketSchema,
-      FindingPacketManifestV2: FindingPacketManifestV2Schema,
-      FindingPacketV2: FindingPacketV2Schema,
       FindingPacketResponse: FindingPacketResponseSchema,
       FindingPacketListResponse: FindingPacketListResponseSchema,
       FlightRuleSelectionRecord: FlightRuleSelectionRecordSchema,
@@ -1509,7 +1515,9 @@ export const openApiDocument = {
               'The kept .zip, checked against its recorded SHA-256. Keep X-Manifest-SHA256 apart from the file to verify it later.',
             content: { 'application/zip': { schema: { type: 'string', format: 'binary' } } },
             headers: {
-              'X-Evidence-Format': { schema: { type: 'string', enum: ['ledger.record-production.1'] } },
+              'X-Evidence-Format': {
+                schema: { type: 'string', enum: ['ledger.record-production.2', 'ledger.record-production.1'] },
+              },
               'X-Content-SHA256': { schema: { type: 'string', pattern: '^[a-f0-9]{64}$' } },
               'X-Manifest-SHA256': { schema: { type: 'string', pattern: '^[a-f0-9]{64}$' } },
             },
@@ -2004,29 +2012,65 @@ export const openApiDocument = {
     },
     '/v1/finding-packets/{id}/content': {
       get: {
-        ...operation(
-          'readFindingPacketBytes',
-          Type.Union([FindingPacketSchema, FindingPacketV2Schema]),
-          200,
-          undefined,
-          [identifier('id')],
-        ),
+        ...operation('readFindingPacketBytes', FindingPacketSchema, 200, undefined, [identifier('id')]),
         responses: {
-          ...operation('readFindingPacketBytes', Type.Union([FindingPacketSchema, FindingPacketV2Schema])).responses,
+          ...operation('readFindingPacketBytes', FindingPacketSchema).responses,
           200: {
             ...response(
-              Type.Union([FindingPacketSchema, FindingPacketV2Schema]),
-              'Exact packet bytes for one finding: its evaluations, the records they read and the decisions recorded about it. No journal membership, complete-prefix, evaluator replay or determination that a requirement is met.',
+              FindingPacketSchema,
+              'Exact packet bytes for one finding: its evaluations, the records they read and the decisions recorded about it. No complete-prefix, evaluator replay or determination that a requirement is met; that its entries are in the journal is shown by its journal proof.',
             ),
             headers: {
               'X-Evidence-Format': {
-                schema: { type: 'string', enum: ['ledger.finding-packet.1', 'ledger.finding-packet.2'] },
+                schema: { type: 'string', enum: ['ledger.finding-packet.3', 'ledger.finding-packet.2'] },
               },
               'X-Content-SHA256': { schema: { type: 'string', pattern: '^[a-f0-9]{64}$' } },
               'X-Manifest-SHA256': { schema: { type: 'string', pattern: '^[a-f0-9]{64}$' } },
             },
           },
         },
+      },
+    },
+    '/v1/finding-packets/{id}/journal-proof': {
+      get: {
+        ...operation('getFindingPacketJournalProof', JournalProofResponseSchema, 200, undefined, [identifier('id')]),
+      },
+    },
+    '/v1/record-productions/{id}/journal-proof': {
+      get: {
+        ...operation('getRecordProductionJournalProof', JournalProofResponseSchema, 200, undefined, [identifier('id')]),
+      },
+    },
+    '/v1/journal': {
+      get: operation('readJournalStatus', JournalStatusResponseSchema),
+    },
+    '/v1/journal/checkpoints': {
+      get: operation(
+        'listJournalCheckpoints',
+        JournalCheckpointListResponseSchema,
+        200,
+        undefined,
+        queryParameters(JournalCheckpointQuerySchema),
+      ),
+    },
+    '/v1/journal/checkpoints/{id}': {
+      get: operation('getJournalCheckpoint', JournalCheckpointResponseSchema, 200, undefined, [identifier('id')]),
+    },
+    '/v1/journal/keys': {
+      get: {
+        ...operation('readJournalKeys', JournalKeysResponseSchema),
+        security: [],
+      },
+    },
+    '/v1/journal/consistency': {
+      get: {
+        ...operation(
+          'readJournalConsistency',
+          JournalConsistencyResponseSchema,
+          200,
+          undefined,
+          queryParameters(JournalConsistencyQuerySchema),
+        ),
       },
     },
     '/v1/subject-exports': {

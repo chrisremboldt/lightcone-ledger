@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ApiError, LedgerClient } from '@ledger/contracts/client';
+import { JournalProofLine } from './JournalCheckpoints.js';
 import {
   DECISION_PACKET_LIMITATIONS,
   DECISION_PACKET_V2_LIMITATIONS,
+  FINDING_PACKET_FORMAT,
   FINDING_PACKET_LIMITATIONS,
-  FINDING_PACKET_V2_LIMITATIONS,
   type DecisionRecord,
   type Principal,
 } from '@ledger/contracts';
@@ -133,27 +134,30 @@ async function packetBytes(client: LedgerClient, target: PacketTarget, record: P
   return content.bytes;
 }
 
+/** The packets this Ledger no longer issues: their limitations are those of the release that issued them. */
+const EARLIER_PACKET =
+  'This packet was issued by an earlier release of Ledger. Its own limitations are inside the file; check it with the verifier of the release that issued it.';
+
 function limitationsOf(record: PacketRecord): readonly string[] {
   switch (record.format) {
-    case 'ledger.finding-packet.2':
-      return FINDING_PACKET_V2_LIMITATIONS;
-    case 'ledger.finding-packet.1':
+    case FINDING_PACKET_FORMAT:
       return FINDING_PACKET_LIMITATIONS;
     case 'ledger.decision-packet.2':
       return DECISION_PACKET_V2_LIMITATIONS;
-    default:
+    case 'ledger.decision-packet.1':
       return DECISION_PACKET_LIMITATIONS;
+    default:
+      return [EARLIER_PACKET];
   }
 }
 
 function versionOf(record: PacketRecord): string {
-  return record.format.endsWith('.2') ? 'Version 2' : 'Version 1';
+  return `Version ${record.format.slice(record.format.lastIndexOf('.') + 1)}`;
 }
 
 /** Original bytes the packet carries, and any it left out, in plain words. */
 function originalsOf(record: PacketRecord): string {
-  if (record.format === 'ledger.finding-packet.1') return 'Digests only';
-  if (record.format === 'ledger.finding-packet.2') {
+  if ('originalBytes' in record.counts) {
     const carried = byteSize(record.counts.originalBytes);
     return record.counts.leftOutOriginals
       ? `${carried} · ${record.counts.leftOutOriginals} left out, digest only`
@@ -569,6 +573,12 @@ export function DecisionPacket({
                   )}
                 </Button>
               </div>
+              {issuing && record.format === FINDING_PACKET_FORMAT && (
+                <JournalProofLine
+                  read={() => client.findingPacketJournalProof(record.id)}
+                  filename={`ledger-finding-packet-${record.id}.journal-proof.json`}
+                />
+              )}
               <details className="export-details">
                 <summary>Packet details and verification limits</summary>
                 <p className="export-caption">

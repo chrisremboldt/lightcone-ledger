@@ -16,6 +16,7 @@ import { RecordForm } from './RecordForm.js';
 import { SubjectPicker } from './SubjectPicker.js';
 import { searchableKinds } from './subject-picker.js';
 import { RequiredRecords } from './RequiredRecords.js';
+import { JournalCheckpointsPanel } from './JournalCheckpoints.js';
 import { ProducedSet } from './ProducedSet.js';
 import {
   ProducePanel,
@@ -283,6 +284,7 @@ export function RecordsArea({
             />
           )}
           {pane === 'produced' && !producedId && <ProductionsList key={reload} client={client} />}
+          {pane === 'produced' && !producedId && <JournalCheckpointsPanel client={client} />}
           {pane === 'produced' && producedId && (
             <ProducedSet key={producedId} client={client} id={producedId} mayShare={produces} />
           )}

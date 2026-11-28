@@ -1470,3 +1470,5 @@ export {
   programViewUrl,
   removeProgramOperator,
 } from './program-operators.js';
+export * from './journal-checkpoints.js';
+export * from './journal-timestamps.js';

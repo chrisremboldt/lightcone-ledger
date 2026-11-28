@@ -1,6 +1,6 @@
 # Finding packets carry original source bytes
 
-Status: built. Code: `packages/contracts/src/finding-packets.ts`, `packages/evidence/src/finding-packet-assembly.ts`, `packages/evidence/src/finding-packet-records.ts`, `tools/verifier/finding-packet.mjs`. Tests: `tests/unit/finding-packet.test.ts`, `tests/unit/finding-packet-verifier.test.ts`, `tests/integration/finding-packets.integration.test.ts`, `tests/browser/decision-packets.spec.ts`.
+Status: built, and since changed: Ledger now issues and verifies one version, `ledger.finding-packet.3`, which is version 2 with a statement of where the journal's signed checkpoints stood (`journal-checkpoints.md`). The code that issued and verified versions 1 and 2 was removed; a packet of an earlier name is checked with the verifier of the release that issued it, and its record stays listed and its file downloadable. What follows is the decision as it was taken for version 2; where it says a version "stays verifiable", read: by its own release's verifier. Code: `packages/contracts/src/finding-packets.ts`, `packages/evidence/src/finding-packet-assembly.ts`, `packages/evidence/src/finding-packet-records.ts`, `tools/verifier/finding-packet.mjs`. Tests: `tests/unit/finding-packet.test.ts`, `tests/unit/finding-packet-verifier.test.ts`, `tests/integration/finding-packets.integration.test.ts`, `tests/browser/decision-packets.spec.ts`.
 
 ## The question
 

@@ -4,20 +4,18 @@ import {
   FINDING_PACKET_FORMAT,
   FINDING_PACKET_LIMITATIONS,
   FINDING_PACKET_LIMITS,
-  FINDING_PACKET_V2_FORMAT,
-  FINDING_PACKET_V2_LIMITATIONS,
-  FINDING_PACKET_V2_LIMITS,
   findingPacketEventReasons,
   findingPacketLeftOutStatement,
+  type CheckpointStatement,
   type EvidenceEntry,
   type EvidenceEnvelope,
   type EvidenceReceipt,
   type FindingPacket,
-  type FindingPacketArtifact,
   type FindingPacketEvaluation,
   type FindingPacketInventoryEntry,
   type FindingPacketManifest,
-  type FindingPacketV2,
+  type FindingPacketOrigin,
+  type FindingPacketSourceDigest,
   type HazardOrigin,
   type InputCut,
   type PackAdoptionAcceptance,
@@ -55,7 +53,8 @@ export interface FindingPacketSources {
   observations: PacketObservation[];
   corrections: Record<string, PacketCorrection[]>;
   receipts: EvidenceReceipt[];
-  artifacts: FindingPacketArtifact[];
+  /** Each source an evaluation read, by its digest, length and content type. */
+  artifacts: FindingPacketSourceDigest[];
   treatments: PacketTreatment[];
   hazards: PacketHazard[];
 }
@@ -64,6 +63,20 @@ export interface PacketIssue {
   packetId: string;
   issuedBy: string;
   issuedAt: string;
+  /** Where the journal's signed checkpoints stood when the packet was issued. */
+  checkpoint: CheckpointStatement;
+}
+
+/** The records a packet selects, before the original bytes of its sources are added. */
+interface Selection {
+  manifest: Omit<
+    FindingPacketManifest,
+    'format' | 'leftOutOriginals' | 'checkpoint' | 'counts' | 'limits' | 'limitations'
+  > & { counts: Omit<FindingPacketManifest['counts'], 'originalBytes' | 'leftOutOriginals'> };
+  events: EvidenceEntry[];
+  receipts: EvidenceReceipt[];
+  artifacts: FindingPacketSourceDigest[];
+  origins: FindingPacketOrigin[];
 }
 
 type EventReason = (typeof findingPacketEventReasons)[number];
@@ -149,7 +162,7 @@ function checkObservations(
   rows: Map<string, PacketObservation>,
   events: EventIndex,
   receipts: Map<string, EvidenceReceipt>,
-  artifacts: Map<string, FindingPacketArtifact>,
+  artifacts: Map<string, FindingPacketSourceDigest>,
 ): PacketObservation[] {
   const ids = [...new Set(record.inputs.flatMap((input) => input.observationIds))];
   const read = ids.map((id) => {
@@ -274,11 +287,8 @@ class Inventory {
   }
 }
 
-/**
- * Checks that the loaded records are one finding's complete selection and assembles its packet. Every reference
- * must resolve to an included record; nothing depends on which rule, pack or observation type produced the finding.
- */
-export function assembleFindingPacket(sources: FindingPacketSources, issue: PacketIssue): FindingPacket {
+/** The finding's complete selection of records, each reference resolved to an included record. */
+function selectFindingPacket(sources: FindingPacketSources, issue: PacketIssue): Selection {
   const { finding, tenantId } = sources;
   const limits = FINDING_PACKET_LIMITS;
   bounded(
@@ -388,8 +398,7 @@ export function assembleFindingPacket(sources: FindingPacketSources, issue: Pack
       reason: 'hazard_origin' as const,
     })),
   ];
-  const manifest: FindingPacketManifest = {
-    format: FINDING_PACKET_FORMAT,
+  const manifest: Selection['manifest'] = {
     packetId: issue.packetId,
     tenantId,
     issuedBy: issue.issuedBy,
@@ -424,13 +433,9 @@ export function assembleFindingPacket(sources: FindingPacketSources, issue: Pack
       artifacts: packetArtifacts.length,
       hazards: origins.length,
     },
-    limits: { ...limits },
-    limitations: [...FINDING_PACKET_LIMITATIONS],
   };
   return {
-    format: FINDING_PACKET_FORMAT,
     manifest,
-    manifestDigest: canonicalDigest(manifest),
     events: packetEvents.map((item) => item.entry),
     receipts: packetReceipts,
     artifacts: packetArtifacts,
@@ -438,17 +443,17 @@ export function assembleFindingPacket(sources: FindingPacketSources, issue: Pack
   };
 }
 
-/** The order in which a version 2 packet leaves out source bytes: largest first, ties by id. */
-export function originalsLeaveOutOrder(artifacts: FindingPacketArtifact[]): FindingPacketArtifact[] {
+/** The order in which a packet leaves out source bytes: largest first, ties by id. */
+export function originalsLeaveOutOrder(artifacts: FindingPacketSourceDigest[]): FindingPacketSourceDigest[] {
   return [...artifacts].sort((a, b) => b.byteLength - a.byteLength || a.id.localeCompare(b.id));
 }
 
 /** The sources whose bytes are left out so the rest fit within the original-byte bound, in leave-out order. */
-export function originalsLeftOut(artifacts: FindingPacketArtifact[]): string[] {
+export function originalsLeftOut(artifacts: FindingPacketSourceDigest[]): string[] {
   let carried = artifacts.reduce((sum, item) => sum + item.byteLength, 0);
   const leftOut: string[] = [];
   for (const item of originalsLeaveOutOrder(artifacts)) {
-    if (carried <= FINDING_PACKET_V2_LIMITS.maxOriginalBytes) break;
+    if (carried <= FINDING_PACKET_LIMITS.maxOriginalBytes) break;
     leftOut.push(item.id);
     carried -= item.byteLength;
   }
@@ -456,17 +461,19 @@ export function originalsLeftOut(artifacts: FindingPacketArtifact[]): string[] {
 }
 
 /**
- * Assembles a version 2 packet: the version 1 selection, with the exact bytes of every source an evaluation read except
- * those in `leftOut`, which must be a prefix of the leave-out order. Each carried byte range is checked against the
- * digest and length of the source its receipt names.
+ * Checks that the loaded records are one finding's complete selection and assembles its packet. Every reference
+ * must resolve to an included record; nothing depends on which rule, pack or observation type produced the finding.
+ * The packet carries the exact bytes of every source an evaluation read except those in `leftOut`, which must be a
+ * prefix of the leave-out order; each carried byte range is checked against the digest and length of the source its
+ * receipt names.
  */
-export function assembleFindingPacketV2(
+export function assembleFindingPacket(
   sources: FindingPacketSources,
   issue: PacketIssue,
   originals: ReadonlyMap<string, Uint8Array>,
-  leftOut: string[],
-): FindingPacketV2 {
-  const packet = assembleFindingPacket(sources, issue);
+  leftOut: string[] = originalsLeftOut(sources.artifacts),
+): FindingPacket {
+  const packet = selectFindingPacket(sources, issue);
   const order = originalsLeaveOutOrder(packet.artifacts).map((item) => item.id);
   requireRecord(
     leftOut.every((id, index) => order[index] === id),
@@ -484,7 +491,7 @@ export function assembleFindingPacketV2(
     originalBytes += bytes.byteLength;
     return { ...artifact, bytesBase64: Buffer.from(bytes).toString('base64') };
   });
-  bounded(originalBytes <= FINDING_PACKET_V2_LIMITS.maxOriginalBytes);
+  bounded(originalBytes <= FINDING_PACKET_LIMITS.maxOriginalBytes);
   const byId = new Map(artifacts.map((item) => [item.id, item]));
   const inventory = packet.manifest.inventory.map((entry) => {
     const artifact = entry.kind === 'artifact' ? byId.get(entry.id)! : undefined;
@@ -497,19 +504,20 @@ export function assembleFindingPacketV2(
         artifact.bytesBase64 === null ? ('observation_source_digest_only' as const) : ('observation_source' as const),
     };
   });
-  const { format: _format, ...fields } = packet.manifest;
-  const manifest: FindingPacketV2['manifest'] = {
+  const fields = packet.manifest;
+  const manifest: FindingPacketManifest = {
     ...fields,
-    format: FINDING_PACKET_V2_FORMAT,
+    format: FINDING_PACKET_FORMAT,
     statements: [...fields.statements, ...(leftOut.length ? [findingPacketLeftOutStatement(leftOut.length)] : [])],
     inventory,
     leftOutOriginals: [...leftOut],
+    checkpoint: issue.checkpoint,
     counts: { ...fields.counts, originalBytes, leftOutOriginals: leftOut.length },
-    limits: { ...FINDING_PACKET_V2_LIMITS },
-    limitations: [...FINDING_PACKET_V2_LIMITATIONS],
+    limits: { ...FINDING_PACKET_LIMITS },
+    limitations: [...FINDING_PACKET_LIMITATIONS],
   };
   return {
-    format: FINDING_PACKET_V2_FORMAT,
+    format: FINDING_PACKET_FORMAT,
     manifest,
     manifestDigest: canonicalDigest(manifest),
     events: packet.events,

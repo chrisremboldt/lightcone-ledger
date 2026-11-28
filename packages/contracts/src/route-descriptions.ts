@@ -787,4 +787,39 @@ export const routeDescriptions: Record<string, { summary: string; description: s
     description:
       'Returns the kept .zip of one production, checked against its recorded SHA-256 before it is sent. Needs `evidence:read`.',
   },
+  getRecordProductionJournalProof: {
+    summary: 'Read the journal proof of a production of records',
+    description:
+      'Returns where the proof stands (`ready`, `waiting` for the checkpoint that covers the production, or `none` when this deployment has no signing key) and, when ready, the proof: the signed checkpoint, the production’s own journal entry, which names its manifest’s SHA-256, each journal position its manifest states with its path to the checkpoint’s head, and any time-stamp token kept for the checkpoint. Save `proof` as a file beside the .zip. Needs `evidence:read`.',
+  },
+  getFindingPacketJournalProof: {
+    summary: 'Read the journal proof of a finding packet',
+    description:
+      'Returns where the proof stands (`ready`, `waiting` for the checkpoint that covers the packet, or `none` when this deployment has no signing key) and, when ready, the proof: the signed checkpoint, the journal entry that records the packet’s issue, which names its manifest digest, every journal entry the packet carries with its path to the checkpoint’s head, and any time-stamp token kept for the checkpoint. Save `proof` as a file beside the packet. Needs `evidence:read`.',
+  },
+  readJournalStatus: {
+    summary: 'Read where the journal’s signed checkpoints stand',
+    description:
+      'Returns whether this deployment signs checkpoints, the name the organization’s journal has in them, how many entries are counted into its tree, the latest checkpoint with where its time-stamp stands, and each refusal to add entries or to sign. A deployment with no signing key answers with that statement. Needs `evidence:read`.',
+  },
+  listJournalCheckpoints: {
+    summary: 'List the signed checkpoints of the journal',
+    description:
+      'Returns the organization’s checkpoints, newest first; with `since`, those signed at or after that time, oldest first and each with its time-stamp tokens, which is what a person saves somewhere the deployment cannot write. Needs `evidence:read`.',
+  },
+  getJournalCheckpoint: {
+    summary: 'Read one signed checkpoint as a file to keep',
+    description:
+      'Returns one checkpoint: the signed note exactly as signed, what it states, where its time-stamp and its webhook post stand, and every time-stamp token kept for it, byte for byte. Needs `evidence:read`.',
+  },
+  readJournalKeys: {
+    summary: 'Read the public keys the deployment signs checkpoints with',
+    description:
+      'Returns the current key and every retired one, each as base64, as a PEM and with its SHA-256, and the name the deployment signs under. It names no organization. With `Accept: text/plain`, the same as a page that prints. Keep the keys somewhere the deployment cannot write: a checkpoint is checked against a key obtained beforehand. Needs no sign-in.',
+  },
+  readJournalConsistency: {
+    summary: 'Read the proof that the journal only grew between two sizes',
+    description:
+      'Returns the RFC 6962 consistency proof between two sizes of the organization’s journal tree, for checking a checkpoint kept earlier against a later one. Answers 400 when the tree has not reached a size. Needs `evidence:read`.',
+  },
 };

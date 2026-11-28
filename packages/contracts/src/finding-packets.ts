@@ -1,15 +1,21 @@
 import { Type, type Static } from '@sinclair/typebox';
 import type { EvidenceEntry, EvidenceReceipt } from './evidence.js';
 import { SubjectReferenceSchema } from './rule-evaluations.js';
+import { CheckpointStatementSchema } from './journal-checkpoints.js';
 import { HazardFindingOriginSchema } from './sms.js';
 
 /**
  * A packet for one finding the generic evaluator opened, about any subject and from any rule. Which records it holds
- * is decided by which records exist for the finding, never by the rule, pack or observation type behind it.
- * Version 1 identifies source originals by digest only; version 2, which Ledger issues now, carries their bytes.
+ * is decided by which records exist for the finding, never by the rule, pack or observation type behind it. It
+ * carries the original bytes of the sources its evaluations read, and says where the journal's signed checkpoints
+ * stood when it was issued.
  */
-export const FINDING_PACKET_FORMAT = 'ledger.finding-packet.1';
-export const FINDING_PACKET_V2_FORMAT = 'ledger.finding-packet.2';
+export const FINDING_PACKET_FORMAT = 'ledger.finding-packet.3';
+/**
+ * The names packets issued before went under. Their records stay listed and their files downloadable; a packet of an
+ * earlier name is checked with the verifier of the release that issued it.
+ */
+export const FINDING_PACKET_EARLIER_FORMATS = ['ledger.finding-packet.2'] as const;
 export const FINDING_PACKET_LIMITS = Object.freeze({
   maxEvaluations: 32,
   maxEvents: 512,
@@ -18,27 +24,20 @@ export const FINDING_PACKET_LIMITS = Object.freeze({
   maxHazards: 8,
   maxEnvelopeBytes: 262144,
   maxPacketBytes: 4194304,
+  /** The most original source bytes a packet carries. */
+  maxOriginalBytes: 1048576,
 } as const);
 export const FINDING_PACKET_LIMITATIONS = Object.freeze([
   'This packet contains one finding, its evaluations, the records they read and the decisions recorded about it; it is not a complete journal prefix, a full subject history or a whole-tenant export.',
-  'Inventory digests commit complete selected records; included journal framing does not prove journal membership or complete-prefix continuity.',
-  'Source originals are identified by their SHA-256 digest, length and content type; their bytes are not included.',
+  'Inventory digests commit complete selected records; the packet alone does not show that its journal entries are in the organization’s journal or that a stream is complete before them. A journal proof issued beside the packet shows the first under a signed checkpoint.',
+  'Source originals are included as their exact bytes, each checked against its SHA-256 digest and length, up to the packet bound; a source left out to keep within the bound is identified by its digest, length and content type only, and the manifest lists it.',
   "Corrections are those recorded within each evaluation's input cut for observations its reads could select; corrections recorded later are not included.",
   'This packet does not replay the evaluator, its check kind or any projection, and does not reconstruct a historical display.',
   'Evidence states and outcomes say what the evidence supported and what needed a person; they are not a determination that any requirement is met. A named person with the authority decides.',
-  "The manifest digest must be retained independently; this packet is not externally timestamped, anchored or a person's electronic signature.",
+  "This packet is not itself signed or time-stamped, and is not a person's electronic signature. Where the deployment signs checkpoints of its journal, the proof that this packet is under one is a separate file; without it, retain the manifest digest independently.",
 ] as const);
-/** Version 2 carries original source bytes up to maxOriginalBytes, the bound the older decision packet used. */
-export const FINDING_PACKET_V2_LIMITS = Object.freeze({ ...FINDING_PACKET_LIMITS, maxOriginalBytes: 1048576 } as const);
-export const FINDING_PACKET_V2_LIMITATIONS = Object.freeze(
-  FINDING_PACKET_LIMITATIONS.map((limitation) =>
-    limitation.startsWith('Source originals')
-      ? 'Source originals are included as their exact bytes, each checked against its SHA-256 digest and length, up to the packet bound; a source left out to keep within the bound is identified by its digest, length and content type only, and the manifest lists it.'
-      : limitation,
-  ),
-);
 
-/** The plain-language statement a version 2 packet makes when it left out the bytes of some sources. */
+/** The plain-language statement a packet makes when it left out the bytes of some sources. */
 export function findingPacketLeftOutStatement(count: number): string {
   return `The original bytes of ${count} ${count === 1 ? 'source were' : 'sources were'} left out to keep this packet within its size bound, largest first; each is identified by its SHA-256 digest, length and content type only.`;
 }
@@ -52,7 +51,6 @@ const Digest = Type.String({ pattern: '^[a-f0-9]{64}$' });
 const Time = Type.String({ format: 'date-time' });
 const Closed = { additionalProperties: false } as const;
 const Format = Type.Literal(FINDING_PACKET_FORMAT);
-const FormatV2 = Type.Literal(FINDING_PACKET_V2_FORMAT);
 const Mode = Type.Union([Type.Literal('shadow'), Type.Literal('active')]);
 
 export const FindingPacketCreateSchema = Type.Object({ findingId: Id }, Closed);
@@ -69,11 +67,8 @@ const Limits = Type.Object(
     maxHazards: Type.Literal(FINDING_PACKET_LIMITS.maxHazards),
     maxEnvelopeBytes: Type.Literal(FINDING_PACKET_LIMITS.maxEnvelopeBytes),
     maxPacketBytes: Type.Literal(FINDING_PACKET_LIMITS.maxPacketBytes),
+    maxOriginalBytes: Type.Literal(FINDING_PACKET_LIMITS.maxOriginalBytes),
   },
-  Closed,
-);
-const LimitsV2 = Type.Object(
-  { ...Limits.properties, maxOriginalBytes: Type.Literal(FINDING_PACKET_V2_LIMITS.maxOriginalBytes) },
   Closed,
 );
 const Counts = Type.Object(
@@ -83,16 +78,9 @@ const Counts = Type.Object(
     receipts: Type.Integer({ minimum: 0, maximum: FINDING_PACKET_LIMITS.maxReceipts }),
     artifacts: Type.Integer({ minimum: 0, maximum: FINDING_PACKET_LIMITS.maxArtifacts }),
     hazards: Type.Integer({ minimum: 0, maximum: FINDING_PACKET_LIMITS.maxHazards }),
-  },
-  Closed,
-);
-
-const CountsV2 = Type.Object(
-  {
-    ...Counts.properties,
     originalBytes: Type.Integer({
       minimum: 0,
-      maximum: FINDING_PACKET_V2_LIMITS.maxOriginalBytes,
+      maximum: FINDING_PACKET_LIMITS.maxOriginalBytes,
       description: 'The total length of the original source bytes the packet carries.',
     }),
     leftOutOriginals: Type.Integer({
@@ -120,19 +108,17 @@ const RecordFields = {
   packetSha256: Digest,
   manifestDigest: Digest,
 };
-export const FindingPacketRecordV1Schema = Type.Object(
-  { ...RecordFields, format: Format, counts: Counts, limits: Limits },
-  Closed,
+export const FindingPacketRecordSchema = Type.Object(
+  {
+    ...RecordFields,
+    format: Type.Union([Format, ...FINDING_PACKET_EARLIER_FORMATS.map((format) => Type.Literal(format))], {
+      description: 'The packet’s format. Ledger issues the first; a packet issued under an earlier name keeps it.',
+    }),
+    counts: Counts,
+    limits: Limits,
+  },
+  { ...Closed, description: 'An issued finding packet.' },
 );
-export const FindingPacketRecordV2Schema = Type.Object(
-  { ...RecordFields, format: FormatV2, counts: CountsV2, limits: LimitsV2 },
-  Closed,
-);
-export const FindingPacketRecordSchema = Type.Union([FindingPacketRecordV1Schema, FindingPacketRecordV2Schema], {
-  description: 'An issued finding packet. Ledger issues version 2; version 1 packets issued earlier stay readable.',
-});
-export type FindingPacketRecordV1 = Static<typeof FindingPacketRecordV1Schema>;
-export type FindingPacketRecordV2 = Static<typeof FindingPacketRecordV2Schema>;
 export type FindingPacketRecord = Static<typeof FindingPacketRecordSchema>;
 export interface FindingPacketResponse {
   record: FindingPacketRecord;
@@ -193,7 +179,12 @@ export const FindingPacketInventoryEntrySchema = Type.Union(
       Closed,
     ),
     Type.Object(
-      { kind: Type.Literal('artifact'), id: Id, digest: Digest, reason: Type.Literal('observation_source') },
+      {
+        kind: Type.Literal('artifact'),
+        id: Id,
+        digest: Digest,
+        reason: Type.Union([Type.Literal('observation_source'), Type.Literal('observation_source_digest_only')]),
+      },
       Closed,
     ),
     Type.Object(
@@ -203,7 +194,7 @@ export const FindingPacketInventoryEntrySchema = Type.Union(
   ],
   {
     description:
-      'Each digest is the canonical SHA-256 digest of the complete included item: the journal entry for an event, and the receipt, artifact or origin item as it appears in the packet.',
+      'Each digest is the canonical SHA-256 digest of the complete included item: the journal entry for an event, and the receipt, artifact or origin item as it appears in the packet. A source whose bytes the packet carries is listed as observation_source; one whose bytes were left out to keep within the bound as observation_source_digest_only.',
   },
 );
 export type FindingPacketInventoryEntry = Static<typeof FindingPacketInventoryEntrySchema>;
@@ -320,6 +311,12 @@ export const FindingPacketManifestSchema = Type.Object(
       Closed,
     ),
     inventory: Type.Array(FindingPacketInventoryEntrySchema, { minItems: 2 }),
+    leftOutOriginals: Type.Array(Id, {
+      maxItems: FINDING_PACKET_LIMITS.maxArtifacts,
+      description:
+        'The sources whose bytes were left out to keep within the bound, largest first (ties by id). Bytes are left out in that order until the rest fit.',
+    }),
+    checkpoint: CheckpointStatementSchema,
     counts: Counts,
     limits: Limits,
     limitations: Type.Array(S),
@@ -354,8 +351,19 @@ const Receipt = Type.Object(
   },
   Closed,
 );
-const ArtifactDigest = Type.Object({ tenantId: Id, id: Id, sha256: Digest, byteLength: N, contentType: S }, Closed);
-export type FindingPacketArtifact = Static<typeof ArtifactDigest>;
+const SourceDigest = Type.Object({ tenantId: Id, id: Id, sha256: Digest, byteLength: N, contentType: S }, Closed);
+/** A source an evaluation read, as its receipt names it: its digest, length and content type. */
+export type FindingPacketSourceDigest = Static<typeof SourceDigest>;
+const Artifact = Type.Object(
+  {
+    ...SourceDigest.properties,
+    bytesBase64: Type.Union([Type.String(), Type.Null()], {
+      description: 'The exact original bytes, or null when they were left out to keep within the bound.',
+    }),
+  },
+  Closed,
+);
+export type FindingPacketArtifact = Static<typeof Artifact>;
 const Origin = Type.Object({ recordId: Id, origin: HazardFindingOriginSchema }, Closed);
 export type FindingPacketOrigin = Static<typeof Origin>;
 
@@ -366,7 +374,7 @@ export const FindingPacketSchema = Type.Object(
     manifestDigest: Digest,
     events: Type.Array(Entry, { minItems: 2, maxItems: FINDING_PACKET_LIMITS.maxEvents }),
     receipts: Type.Array(Receipt, { maxItems: FINDING_PACKET_LIMITS.maxReceipts }),
-    artifacts: Type.Array(ArtifactDigest, { maxItems: FINDING_PACKET_LIMITS.maxArtifacts }),
+    artifacts: Type.Array(Artifact, { maxItems: FINDING_PACKET_LIMITS.maxArtifacts }),
     origins: Type.Array(Origin, { maxItems: FINDING_PACKET_LIMITS.maxHazards }),
   },
   Closed,
@@ -378,79 +386,5 @@ export interface FindingPacket {
   events: EvidenceEntry[];
   receipts: EvidenceReceipt[];
   artifacts: FindingPacketArtifact[];
-  origins: FindingPacketOrigin[];
-}
-
-const InventoryEntryV2 = Type.Union(
-  [
-    ...FindingPacketInventoryEntrySchema.anyOf,
-    Type.Object(
-      {
-        kind: Type.Literal('artifact'),
-        id: Id,
-        digest: Digest,
-        reason: Type.Literal('observation_source_digest_only'),
-      },
-      Closed,
-    ),
-  ],
-  {
-    description:
-      'As in version 1. A source whose bytes the packet carries is listed as observation_source; one whose bytes were left out to keep within the bound as observation_source_digest_only.',
-  },
-);
-export type FindingPacketInventoryEntryV2 = Static<typeof InventoryEntryV2>;
-const {
-  format: _format,
-  inventory: _inventory,
-  counts: _counts,
-  limits: _limits,
-  ...ManifestFields
-} = FindingPacketManifestSchema.properties;
-export const FindingPacketManifestV2Schema = Type.Object(
-  {
-    ...ManifestFields,
-    format: FormatV2,
-    inventory: Type.Array(InventoryEntryV2, { minItems: 2 }),
-    leftOutOriginals: Type.Array(Id, {
-      maxItems: FINDING_PACKET_LIMITS.maxArtifacts,
-      description:
-        'The sources whose bytes were left out to keep within the bound, largest first (ties by id). Bytes are left out in that order until the rest fit.',
-    }),
-    counts: CountsV2,
-    limits: LimitsV2,
-  },
-  Closed,
-);
-export type FindingPacketManifestV2 = Static<typeof FindingPacketManifestV2Schema>;
-const ArtifactV2 = Type.Object(
-  {
-    ...ArtifactDigest.properties,
-    bytesBase64: Type.Union([Type.String(), Type.Null()], {
-      description: 'The exact original bytes, or null when they were left out to keep within the bound.',
-    }),
-  },
-  Closed,
-);
-export type FindingPacketArtifactV2 = Static<typeof ArtifactV2>;
-export const FindingPacketV2Schema = Type.Object(
-  {
-    format: FormatV2,
-    manifest: FindingPacketManifestV2Schema,
-    manifestDigest: Digest,
-    events: Type.Array(Entry, { minItems: 2, maxItems: FINDING_PACKET_LIMITS.maxEvents }),
-    receipts: Type.Array(Receipt, { maxItems: FINDING_PACKET_LIMITS.maxReceipts }),
-    artifacts: Type.Array(ArtifactV2, { maxItems: FINDING_PACKET_LIMITS.maxArtifacts }),
-    origins: Type.Array(Origin, { maxItems: FINDING_PACKET_LIMITS.maxHazards }),
-  },
-  Closed,
-);
-export interface FindingPacketV2 {
-  format: typeof FINDING_PACKET_V2_FORMAT;
-  manifest: FindingPacketManifestV2;
-  manifestDigest: string;
-  events: EvidenceEntry[];
-  receipts: EvidenceReceipt[];
-  artifacts: FindingPacketArtifactV2[];
   origins: FindingPacketOrigin[];
 }

@@ -1,23 +1,32 @@
 import { crc32, inflateRawSync } from 'node:zlib';
 import { TextDecoder } from 'node:util';
-import { parseStrictJson, sha256 } from './integrity.mjs';
+import { BundleVerificationError, parseStrictJson, sha256 } from './integrity.mjs';
+import { checkpointStatementProblem, NO_PROOF_NOT_CHECKED, verifyJournalProof } from './checkpoint.mjs';
 
 /**
- * Verifies a produced file of records (`ledger.record-production.1`, a .zip) with Node alone. It imports no Ledger
- * package and runs nothing from the file. See docs/design/record-productions.md.
+ * Verifies a produced file of records (`ledger.record-production.2`, a .zip) with Node alone. It imports no Ledger
+ * package and runs nothing from the file. With the journal proof issued beside the file it also checks that the
+ * production and the journal positions its manifest states are under a signed checkpoint. A file made under an
+ * earlier name is checked with the verifier of the release that made it. See docs/design/record-productions.md.
  */
 
-export const RECORD_PRODUCTION_FORMAT = 'ledger.record-production.1';
+export const RECORD_PRODUCTION_FORMAT = 'ledger.record-production.2';
 const MAX_ENTRIES = 70000;
 const MAX_TOTAL_BYTES = 256 * 1024 * 1024;
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 
+/** What this verifier cannot establish from the file, whatever else it is given; reported with every result. */
 const NOT_CHECKED = [
   'That the records are complete: the file holds what the selection found when it was produced, and nothing shows that the organization recorded everything it should have.',
-  'That the journal positions are those of the organization’s journal: they are stated, and checking them needs the journal itself.',
   'That a record’s values are true, or that any requirement is met: these are the records as the organization kept them.',
   'The content of original files beyond their length and SHA-256.',
 ];
+/** Said when no proof with a key shows the file's journal positions under a checkpoint. */
+const POSITIONS_NOT_CHECKED =
+  'That the journal positions are those of the organization’s journal: they are stated, and showing them needs the journal proof issued beside this file and the deployment’s public key.';
+/** Said with a proof: an entry hash covers a stream's id, never the name the manifest gives it. */
+const STREAM_NAMES_NOT_CHECKED =
+  'The names the manifest gives its journal streams: an entry’s hash covers its stream’s id, not its name, so the names are as stated.';
 
 class Issues {
   list = [];
@@ -296,7 +305,11 @@ function checkRecords(manifest, files, entries, issues) {
   return { records, replaced };
 }
 
-/** Verifies the bytes of a produced file. With expectedManifestDigest, also that it is the file that was produced. */
+/**
+ * Verifies the bytes of a produced file. It is the file that was produced when its manifest matches
+ * expectedManifestDigest, the digest kept apart from it, or when journal.proof verifies under a public key in
+ * journal.keys and its issue entry names the manifest's digest.
+ */
 export function verifyRecordProduction(bytes, options = {}) {
   const issues = new Issues();
   const entries = readZip(bytes, issues);
@@ -412,9 +425,55 @@ export function verifyRecordProduction(bytes, options = {}) {
       '$.manifest',
       'manifest.json differs from the digest kept apart from the file',
     );
+  const statementProblem = checkpointStatementProblem(manifest.checkpoint);
+  issues.check(!statementProblem, 'checkpoint_statement', '$.manifest.checkpoint', statementProblem);
+  const journal = Array.isArray(manifest.journal) ? manifest.journal : [];
+  issues.check(
+    Array.isArray(manifest.journal) &&
+      journal.every(
+        (position) =>
+          position !== null &&
+          typeof position === 'object' &&
+          typeof position.stream === 'string' &&
+          typeof position.streamId === 'string' &&
+          Number.isSafeInteger(position.sequence) &&
+          position.sequence >= 0 &&
+          /^(?:[a-f0-9]{64})?$/.test(position.headHash ?? 'x'),
+      ),
+    'manifest',
+    '$.manifest.journal',
+    'The manifest’s journal positions are not a stream, its id, a sequence and a head hash each',
+  );
+  // The proof issued beside the file: the production's own journal entry, which names this manifest's digest, and
+  // each stream head the manifest states, under a signed checkpoint.
+  let checkpoint;
+  if (options.journal?.proof && !issues.list.length)
+    try {
+      checkpoint = verifyJournalProof(
+        options.journal.proof,
+        {
+          tenantId: manifest.organization?.id,
+          manifestDigest: manifestSha256,
+          issueRequired: true,
+          positions: journal
+            .filter((position) => position.sequence > 0)
+            .map((position) => ({
+              streamId: position.streamId,
+              sequence: String(position.sequence),
+              entryHash: position.headHash,
+            })),
+        },
+        { keys: options.journal.keys ?? [], kept: options.journal.kept ?? [] },
+      );
+    } catch (error) {
+      if (!(error instanceof BundleVerificationError)) throw error;
+      issues.list.push(...error.issues);
+    }
   if (issues.list.length) return { status: 'failed', manifestSha256, issues: issues.list };
+  const anchored = options.expectedManifestDigest !== undefined;
+  const signed = checkpoint?.status === 'verified';
   return {
-    status: options.expectedManifestDigest === undefined ? 'internally_consistent' : 'verified',
+    status: anchored || signed ? 'verified' : 'internally_consistent',
     format: manifest.format,
     productionId: manifest.productionId,
     organization: manifest.organization,
@@ -427,12 +486,16 @@ export function verifyRecordProduction(bytes, options = {}) {
     counts,
     files: files.length,
     originals: { listed: originals.length, included: included.length },
-    ...(options.expectedManifestDigest === undefined
-      ? {
-          manifestAnchor:
-            'not_checked: only the file’s own consistency was checked, not that it is the file that was produced. Pass the manifest digest kept apart from it.',
-        }
-      : {}),
-    notChecked: NOT_CHECKED,
+    authenticity: anchored
+      ? 'manifest.json matches the digest kept apart from the file.'
+      : signed
+        ? 'The SHA-256 of manifest.json is named by the journal entry that records the production, under a checkpoint signed by a key you gave.'
+        : 'Not checked: only the file’s own consistency was checked, not that it is the file that was produced. Pass the manifest digest kept apart from it, or the journal proof and the deployment’s public key.',
+    checkpoint: checkpoint ?? { status: 'not_given', statement: manifest.checkpoint.statement },
+    notChecked: [
+      ...(checkpoint ? [...checkpoint.notChecked, STREAM_NAMES_NOT_CHECKED] : [NO_PROOF_NOT_CHECKED]),
+      ...(signed ? [] : [POSITIONS_NOT_CHECKED]),
+      ...NOT_CHECKED,
+    ],
   };
 }

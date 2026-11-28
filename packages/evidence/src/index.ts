@@ -36,6 +36,7 @@ export {
   createRecordProduction,
   getRecordProduction,
   getRecordProductionContent,
+  getRecordProductionProof,
   listRecordProductions,
 } from './record-productions.js';
 export { assembleRecordProduction, type ProductionSources } from './record-production-assembly.js';
@@ -69,11 +70,11 @@ export {
   createFindingPacket,
   getFindingPacket,
   getFindingPacketContent,
+  getFindingPacketProof,
   listFindingPackets,
 } from './finding-packet-records.js';
 export {
   assembleFindingPacket,
-  assembleFindingPacketV2,
   originalsLeftOut,
   type FindingPacketSources,
   type PacketEvent,

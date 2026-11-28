@@ -14,6 +14,8 @@ export const WORK_QUEUES = [
   'notice_delivery',
   'notice_schedule',
   'program_read',
+  'journal_checkpoint',
+  'checkpoint_delivery',
 ] as const;
 export type WorkQueue = (typeof WORK_QUEUES)[number];
 const EVALUATION_QUEUES: readonly WorkQueue[] = ['rule_selection', 'evaluation_deadline', 'rule_evaluation'];

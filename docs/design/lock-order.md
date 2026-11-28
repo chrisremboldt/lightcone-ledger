@@ -16,7 +16,7 @@ A transaction takes the locks it needs in this order, and never goes back to an 
 | 5 | Subject | `subjects` rows, sorted by id; `FOR SHARE` over a basis closure, `FOR UPDATE` to retain evidence; a projection takes all of its subjects in one statement | `lockSubjects`, `readSubjectEvidence({lock:true})`, `lockSubjectAndClosure`, `retainSubjectEvidence` (domain/src/cuts.ts) |
 | 6 | Record | the record behind the subject: `sms_records`, `receipts`, `finding_views`, `operational_orders`; then the stream head appended to (`streams`, in `appendEvent`) | the record's own module |
 | 7 | Live head | `flight_live_heads`, by `UPDATE`, sorted by flight | `appendLiveChange` (persistence/src/index.ts) |
-| 8 | Queue rows | `work_items`, `selection_work`, `evaluation_deadlines`, `rule_evaluation_work`, and the outbox's `notices` and `notice_deliveries` (`notices.md`): inserted with `ON CONFLICT DO NOTHING` | everyone, last |
+| 8 | Queue rows | `work_items`, `selection_work`, `evaluation_deadlines`, `rule_evaluation_work`, and the outbox's `notices` and `notice_deliveries` (`notices.md`), and an export's `journal_checkpoint_requests` row (`journal-checkpoints.md`): inserted with `ON CONFLICT DO NOTHING` | everyone, last |
 
 This is the order the person-facing commands already take (they are what people wait on), written down. The first sketch put the subject before the flight view; no command does that. Every flight command takes the view first, then the organization row, then the flight's subject: `acceptCommand` (domain/src/index.ts, `requireRow` on the view, then `organization(…,'SHARE')`, then `readSubjectEvidence({lock:true})`, then `retainSubjectEvidence`), `acceptMissionRelease`, `acceptMissionDeparture`, `acceptMissionBriefing` and the acknowledgement. A record command takes the record's subject, then the record (`lockSmsRecord`, domain/src/sms-envelope.ts).
 
@@ -72,6 +72,7 @@ Groups by number from the table above. "Then" is runtime order. Conditional step
 | Stop following an operator (`removeProgramOperator`) | 6 `program_operators` row UPDATE → 6 stream |
 | Ask for a fresh read (`askProgramRead`) | 8 the operator's `program_operator_schedules` row, by UPDATE, and nothing after it: the one command that updates an existing queue row; its holder, the worker below, takes nothing the command holds |
 | Create flight (`createFlight`) | 2 `origination:` → 5 new → 6 stream → 4 org SHARE → 5 new → 8 |
+| Issue a finding packet, produce records (`createFindingPacket`, `createRecordProduction`) | 2 the idempotency key → reads without locks → 6 the export's own stream → new record row (no other transaction can see it) → 8 a new `journal_checkpoint_requests` row. The request waits for nothing: the pass below reads requests without locking them and deletes only those it read |
 
 ### Projections (`projectEvent`, packages/projections/src/index.ts)
 
@@ -108,6 +109,8 @@ Some branches still read or update a record (group 6: a receipt, an order) befor
 | Notice sending (`sendLeasedNotice`) | reads under the lease, sends outside any transaction, then 8 own `notice_deliveries` row → insert into `notice_attempts` |
 | Dated notices and digests (`processNoticeSchedule`) | 8 own `notice_schedules` row → reads without locks → 8 inserts into `notices` and `notice_deliveries` |
 | Reading a followed operator (`readLeasedProgramOperator`) | reads under the lease, calls outside any transaction, then 8 own `program_operator_schedules` row → insert into `program_operator_answers`, whose foreign key takes the operator's row FOR KEY SHARE |
+| Journal checkpoints (`processJournalTree`) | 8 own `journal_trees` row → reads `journal_checkpoint_requests`, `streams`, `journal_events` and the stored tree without locks → inserts into `journal_leaves` (its foreign key takes each journal entry FOR KEY SHARE; nothing locks a journal entry for update), `journal_tree_nodes`, `journal_tree_problems`, `journal_checkpoints` and `journal_checkpoint_deliveries` → deletes the requests it read → 8 own row again, by UPDATE, with the lease checked. It never takes a stream's row, so it waits for no writer and no writer waits for it |
+| Time-stamps and webhook posts of checkpoints (`sendLeasedCheckpoint`) | reads under the lease, calls outside any transaction, then 8 own `journal_checkpoint_deliveries` row → insert into `journal_checkpoint_attempts` |
 | Rule evaluation (`processRuleEvaluationLease`) | 8 own row → 2 `rule-evaluation:` → 3 [flight subject, through the subject kind's `lockSubject`] → 5 org and subject closures SHARE → 6 stream → 5 UPDATE → 6 `finding_views` → [3, 7 for a flight] → 8; a control-boundary row runs `refreshAcceptedControlRules` (4 org UPDATE → 5 → 6 stream → 5 → 8) |
 
 ### Triggers in the current schema

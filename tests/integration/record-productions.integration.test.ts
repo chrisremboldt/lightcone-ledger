@@ -175,7 +175,7 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('Records by subject, and pr
     expect(produced.statusCode, produced.body).toBe(201);
     const record = produced.json().record;
     expect(record).toMatchObject({
-      format: 'ledger.record-production.1',
+      format: 'ledger.record-production.2',
       reason: 'Maintenance records asked for at an inspection',
       requestedBy: 'Inspector, regional office',
       selection: { subjects: [{ kind: 'aircraft', id: id('RIDGE-AC-1') }], includeOriginals: true, ...window },

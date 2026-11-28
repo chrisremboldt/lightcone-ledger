@@ -98,7 +98,8 @@ export function registerNoticeRoutes(
       return withScope(
         pool,
         principal(request),
-        (client, who) => setNoticeWebhook(client, who, request.body.url, httpAllowed),
+        (client, who) =>
+          setNoticeWebhook(client, who, request.body.url, httpAllowed, request.body.checkpoints ?? false),
         'authority:write',
       );
     },

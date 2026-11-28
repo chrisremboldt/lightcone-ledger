@@ -22,6 +22,7 @@ import {
   createRecordProduction,
   getRecordProduction,
   getRecordProductionContent,
+  getRecordProductionProof,
   listRecordLinks,
   listRecordProductions,
   openSharedRecords,
@@ -144,6 +145,30 @@ export function registerRecordProductionRoutes(app: FastifyInstance, options: Re
         pool,
         principal(request),
         async (client, who) => ({ record: await getRecordProduction(client, who, request.params.id) }),
+        'evidence:read',
+        true,
+      );
+    },
+  );
+  app.get<{ Params: RecordProductionParams }>(
+    `${ENDPOINT}/:id/journal-proof`,
+    {
+      schema: documented({
+        summary: 'Read the journal proof of a production of records',
+        description:
+          'The proof that the production’s own journal entry and each journal position its manifest states are under a signed checkpoint, or where that stands. Requires evidence:read.',
+        params: RecordProductionParamsSchema,
+      }),
+    },
+    async (request, reply) => {
+      reply.header('Cache-Control', 'private, no-store');
+      return withScope(
+        pool,
+        principal(request),
+        async (client, who) => ({
+          ...(await getRecordProductionProof(client, who, request.params.id)),
+          requestId: request.id,
+        }),
         'evidence:read',
         true,
       );
