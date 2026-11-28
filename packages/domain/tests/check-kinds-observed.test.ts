@@ -527,4 +527,14 @@ describe('authorization.covers-flight@1', () => {
     expect(passed.summary).not.toContain('and every flown position');
     expect(passed.summary).toContain('states no area');
   });
+
+  it('conflicts when simultaneous flight plans disagree on window or height', () => {
+    const planA = plan({ plannedHeightMeters: 100 });
+    const planB = plan({ plannedHeightMeters: 150 });
+    expect(run({ authorizations: [authorization()], plan: [planA, planB], flown: [] })).toMatchObject({
+      evidenceState: 'conflicting',
+      outcome: 'attention',
+      reasonCode: 'flight_records_disagree',
+    });
+  });
 });

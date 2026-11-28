@@ -41,6 +41,16 @@ export function readZip(bytes, issues) {
     }
   if (!issues.check(end >= 0, 'zip_structure', '$', 'The file is not a .zip: no end of central directory found'))
     return new Map();
+  const archiveCommentLength = buffer.readUInt16LE(end + 20);
+  if (
+    !issues.check(
+      end + 22 + archiveCommentLength === buffer.length,
+      'zip_structure',
+      '$',
+      'Unexpected trailing bytes follow the end of the central directory',
+    )
+  )
+    return new Map();
   const count = buffer.readUInt16LE(end + 10);
   const directorySize = buffer.readUInt32LE(end + 12);
   let offset = buffer.readUInt32LE(end + 16);
@@ -58,7 +68,7 @@ export function readZip(bytes, issues) {
   for (let index = 0; index < count; index++) {
     if (
       !issues.check(
-        buffer.readUInt32LE(offset) === 0x02014b50,
+        offset + 46 <= end && buffer.readUInt32LE(offset) === 0x02014b50,
         'zip_structure',
         `$.entries[${index}]`,
         'A central directory entry is malformed',
@@ -74,6 +84,15 @@ export function readZip(bytes, issues) {
     const extraLength = buffer.readUInt16LE(offset + 30);
     const commentLength = buffer.readUInt16LE(offset + 32);
     const localOffset = buffer.readUInt32LE(offset + 42);
+    if (
+      !issues.check(
+        offset + 46 + nameLength + extraLength + commentLength <= end,
+        'zip_structure',
+        `$.entries[${index}]`,
+        'A central directory entry extends past the central directory',
+      )
+    )
+      return entries;
     let name;
     try {
       name = utf8.decode(buffer.subarray(offset + 46, offset + 46 + nameLength));
@@ -104,10 +123,50 @@ export function readZip(bytes, issues) {
     if (!issues.check(total <= MAX_TOTAL_BYTES, 'file_bound', '$', 'The entries exceed the 256 MiB verifier bound'))
       return entries;
     if (
-      !issues.check(buffer.readUInt32LE(localOffset) === 0x04034b50, 'zip_structure', path, 'A local header is missing')
+      !issues.check(
+        localOffset + 30 <= end && buffer.readUInt32LE(localOffset) === 0x04034b50,
+        'zip_structure',
+        path,
+        'A local header is missing',
+      )
     )
       continue;
-    const dataStart = localOffset + 30 + buffer.readUInt16LE(localOffset + 26) + buffer.readUInt16LE(localOffset + 28);
+    const localFlags = buffer.readUInt16LE(localOffset + 6);
+    const localMethod = buffer.readUInt16LE(localOffset + 8);
+    const localNameLength = buffer.readUInt16LE(localOffset + 26);
+    const localExtraLength = buffer.readUInt16LE(localOffset + 28);
+    const dataStart = localOffset + 30 + localNameLength + localExtraLength;
+    if (
+      !issues.check(
+        dataStart <= end && dataStart + compressedSize <= end,
+        'zip_structure',
+        path,
+        'An entry extends past the central directory',
+      ) ||
+      !issues.check(
+        (localFlags & 1) === 0 && localMethod === method,
+        'zip_entry',
+        path,
+        'A local header disagrees with the central directory',
+      )
+    )
+      continue;
+    let localName;
+    try {
+      localName = utf8.decode(buffer.subarray(localOffset + 30, localOffset + 30 + localNameLength));
+    } catch {
+      issues.add('zip_name', path, 'A local entry name is not UTF-8');
+      continue;
+    }
+    if (
+      !issues.check(
+        localName === name,
+        'zip_structure',
+        path,
+        'A local header names a different entry than the central directory',
+      )
+    )
+      continue;
     const data = buffer.subarray(dataStart, dataStart + compressedSize);
     let content;
     try {

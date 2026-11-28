@@ -80,7 +80,8 @@ export function examplePacksEnabled(env: NodeJS.ProcessEnv = process.env): boole
     throw new Error('LEDGER_EXAMPLE_PACKS must be 0 or 1');
   if (setting === '1') return true;
   if (setting === '0') return false;
-  return env.LEDGER_ENV !== 'staging';
+  const ledgerEnv = env.LEDGER_ENV || (env.NODE_ENV === 'production' ? 'staging' : 'local');
+  return ledgerEnv === 'local' || ledgerEnv === 'test';
 }
 
 let shippedExamples: ReadonlySet<string> | undefined;

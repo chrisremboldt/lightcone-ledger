@@ -505,13 +505,23 @@ export async function createApp(options: AppOptions = {}) {
   app.addHook('onRequest', async (request, reply) => {
     reply.header('X-Request-Id', request.id);
     if (
+      (request.method === 'POST' && SHARED_RECORDS_PATHS.includes(request.url)) ||
+      (request.method === 'POST' && PROGRAM_VIEW_PATHS.includes(request.url))
+    ) {
+      const waitSeconds = limiter?.admit(`unauthenticated:${request.url}`, 'service');
+      if (waitSeconds !== undefined) {
+        apiMetrics?.limited('unauthenticated');
+        reply.header('Retry-After', String(waitSeconds));
+        throw requestLimitRefusal(waitSeconds, limiter!.settingsFor('service'));
+      }
+      return;
+    }
+    if (
       request.url.startsWith('/healthz') ||
       request.url.startsWith('/readyz') ||
       request.url.startsWith('/openapi.json') ||
       request.url === '/v1/sign-in' ||
       (request.method === 'POST' && UNAUTHENTICATED_REPORT_PATHS.includes(request.url)) ||
-      (request.method === 'POST' && SHARED_RECORDS_PATHS.includes(request.url)) ||
-      (request.method === 'POST' && PROGRAM_VIEW_PATHS.includes(request.url)) ||
       request.method === 'OPTIONS' ||
       (webDir && isWebAppRequest(request.method, request.url))
     )
@@ -611,18 +621,40 @@ export async function createApp(options: AppOptions = {}) {
       exportOperations--;
     }
   };
+  let publicReadOperations = 0;
+  const boundedPublicRead = async <T>(operation: () => Promise<T>): Promise<T> => {
+    if (publicReadOperations >= 2)
+      throw new DomainError(
+        429,
+        'export_busy',
+        'Two unauthenticated read operations are already active; retry this request',
+      );
+    publicReadOperations++;
+    try {
+      return await operation();
+    } finally {
+      publicReadOperations--;
+    }
+  };
   registerDecisionPacketRoutes(app, { pool, store, principal, key, boundedOperation: boundedExport });
   registerFindingPacketRoutes(app, { pool, store, principal, key, boundedOperation: boundedExport });
   registerAssuranceHistoryRoutes(app, { pool, principal });
   registerOperatorRecordRoutes(app, { pool, store, principal });
   registerRecordSubjectRoutes(app, { pool, principal });
   registerRequiredRecordRoutes(app, { pool, principal });
-  registerRecordProductionRoutes(app, { pool, store, principal, key, boundedOperation: boundedExport });
+  registerRecordProductionRoutes(app, {
+    pool,
+    store,
+    principal,
+    key,
+    boundedOperation: boundedExport,
+    sharedOperation: boundedPublicRead,
+  });
   registerControlWindowRoutes(app, { pool, principal, key });
   registerReportRoutes(app, { pool, principal });
   registerPeopleRoutes(app, { pool, env, principal });
   registerNoticeRoutes(app, { pool, env, principal });
-  registerProgramViewRoutes(app, { pool, env, principal, key });
+  registerProgramViewRoutes(app, { pool, env, principal, key, boundedOperation: boundedPublicRead });
   registerSafetyReportRoutes(app, { pool, store, principal, key });
   registerFlightPredepartureRoutes(app, { pool, principal, config: flightPredeparture });
   registerSimulationAvoidanceDemoRoutes(app, { pool, principal, config: simulationAvoidanceDemo });
@@ -1019,6 +1051,9 @@ export async function createApp(options: AppOptions = {}) {
     return reply
       .type(row.content_type)
       .header('X-Content-SHA256', row.sha256)
+      .header('X-Content-Type-Options', 'nosniff')
+      .header('Content-Security-Policy', "default-src 'none'")
+      .header('Content-Disposition', 'attachment')
       .header('Cache-Control', 'private, no-store')
       .send(Buffer.from(bytes));
   });

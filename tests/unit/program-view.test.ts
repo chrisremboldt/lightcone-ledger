@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { callProgramOperator } from '../../apps/workers/src/program-reads.js';
 import { migrationRolePasswords } from '../../packages/persistence/src/index.js';
+import { examplePacksEnabled } from '../../packages/standard-packs/src/index.js';
 import {
   privateAddressLiteral,
   programAddressProblem,
@@ -82,6 +83,10 @@ describe('an operator’s address', () => {
     expect(() => migrationRolePasswords({ LEDGER_ENV: 'staging' })).toThrow(/LEDGER_APP_PASSWORD/);
     expect(() => migrationRolePasswords({ LEDGER_ENV: 'production' })).toThrow(/LEDGER_APP_PASSWORD/);
     expect(() => migrationRolePasswords({ NODE_ENV: 'production' })).toThrow(/LEDGER_APP_PASSWORD/);
+    expect(examplePacksEnabled({ LEDGER_ENV: 'local' })).toBe(true);
+    expect(examplePacksEnabled({ LEDGER_ENV: 'staging' })).toBe(false);
+    expect(examplePacksEnabled({ LEDGER_ENV: 'production' })).toBe(false);
+    expect(examplePacksEnabled({ NODE_ENV: 'production' })).toBe(false);
   });
 });
 

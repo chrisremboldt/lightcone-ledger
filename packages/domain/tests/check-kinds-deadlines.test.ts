@@ -365,5 +365,15 @@ describe('periods.each-recorded', () => {
         missingPeriods: '2026-03-15 to 2026-03-31',
       });
     });
+
+    it('counts a record at exact period.end after an unrecorded period', () => {
+      const monthly = { ...yearly, months: 1 };
+      const adoption = { start: '2026-01-01T00:00:00.000Z', end: '2026-04-01T00:00:00.000Z' };
+      // January ends with no record (period.end = 2026-02-01T00:00:00.000Z); a record at exact midnight starts February.
+      const atBoundary = made('2026-02-01T00:00:00.000Z');
+      const outcome = run(monthly, [atBoundary], '2026-03-01T00:00:00.000Z', adoption);
+      expect(outcome.details).toMatchObject({ missingPeriods: '2026-01-01 to 2026-01-31' });
+      expect(outcome.evidence).toContain(atBoundary.id);
+    });
   });
 });

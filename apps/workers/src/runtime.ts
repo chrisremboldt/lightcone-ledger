@@ -40,7 +40,9 @@ export function startWorkers(options: WorkerRuntimeOptions = {}): WorkerRuntime 
   // Email notices need a mail server and the address links open at; a start with one and not the other is refused.
   const deployment = noticeDeployment(env);
   configureNoticeChannels({ email: Boolean(deployment.smtp) });
-  const ledgerEnv = env.LEDGER_ENV ?? (env.NODE_ENV === 'production' ? 'staging' : 'local');
+  const ledgerEnv = env.LEDGER_ENV || (env.NODE_ENV === 'production' ? 'staging' : 'local');
+  if (ledgerEnv !== 'local' && ledgerEnv !== 'test' && ledgerEnv !== 'staging')
+    throw new Error(`LEDGER_ENV must be local, test or staging, not ${ledgerEnv}`);
   const notices = { deployment, httpWebhooks: ledgerEnv === 'local' };
   const programReads = { httpAddresses: ledgerEnv === 'local' };
   // The same choice the API makes, so both hold the same packs.

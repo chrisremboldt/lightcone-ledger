@@ -40,6 +40,7 @@ interface RecordProductionRouteOptions {
   principal: (request: FastifyRequest) => AuthContext;
   key: (request: FastifyRequest) => string;
   boundedOperation: <T>(operation: () => Promise<T>) => Promise<T>;
+  sharedOperation?: <T>(operation: () => Promise<T>) => Promise<T>;
 }
 
 const ENDPOINT = '/v1/record-productions';
@@ -187,7 +188,7 @@ export function registerRecordProductionRoutes(app: FastifyInstance, options: Re
 
 /** Links to one produced set: made, listed and revoked by someone who may produce records, opened without signing in. */
 function registerRecordLinkRoutes(app: FastifyInstance, options: RecordProductionRouteOptions): void {
-  const { pool, store, principal, key, boundedOperation } = options;
+  const { pool, store, principal, key, boundedOperation, sharedOperation = boundedOperation } = options;
   app.post<{ Params: RecordProductionParams; Body: RecordLinkCreate }>(
     `${ENDPOINT}/:id/links`,
     {
@@ -285,7 +286,7 @@ function registerRecordLinkRoutes(app: FastifyInstance, options: RecordProductio
       }),
     },
     async (request, reply) => {
-      const shown = await boundedOperation(() => openSharedRecords(pool, store, request.body.secret));
+      const shown = await sharedOperation(() => openSharedRecords(pool, store, request.body.secret));
       return reply.send(shown);
     },
   );
@@ -301,7 +302,7 @@ function registerRecordLinkRoutes(app: FastifyInstance, options: RecordProductio
       }),
     },
     async (request, reply) => {
-      const { file, bytes } = await boundedOperation(() =>
+      const { file, bytes } = await sharedOperation(() =>
         openSharedRecordsFile(pool, store, request.body.secret, request.body.path),
       );
       return reply
@@ -323,7 +324,7 @@ function registerRecordLinkRoutes(app: FastifyInstance, options: RecordProductio
       }),
     },
     async (request, reply) => {
-      const { production, bytes } = await boundedOperation(() =>
+      const { production, bytes } = await sharedOperation(() =>
         openSharedRecordsArchive(pool, store, request.body.secret),
       );
       return reply

@@ -499,18 +499,26 @@ function rollingPeriods(
   let lastMonth = earlier
     ? Math.max(monthIndex(localDate(calendar, earlier.at)) + params.months, startMonth)
     : startMonth + params.months - 1;
+  let inclusiveStart = false;
   for (;;) {
     const period = periodFrom(calendar, monthIndex(localDate(calendar, start)), lastMonth, start);
     if (period.start >= adoption.end) return periods;
     // A period may run past the adoption's end; only records inside the adoption's dates close it.
-    const record = made.filter((item) => item.at > start && item.at < Math.min(period.end, adoption.end)).at(-1);
+    // After an unrecorded period ends at period.end, the next period starts inclusively at that instant.
+    const record = made
+      .filter(
+        (item) => (inclusiveStart ? item.at >= start : item.at > start) && item.at < Math.min(period.end, adoption.end),
+      )
+      .at(-1);
     periods.push({ ...period, over: record ? record.at : period.end, ...(record ? { record: record.record } : {}) });
     if (period.start > until) return periods;
     if (record) {
       start = record.at;
+      inclusiveStart = false;
       lastMonth = monthIndex(localDate(calendar, record.at)) + params.months;
     } else {
       start = period.end;
+      inclusiveStart = true;
       lastMonth += params.months;
     }
   }

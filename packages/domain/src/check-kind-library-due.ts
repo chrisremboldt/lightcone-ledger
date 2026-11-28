@@ -290,7 +290,7 @@ export const dueTimeOrTotalV1: CheckKind<DueTimeOrTotalParams> = {
         );
       const margin = round(dueTotal - total.total);
       Object.assign(details, { total: total.total, margin });
-      evidence.push(...total.evidence);
+      evidence.push(...total.evidence, ...total.differing);
       const over = total.total > dueTotal;
       past ||= over;
       const measured = params.totalDescribes ?? 'total';
@@ -299,6 +299,10 @@ export const dueTimeOrTotalV1: CheckKind<DueTimeOrTotalParams> = {
           ? `${who} had ${stated(total.total)} ${measured} ${when}; ${recorded} was due at ${stated(dueTotal)}.`
           : `${who} had ${stated(total.total)} ${measured} ${when}; ${recorded} is next due at ${stated(dueTotal)}, ${stated(margin)} later.`,
       );
+      if (total.differing.length)
+        sentences.push(
+          `${total.differing.length} operator flight record(s) differed in length from a reported flight; the reported flight was counted.`,
+        );
     }
     const boundary = moment.basis === 'now' && dueTime && !past ? dueTime.at + 1 : undefined;
     return past
@@ -308,7 +312,7 @@ export const dueTimeOrTotalV1: CheckKind<DueTimeOrTotalParams> = {
 };
 
 type Total =
-  | { total: number; evidence: CheckObservation[] }
+  | { total: number; evidence: CheckObservation[]; differing: CheckObservation[] }
   | {
       problem: string;
       state: 'insufficient' | 'conflicting';
@@ -389,6 +393,7 @@ function totalAt(
   return {
     total: round(opening.value + additions.reduce((sum, item) => sum + item.value!, 0)),
     evidence: [opening.observation, ...additions.map((item) => item.observation)],
+    differing: fromRecords.differing.map((item) => item.observation),
   };
 }
 

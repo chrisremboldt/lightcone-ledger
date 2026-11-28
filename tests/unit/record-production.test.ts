@@ -549,5 +549,18 @@ describe('reading back a produced .zip', () => {
     changed[changed.indexOf('RIDGE-AC-1')] = 'X'.charCodeAt(0);
     expect(() => readProducedZip(changed)).toThrow(/does not read back as written/);
     expect(() => readProducedZip(Buffer.from('not a zip'))).toThrow(/Not a .zip/);
+    const withTrailing = Buffer.concat([zip, Buffer.from('extra')]);
+    const trailingIssues: string[] = [];
+    readZip(withTrailing, {
+      list: trailingIssues,
+      add(code: string) {
+        trailingIssues.push(code);
+      },
+      check(condition: unknown, code: string) {
+        if (!condition) trailingIssues.push(code);
+        return Boolean(condition);
+      },
+    });
+    expect(trailingIssues).toContain('zip_structure');
   });
 });

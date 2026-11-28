@@ -60,9 +60,10 @@ export function registerProgramViewRoutes(
     env: Environment;
     principal: (request: FastifyRequest) => AuthContext;
     key: (request: FastifyRequest) => string;
+    boundedOperation?: <T>(operation: () => Promise<T>) => Promise<T>;
   },
 ): void {
-  const { pool, env, principal, key } = dependencies;
+  const { pool, env, principal, key, boundedOperation = (operation) => operation() } = dependencies;
   // Only a local Ledger reads an operator at an http:// address.
   const httpAllowed = env === 'local';
   const privately = (reply: FastifyReply) => reply.header('Cache-Control', 'private, no-store');
@@ -160,7 +161,7 @@ export function registerProgramViewRoutes(
         body: ProgramViewRequestSchema,
       }),
     },
-    async (request, reply) => reply.send(await readProgramView(pool, request.body.secret)),
+    async (request, reply) => reply.send(await boundedOperation(() => readProgramView(pool, request.body.secret))),
   );
 
   app.get(

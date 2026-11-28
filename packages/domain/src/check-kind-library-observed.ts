@@ -458,10 +458,42 @@ function pointOf(observation: CheckObservation): Point | undefined {
   return typeof latitude === 'number' && typeof longitude === 'number' ? { latitude, longitude } : undefined;
 }
 
-function flightRead(params: AuthorizationCoversFlightParams, inputs: CheckInputs): FlightRead | undefined {
+function flightRead(
+  params: AuthorizationCoversFlightParams,
+  inputs: CheckInputs,
+): FlightRead | { conflicting: CheckObservation[]; what: string } | undefined {
   const plans = latestObservations(current(inputs.plan, params.planSelect));
+  const recordedList = latestObservations(current(inputs.recorded, params.recordedSelect));
+  const numberAt = (observation: CheckObservation | undefined, field: string | undefined) => {
+    const value = observation && field ? observationField(observation, field) : undefined;
+    return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+  };
+  if (plans.length > 1) {
+    const signatures = new Set(
+      plans.map((item) =>
+        JSON.stringify([
+          utcMillis(observationField(item, params.plannedStartField)) ?? null,
+          utcMillis(observationField(item, params.plannedEndField)) ?? null,
+          numberAt(item, params.plannedHeightField) ?? null,
+        ]),
+      ),
+    );
+    if (signatures.size > 1) return { conflicting: plans, what: 'flight plans' };
+  }
+  if (recordedList.length > 1) {
+    const signatures = new Set(
+      recordedList.map((item) =>
+        JSON.stringify([
+          params.recordedStartField ? (utcMillis(observationField(item, params.recordedStartField)) ?? null) : null,
+          params.recordedEndField ? (utcMillis(observationField(item, params.recordedEndField)) ?? null) : null,
+          numberAt(item, params.recordedHeightField) ?? null,
+        ]),
+      ),
+    );
+    if (signatures.size > 1) return { conflicting: recordedList, what: 'flight records' };
+  }
   const plan = plans[0];
-  const recorded = latestObservations(current(inputs.recorded, params.recordedSelect))[0];
+  const recorded = recordedList[0];
   const usable = usableFlown(inputs.flown, params.unusable).flatMap((observation) => {
     const point = pointOf(observation);
     return point ? [{ observation, point, at: Date.parse(spanStart(observation)) }] : [];
@@ -474,10 +506,6 @@ function flightRead(params: AuthorizationCoversFlightParams, inputs: CheckInputs
           params.heightField,
           params.measures ?? [],
         );
-  const numberAt = (observation: CheckObservation | undefined, field: string | undefined) => {
-    const value = observation && field ? observationField(observation, field) : undefined;
-    return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
-  };
   const plannedHeight = numberAt(plan, params.plannedHeightField);
   const plannedHeightRead =
     plannedHeight === undefined
@@ -717,6 +745,15 @@ export const authorizationCoversFlightV1: CheckKind<AuthorizationCoversFlightPar
       problem: null,
     };
     const flight = flightRead(params, inputs);
+    if (flight && 'conflicting' in flight)
+      return result(
+        'conflicting',
+        'attention',
+        'flight_records_disagree',
+        `Simultaneous ${flight.what} state different times or heights for the flight.`,
+        flight.conflicting,
+        details,
+      );
     if (!flight)
       return result(
         'insufficient',

@@ -547,7 +547,7 @@ function stateSentence(operator: ProgramOperator): string {
     case 'not_read':
       return 'Not read yet. Ledger reads it within the hour.';
     case 'read':
-      return `Read ${when(last!.readAt)}. The grant answers until ${when(answer!.document.grantExpiresAt)}.`;
+      return `Read ${when(last!.readAt)}.`;
     case 'late':
       return `Last read ${when(last!.readAt)}, and not since: these counts may have changed.`;
     case 'failed':
