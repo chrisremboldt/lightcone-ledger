@@ -116,49 +116,51 @@ function CountsView({ counts }: { counts: SafetyReportCounts }) {
       {counts.total.reports === 0 ? (
         <p className="records-note">No safety report was received in these months.</p>
       ) : (
-        <table className="report-numbers" aria-label={`Safety reports by classification, ${span}`}>
-          <thead>
-            <tr>
-              <th scope="col">Classification</th>
-              {months.map((month) => (
-                <th scope="col" key={month}>
-                  {monthLabel(month)}
-                </th>
+        <div className="records-table-scroll">
+          <table className="report-numbers" aria-label={`Safety reports by classification, ${span}`}>
+            <thead>
+              <tr>
+                <th scope="col">Classification</th>
+                {months.map((month) => (
+                  <th scope="col" key={month}>
+                    {monthLabel(month)}
+                  </th>
+                ))}
+                <th scope="col">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {counts.classifications.map((entry) => (
+                <tr key={entry.id} data-testid="classification-count">
+                  <th scope="row">
+                    {entry.label}
+                    {!entry.offered && <small>No longer offered</small>}
+                  </th>
+                  {entry.reports.map((count, at) => (
+                    <td key={months[at]}>{count}</td>
+                  ))}
+                  <td>{entry.total}</td>
+                </tr>
               ))}
-              <th scope="col">Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {counts.classifications.map((entry) => (
-              <tr key={entry.id} data-testid="classification-count">
-                <th scope="row">
-                  {entry.label}
-                  {!entry.offered && <small>No longer offered</small>}
-                </th>
-                {entry.reports.map((count, at) => (
+              <tr data-testid="unclassified-count">
+                <th scope="row">Not classified</th>
+                {counts.unclassified.map((count, at) => (
                   <td key={months[at]}>{count}</td>
                 ))}
-                <td>{entry.total}</td>
+                <td>{counts.total.unclassified}</td>
               </tr>
-            ))}
-            <tr data-testid="unclassified-count">
-              <th scope="row">Not classified</th>
-              {counts.unclassified.map((count, at) => (
-                <td key={months[at]}>{count}</td>
-              ))}
-              <td>{counts.total.unclassified}</td>
-            </tr>
-          </tbody>
-          <tfoot>
-            <tr data-testid="received-count">
-              <th scope="row">Reports received</th>
-              {counts.reports.map((count, at) => (
-                <td key={months[at]}>{count}</td>
-              ))}
-              <td>{counts.total.reports}</td>
-            </tr>
-          </tfoot>
-        </table>
+            </tbody>
+            <tfoot>
+              <tr data-testid="received-count">
+                <th scope="row">Reports received</th>
+                {counts.reports.map((count, at) => (
+                  <td key={months[at]}>{count}</td>
+                ))}
+                <td>{counts.total.reports}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
       )}
       <p className="records-note">
         To see the reports behind a number, open the safety reports and read each one:{' '}

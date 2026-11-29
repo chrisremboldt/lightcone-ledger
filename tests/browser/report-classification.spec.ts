@@ -186,6 +186,8 @@ test('a safety manager reads the answers, classifies the report, changes it and 
   await classify.getByLabel(second.label, { exact: true }).uncheck();
   await classify.getByRole('button', { name: 'Record the change', exact: true }).click();
   await expect(panel.getByTestId('report-classified-as')).toContainText('No classification');
+  // The panel is drawn again after each record, with its history folded.
+  await panel.locator('summary', { hasText: 'Earlier classifications of this report' }).click();
   await expect(panel.getByTestId('report-classification-history').getByRole('listitem')).toHaveCount(2);
 
   // Classified again, so the counts below have something to count.
@@ -212,6 +214,13 @@ test('a person cleared to read reports sees the counts by classification, with n
   await expect(page.getByRole('button', { name: 'Print or save as PDF', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: /download|csv/i })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /download|csv/i })).toHaveCount(0);
+  // Twelve months are wider than a phone: the table scrolls within its own width, never the page.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(counts.getByTestId('received-count')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(
+    0,
+  );
+  await page.setViewportSize({ width: 1440, height: 960 });
   // The list of reports names the page, and the Safety home says how many reports wait.
   await page
     .getByRole('navigation', { name: 'Reports', exact: true })
