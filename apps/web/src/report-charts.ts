@@ -319,6 +319,18 @@ export function comparisonWords(comparison: Comparison | null, levels: Levels | 
 }
 
 /**
+ * The words under an indicator chart's time marks: each mark's day, and the time of day instead where the mark before
+ * it is on the same day, so that results recorded within one day are not all labelled with the same date.
+ */
+export function timeMarkLabels(
+  marks: readonly string[],
+  day: (at: string) => string,
+  timeOfDay: (at: string) => string,
+): string[] {
+  return marks.map((at, index) => (index > 0 && day(marks[index - 1]!) === day(at) ? timeOfDay(at) : day(at)));
+}
+
+/**
  * The sentence an indicator chart is told in: how many results, which stated a rate, what the last result was and how
  * it stood to the levels the organization set, and how many compared results were at or beyond the alert level.
  */
@@ -361,9 +373,10 @@ export function indicatorSentence(
   const compared = results.filter((result) => result.comparison && result.comparison.outcome !== 'not_compared');
   if (compared.length) {
     const beyond = compared.filter((result) => result.comparison!.outcome === 'at_or_beyond_alert').length;
-    text += ` ${beyond} of the ${compared.length} compared result${compared.length === 1 ? '' : 's'} ${
-      beyond === 1 ? 'was' : 'were'
-    } at or beyond the alert level.`;
+    text +=
+      compared.length === 1
+        ? ` The 1 compared result was ${beyond ? '' : 'not '}at or beyond the alert level.`
+        : ` ${beyond} of the ${compared.length} compared results ${beyond === 1 ? 'was' : 'were'} at or beyond the alert level.`;
   }
   const gaps = windowGaps(results).length;
   if (gaps)

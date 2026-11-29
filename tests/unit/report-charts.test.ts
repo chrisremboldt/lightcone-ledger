@@ -15,6 +15,7 @@ import {
   narrowMonthlyFrame,
   niceStep,
   timeTickCount,
+  timeMarkLabels,
   timeTicks,
   windowGaps,
   zeroScale,
@@ -174,6 +175,19 @@ describe('an indicator’s results over time', () => {
     expect(indicatorGeometry(results, spans([levels('l0', 40, '2', '4')])).alert).toEqual([]);
   });
 
+  it('labels a time mark with its time of day where the mark before it is on the same day', () => {
+    const day = (at: string) => at.slice(0, 10);
+    const timeOfDay = (at: string) => at.slice(11, 16);
+    expect(
+      timeMarkLabels(
+        ['2026-11-28T09:00:00Z', '2026-11-29T09:00:00Z', '2026-11-29T15:00:00Z', '2026-11-29T21:00:00Z'],
+        day,
+        timeOfDay,
+      ),
+    ).toEqual(['2026-11-28', '2026-11-29', '15:00', '21:00']);
+    expect(timeMarkLabels([], day, timeOfDay)).toEqual([]);
+  });
+
   it('tells the chart in one sentence: results, rates, the last result against the levels and the gaps', () => {
     expect(indicatorSentence(history([]))).toBe('No result of this indicator is recorded yet.');
     const set = levels('l1', 0, '1', '1.5');
@@ -210,6 +224,17 @@ describe('an indicator’s results over time', () => {
     expect(indicatorSentence(history([result('a', 0, 10, '1')]))).toBe(
       '1 result recorded; each states a rate. The stated rate is 1 per flight hour. The organization has set no target or alert level for this indicator.',
     );
+    // One compared result is counted in the singular, whichever way it stood.
+    const one = (outcome: 'within' | 'at_or_beyond_alert') =>
+      indicatorSentence(
+        history(
+          [compared(result('a', 0, 10, '2'), { levelsId: 'l1', outcome, notCompared: null, target: 'beyond' })],
+          [set],
+        ),
+        () => 'the last window',
+      );
+    expect(one('within')).toContain(' The 1 compared result was not at or beyond the alert level.');
+    expect(one('at_or_beyond_alert')).toContain(' The 1 compared result was at or beyond the alert level.');
     // Too little flying: shown, and said not to be compared, with the least the organization compares.
     expect(
       indicatorSentence(

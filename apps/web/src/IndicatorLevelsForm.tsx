@@ -116,7 +116,7 @@ function LevelsFields({ client, list, onSet }: { client: LedgerClient; list: Ind
           <p className="safety-form-note">Nobody in your organization may read indicator results yet.</p>
         )}
         {list.mayBeTold.map((person) => (
-          <label key={person.id}>
+          <label key={person.id} className="safety-report-named">
             <input
               type="checkbox"
               checked={tell.includes(person.id)}

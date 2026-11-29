@@ -54,9 +54,12 @@ test('a person who configures safety records sets an indicator’s levels and se
   await expect(chart.locator('figcaption')).toContainText('no levels were in force for it when it was recorded');
   await expect(chart.getByTestId('indicator-result-comparison').first()).toHaveText('No levels in force');
 
-  // Changing the levels is another setting: both stay listed, and the line is drawn at the one that stands.
-  await folded.getByRole('form', { name: 'Set the levels', exact: true }).waitFor();
+  // Changing the levels is another setting: both stay listed, and the line is drawn at the one that stands. The page
+  // was read again after the first setting, so the form is folded again.
   const again = folded.getByRole('form', { name: 'Set the levels', exact: true });
+  await expect(again).toBeHidden();
+  await folded.getByText('Set a target and an alert level', { exact: true }).click();
+  await expect(again).toBeVisible();
   await again.getByLabel('In force from', { exact: true }).fill('2020-01-01');
   await again.getByLabel('Alert level (optional)', { exact: true }).fill('3');
   await again.getByLabel('Why these levels', { exact: true }).fill('Corrected after the fictional review.');

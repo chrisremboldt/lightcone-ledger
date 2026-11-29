@@ -15,6 +15,7 @@ import {
   monthlySentence,
   narrowIndicatorFrame,
   narrowMonthlyFrame,
+  timeMarkLabels,
 } from './report-charts.js';
 import { PlaceLink } from './TopBar.js';
 
@@ -99,6 +100,11 @@ export function IndicatorChart({
   const unit = history.definition.unitLabel ?? '';
   const titleId = useId();
   const plotTop = frame.top;
+  const tickLabels = timeMarkLabels(
+    geometry.xTicks.map((tick) => tick.at),
+    ctDay,
+    (at) => time(at).slice(0, 5),
+  );
   return (
     <figure className="report-chart" aria-labelledby={titleId} data-testid="indicator-chart">
       <figcaption id={titleId} className="report-chart-sentence">
@@ -130,7 +136,7 @@ export function IndicatorChart({
               y={geometry.baseline + 18}
               textAnchor={index === 0 ? 'start' : index === geometry.xTicks.length - 1 ? 'end' : 'middle'}
             >
-              {ctDay(tick.at)}
+              {tickLabels[index]}
             </text>
           ))}
           {geometry.gaps.map((gap) => (
