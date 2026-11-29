@@ -344,7 +344,7 @@ describe('versioned simulator handoff', () => {
       expect(accepted(observation), JSON.stringify(accepted.errors)).toBe(true);
     expect(proposed({ ...proposedCommandLinkLoss, occurredAt: '2026-10-15t14:12:00Z' })).toBe(false);
     expect(manifest.extensions.flightEvidenceV2.review).toBe('simulator_reviewed');
-    for (const format of ['ledger.decision-evidence.1', 'ledger.flight-evidence.2', 'ledger.flight-evidence.3']) {
+    for (const format of ['ledger.flight-evidence.2', 'ledger.flight-evidence.3']) {
       const client = new LedgerClient(
         'http://ledger.invalid',
         'fixture-token',

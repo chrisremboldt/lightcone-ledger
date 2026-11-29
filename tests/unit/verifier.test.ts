@@ -18,6 +18,7 @@ const sections = [
   'snapshot',
   'interpreter',
   'interpretations',
+  'basisManifest',
 ];
 const cuts = ['rendered', 'accepted', 'issuance'];
 const time = '2026-10-01T17:00:00.000Z';
@@ -159,14 +160,16 @@ function fixture(): Fixture {
     acceptedBasisRevision: 2,
   };
   const bundle: Fixture = {
-    format: 'ledger.decision-evidence.1',
+    format: 'ledger.flight-evidence.3',
     manifestDigest: '',
     manifest: {
-      format: 'ledger.decision-evidence.1',
+      format: 'ledger.flight-evidence.3',
       exportId: 'export-one',
       tenantId: tenant,
       scope: 'whole_tenant_prefixes',
       flightId: 'flight-one',
+      subject: { kind: 'flight', id: 'flight-one' },
+      checkpoint: { state: 'none', statement: 'No checkpoint: this deployment has no signing key.' },
       decisionId: 'decision-one',
       issuedBy: 'actor-one',
       issuedAt: time,
@@ -229,6 +232,7 @@ function fixture(): Fixture {
       runtimeContractDigest: canonicalDigest(runtimeContract),
     },
     interpretations: {},
+    basisManifest: { status: 'not_retained' },
   };
   return rechain(bundle);
 }

@@ -36,8 +36,8 @@ export interface EvidenceCutSummary {
   missingCausationIds: string[];
 }
 export interface ExportRecord {
-  /** New bundles are `ledger.flight-evidence.3`; records of the earlier names stay listed and downloadable. */
-  format: 'ledger.decision-evidence.1' | 'ledger.flight-evidence.2' | 'ledger.flight-evidence.3';
+  /** New bundles are `ledger.flight-evidence.3`; a record of the earlier name stays listed and downloadable. */
+  format: 'ledger.flight-evidence.2' | 'ledger.flight-evidence.3';
   id: string;
   tenantId: string;
   flightId: string;
@@ -197,38 +197,6 @@ export type EvidenceSection =
   | 'snapshot'
   | 'interpreter'
   | 'interpretations';
-export interface EvidenceManifest {
-  format: 'ledger.decision-evidence.1';
-  exportId: string;
-  tenantId: string;
-  scope: 'whole_tenant_prefixes';
-  flightId: string;
-  decisionId: string;
-  issuedBy: string;
-  issuedAt: string;
-  versions: { integrity: 'ledger.v6.sha256.jcs.1'; interpretation: 'evidence-cut.1'; snapshot: 'thread.1' };
-  counts: EvidenceCounts;
-  limits: EvidenceLimits;
-  sectionDigests: Record<EvidenceSection, string>;
-  interpretationDigests: { rendered: string; accepted: string; issuance: string };
-  limitations: string[];
-}
-export interface DecisionEvidenceBundle {
-  format: 'ledger.decision-evidence.1';
-  manifest: EvidenceManifest;
-  manifestDigest: string;
-  streams: EvidenceStream[];
-  entries: EvidenceEntry[];
-  receipts: EvidenceReceipt[];
-  artifacts: EvidenceArtifact[];
-  decision: DecisionRecord;
-  actor: EvidenceActor;
-  cuts: EvidenceCuts;
-  snapshot: EvidenceSnapshot;
-  interpreter: EvidenceInterpreter;
-  interpretations: EvidenceInterpretations;
-}
-
 const S = Type.String(),
   N = Type.Integer({ minimum: 0 });
 const Cut = Type.Object({
@@ -244,11 +212,7 @@ const Summary = Type.Object({
   missingCausationIds: Type.Array(S),
 });
 export const ExportRecordSchema = Type.Object({
-  format: Type.Union([
-    Type.Literal('ledger.decision-evidence.1'),
-    Type.Literal('ledger.flight-evidence.2'),
-    Type.Literal('ledger.flight-evidence.3'),
-  ]),
+  format: Type.Union([Type.Literal('ledger.flight-evidence.2'), Type.Literal('ledger.flight-evidence.3')]),
   id: S,
   tenantId: S,
   flightId: S,

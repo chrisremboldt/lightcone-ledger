@@ -1,5 +1,4 @@
 import type {
-  DecisionEvidenceBundle,
   EvidenceEnvelope,
   FlightEvidenceBundle,
   MissionReleaseCommand,
@@ -14,7 +13,7 @@ import {
 import { canonicalDigest } from '../../packages/integrity/src/index.js';
 import { appendJournalHistory } from './journal-history-fixture.js';
 
-type InventoryBundle = DecisionEvidenceBundle | FlightEvidenceBundle | SubjectEvidenceBundle;
+type InventoryBundle = FlightEvidenceBundle | SubjectEvidenceBundle;
 
 const byKey = (left: string, right: string) => (left < right ? -1 : left > right ? 1 : 0);
 

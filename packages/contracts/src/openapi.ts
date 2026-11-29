@@ -678,9 +678,7 @@ export const ExportListResponseSchema = Type.Object({
   hasMore: Type.Boolean(),
   meta: ResponseMetaSchema,
 });
-export const DecisionEvidenceBundleSchema = Type.Object({
-  format: Type.Literal('ledger.decision-evidence.1'),
-  manifest: O,
+const FLIGHT_EVIDENCE_SECTIONS = {
   manifestDigest: S,
   streams: Type.Array(O),
   entries: Type.Array(
@@ -698,7 +696,7 @@ export const DecisionEvidenceBundleSchema = Type.Object({
   snapshot: O,
   interpreter: O,
   interpretations: Type.Object({ rendered: O, accepted: O, issuance: O }),
-});
+};
 const FlightEvidenceFormatSchema = Type.Literal(FLIGHT_EVIDENCE_FORMAT);
 const FlightEvidenceSubjectSchema = Type.Object(
   { kind: Type.Literal('flight'), id: S },
@@ -706,7 +704,6 @@ const FlightEvidenceSubjectSchema = Type.Object(
 );
 export const FlightEvidenceBundleSchema = Type.Object(
   {
-    ...DecisionEvidenceBundleSchema.properties,
     format: FlightEvidenceFormatSchema,
     manifest: Type.Object(
       {
@@ -750,6 +747,7 @@ export const FlightEvidenceBundleSchema = Type.Object(
       },
       { additionalProperties: false },
     ),
+    ...FLIGHT_EVIDENCE_SECTIONS,
     basisManifest: Type.Object({ status: Type.Literal('not_retained') }, { additionalProperties: false }),
   },
   { additionalProperties: false },
@@ -2184,12 +2182,12 @@ export const openApiDocument = {
         responses: {
           200: {
             ...response(
-              Type.Union([DecisionEvidenceBundleSchema, FlightEvidenceBundleSchema]),
-              'Immutable complete JSON bundle bytes. The explicit format selects verification; bundles stored under an earlier format name stay unchanged and are checked with the verifier of the release that made them. X-Content-SHA256 hashes these bytes and X-Manifest-SHA256 is the canonical manifest anchor.',
+              FlightEvidenceBundleSchema,
+              'Immutable complete JSON bundle bytes. The explicit format selects verification; a bundle stored under the earlier format name stays unchanged and is checked with the verifier of the release that made it. X-Content-SHA256 hashes these bytes and X-Manifest-SHA256 is the canonical manifest anchor.',
             ),
             headers: {
               'X-Evidence-Format': {
-                description: 'The format of the retained bytes, including legacy downloads.',
+                description: 'The format of the retained bytes, including a download of the earlier name.',
                 schema: { type: 'string', enum: [...FLIGHT_EVIDENCE_EARLIER_FORMATS, FLIGHT_EVIDENCE_FORMAT] },
               },
             },

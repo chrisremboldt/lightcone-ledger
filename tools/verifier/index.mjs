@@ -27,7 +27,6 @@ import {
 import { checkpointStatementProblem, NO_PROOF_NOT_CHECKED, verifyJournalProof } from './checkpoint.mjs';
 export { BundleVerificationError, parseStrictJson } from './integrity.mjs';
 
-const FORMAT = 'ledger.decision-evidence.1';
 const INTEGRITY = 'ledger.v6.sha256.jcs.1';
 const SOURCE_HASH = '037477a8af29cf06897d871391129efa670b7d9dd695d44baf775ec1cbfa46a8';
 const SECTIONS = [
@@ -206,8 +205,7 @@ export function verifySubjectBundle(bundle, options = {}) {
  * Verifies a flight evidence bundle or an organization review bundle against the manifest digest kept apart from it.
  * With options.journal ({ proof, keys, kept }), the proof issued beside the bundle, it also checks that the entry
  * that records the bundle's issue, which names this manifest's digest, and the head of every stream the bundle
- * carries are under a signed checkpoint. A retained ledger.decision-evidence.1 bundle states nothing about
- * checkpoints and takes no proof.
+ * carries are under a signed checkpoint.
  */
 export function verifyBundle(bundle, { expectedManifestDigest, journal } = {}) {
   requireValue(
@@ -218,21 +216,28 @@ export function verifyBundle(bundle, { expectedManifestDigest, journal } = {}) {
   );
   // One version of each shape: a bundle under a name this release replaced is checked with the release that made it.
   requireValue(
-    !['ledger.flight-evidence.2', 'ledger.subject-evidence.2'].includes(bundle?.format),
+    !['ledger.decision-evidence.1', 'ledger.flight-evidence.2', 'ledger.subject-evidence.2'].includes(bundle?.format),
     'bundle_format',
     '$.format',
     'This bundle was made by an earlier release of Ledger; check it with that release’s verifier',
   );
   const subjectFormat = bundle?.format === SUBJECT_FORMAT;
-  const flightFormat = bundle?.format === FLIGHT_FORMAT;
-  const inputTypes =
-    subjectFormat || flightFormat
-      ? [...INPUT_TYPES, COMMAND_LINK_KIND, COMMAND_LINK_BASELINE_KIND, MISSION_KIND, MONITORING_WINDOW_KIND]
-      : INPUT_TYPES;
-  const format = subjectFormat ? SUBJECT_FORMAT : flightFormat ? FLIGHT_FORMAT : FORMAT;
-  const sections = subjectFormat ? SUBJECT_SECTIONS : flightFormat ? [...SECTIONS, 'basisManifest'] : SECTIONS;
+  requireValue(
+    subjectFormat || bundle?.format === FLIGHT_FORMAT,
+    'bundle_format',
+    '$.format',
+    'Unsupported evidence bundle format',
+  );
+  const inputTypes = [
+    ...INPUT_TYPES,
+    COMMAND_LINK_KIND,
+    COMMAND_LINK_BASELINE_KIND,
+    MISSION_KIND,
+    MONITORING_WINDOW_KIND,
+  ];
+  const format = subjectFormat ? SUBJECT_FORMAT : FLIGHT_FORMAT;
+  const sections = subjectFormat ? SUBJECT_SECTIONS : [...SECTIONS, 'basisManifest'];
   keys(bundle, ['format', 'manifest', 'manifestDigest', ...sections], '$');
-  requireValue(bundle.format === format, 'bundle_format', '$.format', 'Unsupported decision evidence bundle format');
   const manifest = bundle.manifest;
   keys(
     manifest,
@@ -241,7 +246,7 @@ export function verifyBundle(bundle, { expectedManifestDigest, journal } = {}) {
       'exportId',
       'tenantId',
       'scope',
-      ...(subjectFormat ? ['subject'] : flightFormat ? ['flightId', 'subject'] : ['flightId']),
+      ...(subjectFormat ? ['subject'] : ['flightId', 'subject']),
       'decisionId',
       'issuedBy',
       'issuedAt',
@@ -251,7 +256,7 @@ export function verifyBundle(bundle, { expectedManifestDigest, journal } = {}) {
       'sectionDigests',
       'interpretationDigests',
       'limitations',
-      ...(subjectFormat || flightFormat ? ['checkpoint'] : []),
+      'checkpoint',
     ],
     '$.manifest',
   );
@@ -275,17 +280,8 @@ export function verifyBundle(bundle, { expectedManifestDigest, journal } = {}) {
     '$.manifest',
     'Manifest format or tenant-prefix scope is unsupported',
   );
-  const stated = subjectFormat || flightFormat;
-  if (stated) {
-    const problem = checkpointStatementProblem(manifest.checkpoint);
-    requireValue(!problem, 'checkpoint_statement', '$.manifest.checkpoint', problem);
-  }
-  requireValue(
-    stated || journal?.proof === undefined,
-    'checkpoint_statement',
-    '$.format',
-    'A bundle of this earlier format was made before Ledger signed checkpoints and has no journal proof',
-  );
+  const statementProblem = checkpointStatementProblem(manifest.checkpoint);
+  requireValue(!statementProblem, 'checkpoint_statement', '$.manifest.checkpoint', statementProblem);
   for (const key of ['exportId', 'tenantId', ...(subjectFormat ? [] : ['flightId']), 'decisionId', 'issuedBy'])
     text(manifest[key], `$.manifest.${key}`);
   timestamp(manifest.issuedAt, '$.manifest.issuedAt');
@@ -703,7 +699,7 @@ export function verifyBundle(bundle, { expectedManifestDigest, journal } = {}) {
     cut(bundle.snapshot.projectionCut, streams, '$.snapshot.projectionCut');
     integer(bundle.snapshot.projectionRevision, '$.snapshot.projectionRevision');
   } else {
-    if (flightFormat) verifyFlightTarget(bundle);
+    verifyFlightTarget(bundle);
     const decision = bundle.decision;
     object(decision, '$.decision');
     const issuance = events.get(manifest.decisionId);
@@ -930,7 +926,7 @@ export function verifyBundle(bundle, { expectedManifestDigest, journal } = {}) {
   }
   // The proof issued beside the bundle: its issue entry and the head of every stream it carries, under a checkpoint.
   const checkpoint =
-    stated && journal?.proof !== undefined
+    journal?.proof !== undefined
       ? verifyJournalProof(
           journal.proof,
           {
@@ -946,11 +942,12 @@ export function verifyBundle(bundle, { expectedManifestDigest, journal } = {}) {
       : undefined;
   return {
     status: unavailable.length ? 'integrity_only' : 'verified',
-    ...(stated ? { checkpoint: checkpoint ?? { status: 'not_given', statement: manifest.checkpoint.statement } } : {}),
+    checkpoint: checkpoint ?? { status: 'not_given', statement: manifest.checkpoint.statement },
     scope: 'whole_tenant_prefixes',
     tenantId: tenant,
     decisionId: manifest.decisionId,
-    ...(subjectFormat || flightFormat ? { format, subject: manifest.subject } : {}),
+    format,
+    subject: manifest.subject,
     manifestDigest: computedManifest,
     counts,
     replays,
@@ -969,7 +966,7 @@ export function verifyBundle(bundle, { expectedManifestDigest, journal } = {}) {
       ...(hasMissionBriefing ? [MISSION_BRIEFING_LIMITATION] : []),
       ...(hasPinnedControls ? [PINNED_CONTROLS_LIMITATION] : []),
       ...(monitoringWindows.length ? [MONITORING_WINDOW_LIMITATION] : []),
-      ...(checkpoint ? checkpoint.notChecked : stated ? [NO_PROOF_NOT_CHECKED] : []),
+      ...(checkpoint ? checkpoint.notChecked : [NO_PROOF_NOT_CHECKED]),
     ],
   };
 }

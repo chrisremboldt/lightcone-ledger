@@ -169472,10 +169472,6 @@
                         "format": {
                           "anyOf": [
                             {
-                              "const": "ledger.decision-evidence.1",
-                              "type": "string"
-                            },
-                            {
                               "const": "ledger.flight-evidence.2",
                               "type": "string"
                             },
@@ -170184,10 +170180,6 @@
                         "properties": {
                           "format": {
                             "anyOf": [
-                              {
-                                "const": "ledger.decision-evidence.1",
-                                "type": "string"
-                              },
                               {
                                 "const": "ledger.flight-evidence.2",
                                 "type": "string"
@@ -190708,10 +190700,6 @@
                         "format": {
                           "anyOf": [
                             {
-                              "const": "ledger.decision-evidence.1",
-                              "type": "string"
-                            },
-                            {
                               "const": "ledger.flight-evidence.2",
                               "type": "string"
                             },
@@ -191375,1064 +191363,701 @@
         ],
         "responses": {
           "200": {
-            "description": "Immutable complete JSON bundle bytes. The explicit format selects verification; bundles stored under an earlier format name stay unchanged and are checked with the verifier of the release that made them. X-Content-SHA256 hashes these bytes and X-Manifest-SHA256 is the canonical manifest anchor.",
+            "description": "Immutable complete JSON bundle bytes. The explicit format selects verification; a bundle stored under the earlier format name stays unchanged and is checked with the verifier of the release that made it. X-Content-SHA256 hashes these bytes and X-Manifest-SHA256 is the canonical manifest anchor.",
             "content": {
               "application/json": {
                 "schema": {
-                  "anyOf": [
-                    {
-                      "type": "object",
-                      "required": [
-                        "format",
-                        "manifest",
-                        "manifestDigest",
-                        "streams",
-                        "entries",
-                        "receipts",
-                        "artifacts",
-                        "decision",
-                        "actor",
-                        "cuts",
-                        "snapshot",
-                        "interpreter",
-                        "interpretations"
-                      ],
-                      "properties": {
-                        "format": {
-                          "const": "ledger.decision-evidence.1",
-                          "type": "string"
-                        },
-                        "manifest": {
-                          "type": "object",
-                          "patternProperties": {
-                            "^(.*)$": {}
-                          }
-                        },
-                        "manifestDigest": {
-                          "type": "string"
-                        },
-                        "streams": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "patternProperties": {
-                              "^(.*)$": {}
-                            }
-                          }
-                        },
-                        "entries": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "required": [
-                              "canonicalEnvelope",
-                              "envelopeDigest",
-                              "previousHash",
-                              "entryHash",
-                              "encodingVersion"
-                            ],
-                            "properties": {
-                              "canonicalEnvelope": {
-                                "type": "string"
-                              },
-                              "envelopeDigest": {
-                                "type": "string"
-                              },
-                              "previousHash": {
-                                "type": "string"
-                              },
-                              "entryHash": {
-                                "type": "string"
-                              },
-                              "encodingVersion": {
-                                "type": "string"
-                              }
-                            }
-                          }
-                        },
-                        "receipts": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "patternProperties": {
-                              "^(.*)$": {}
-                            }
-                          }
-                        },
-                        "artifacts": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "required": [
-                              "tenantId",
-                              "id",
-                              "sha256",
-                              "byteLength",
-                              "contentType",
-                              "bytesBase64"
-                            ],
-                            "properties": {
-                              "tenantId": {
-                                "type": "string"
-                              },
-                              "id": {
-                                "type": "string"
-                              },
-                              "sha256": {
-                                "type": "string"
-                              },
-                              "byteLength": {
-                                "minimum": 0,
-                                "type": "integer"
-                              },
-                              "contentType": {
-                                "type": "string"
-                              },
-                              "bytesBase64": {
-                                "type": "string"
-                              }
-                            }
-                          }
-                        },
-                        "decision": {
-                          "type": "object",
-                          "required": [
-                            "id",
-                            "flightId",
-                            "actorId",
-                            "kind",
-                            "note",
-                            "recordedAt",
-                            "renderedInputCut",
-                            "acceptedInputCut",
-                            "acceptedBasisRevision"
-                          ],
-                          "properties": {
-                            "id": {
-                              "type": "string"
-                            },
-                            "flightId": {
-                              "type": "string"
-                            },
-                            "actorId": {
-                              "type": "string"
-                            },
-                            "kind": {
-                              "type": "string"
-                            },
-                            "note": {
-                              "type": "string"
-                            },
-                            "recordedAt": {
-                              "format": "date-time",
-                              "type": "string"
-                            },
-                            "renderedInputCut": {
-                              "type": "object",
-                              "required": [
-                                "streams"
-                              ],
-                              "properties": {
-                                "streams": {
-                                  "type": "object",
-                                  "patternProperties": {
-                                    "^(.*)$": {
-                                      "minimum": 0,
-                                      "type": "integer"
-                                    }
-                                  }
-                                },
-                                "basisRevision": {
-                                  "minimum": 0,
-                                  "type": "integer"
-                                },
-                                "principalRevision": {
-                                  "minimum": 0,
-                                  "type": "integer"
-                                }
-                              }
-                            },
-                            "acceptedInputCut": {
-                              "type": "object",
-                              "required": [
-                                "streams"
-                              ],
-                              "properties": {
-                                "streams": {
-                                  "type": "object",
-                                  "patternProperties": {
-                                    "^(.*)$": {
-                                      "minimum": 0,
-                                      "type": "integer"
-                                    }
-                                  }
-                                },
-                                "basisRevision": {
-                                  "minimum": 0,
-                                  "type": "integer"
-                                },
-                                "principalRevision": {
-                                  "minimum": 0,
-                                  "type": "integer"
-                                }
-                              }
-                            },
-                            "acceptedBasisRevision": {
-                              "minimum": 0,
-                              "type": "integer"
-                            }
-                          }
-                        },
-                        "actor": {
-                          "type": "object",
-                          "required": [
-                            "id",
-                            "authorityRevision",
-                            "historicalProfile"
-                          ],
-                          "properties": {
-                            "id": {
-                              "type": "string"
-                            },
-                            "authorityRevision": {
-                              "anyOf": [
-                                {
-                                  "minimum": 0,
-                                  "type": "integer"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "historicalProfile": {
-                              "const": "not_retained",
-                              "type": "string"
-                            }
-                          }
-                        },
-                        "cuts": {
-                          "type": "object",
-                          "required": [
-                            "rendered",
-                            "accepted",
-                            "issuance"
-                          ],
-                          "properties": {
-                            "rendered": {
-                              "type": "object",
-                              "required": [
-                                "streams"
-                              ],
-                              "properties": {
-                                "streams": {
-                                  "type": "object",
-                                  "patternProperties": {
-                                    "^(.*)$": {
-                                      "minimum": 0,
-                                      "type": "integer"
-                                    }
-                                  }
-                                },
-                                "basisRevision": {
-                                  "minimum": 0,
-                                  "type": "integer"
-                                },
-                                "principalRevision": {
-                                  "minimum": 0,
-                                  "type": "integer"
-                                }
-                              }
-                            },
-                            "accepted": {
-                              "type": "object",
-                              "required": [
-                                "streams"
-                              ],
-                              "properties": {
-                                "streams": {
-                                  "type": "object",
-                                  "patternProperties": {
-                                    "^(.*)$": {
-                                      "minimum": 0,
-                                      "type": "integer"
-                                    }
-                                  }
-                                },
-                                "basisRevision": {
-                                  "minimum": 0,
-                                  "type": "integer"
-                                },
-                                "principalRevision": {
-                                  "minimum": 0,
-                                  "type": "integer"
-                                }
-                              }
-                            },
-                            "issuance": {
-                              "type": "object",
-                              "required": [
-                                "streams"
-                              ],
-                              "properties": {
-                                "streams": {
-                                  "type": "object",
-                                  "patternProperties": {
-                                    "^(.*)$": {
-                                      "minimum": 0,
-                                      "type": "integer"
-                                    }
-                                  }
-                                },
-                                "basisRevision": {
-                                  "minimum": 0,
-                                  "type": "integer"
-                                },
-                                "principalRevision": {
-                                  "minimum": 0,
-                                  "type": "integer"
-                                }
-                              }
-                            }
-                          }
-                        },
-                        "snapshot": {
-                          "type": "object",
-                          "patternProperties": {
-                            "^(.*)$": {}
-                          }
-                        },
-                        "interpreter": {
-                          "type": "object",
-                          "patternProperties": {
-                            "^(.*)$": {}
-                          }
-                        },
-                        "interpretations": {
-                          "type": "object",
-                          "required": [
-                            "rendered",
-                            "accepted",
-                            "issuance"
-                          ],
-                          "properties": {
-                            "rendered": {
-                              "type": "object",
-                              "patternProperties": {
-                                "^(.*)$": {}
-                              }
-                            },
-                            "accepted": {
-                              "type": "object",
-                              "patternProperties": {
-                                "^(.*)$": {}
-                              }
-                            },
-                            "issuance": {
-                              "type": "object",
-                              "patternProperties": {
-                                "^(.*)$": {}
-                              }
-                            }
-                          }
-                        }
-                      }
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "format",
+                    "manifest",
+                    "manifestDigest",
+                    "streams",
+                    "entries",
+                    "receipts",
+                    "artifacts",
+                    "decision",
+                    "actor",
+                    "cuts",
+                    "snapshot",
+                    "interpreter",
+                    "interpretations",
+                    "basisManifest"
+                  ],
+                  "properties": {
+                    "format": {
+                      "const": "ledger.flight-evidence.3",
+                      "type": "string"
                     },
-                    {
+                    "manifest": {
                       "additionalProperties": false,
                       "type": "object",
                       "required": [
                         "format",
-                        "manifest",
-                        "manifestDigest",
-                        "streams",
-                        "entries",
-                        "receipts",
-                        "artifacts",
-                        "decision",
-                        "actor",
-                        "cuts",
-                        "snapshot",
-                        "interpreter",
-                        "interpretations",
-                        "basisManifest"
+                        "exportId",
+                        "tenantId",
+                        "scope",
+                        "flightId",
+                        "subject",
+                        "decisionId",
+                        "issuedBy",
+                        "issuedAt",
+                        "versions",
+                        "counts",
+                        "limits",
+                        "sectionDigests",
+                        "interpretationDigests",
+                        "limitations",
+                        "checkpoint"
                       ],
                       "properties": {
                         "format": {
                           "const": "ledger.flight-evidence.3",
                           "type": "string"
                         },
-                        "manifest": {
+                        "exportId": {
+                          "type": "string"
+                        },
+                        "tenantId": {
+                          "type": "string"
+                        },
+                        "scope": {
+                          "const": "whole_tenant_prefixes",
+                          "type": "string"
+                        },
+                        "flightId": {
+                          "type": "string"
+                        },
+                        "subject": {
                           "additionalProperties": false,
                           "type": "object",
                           "required": [
-                            "format",
-                            "exportId",
-                            "tenantId",
-                            "scope",
-                            "flightId",
-                            "subject",
-                            "decisionId",
-                            "issuedBy",
-                            "issuedAt",
-                            "versions",
-                            "counts",
-                            "limits",
-                            "sectionDigests",
-                            "interpretationDigests",
-                            "limitations",
-                            "checkpoint"
-                          ],
-                          "properties": {
-                            "format": {
-                              "const": "ledger.flight-evidence.3",
-                              "type": "string"
-                            },
-                            "exportId": {
-                              "type": "string"
-                            },
-                            "tenantId": {
-                              "type": "string"
-                            },
-                            "scope": {
-                              "const": "whole_tenant_prefixes",
-                              "type": "string"
-                            },
-                            "flightId": {
-                              "type": "string"
-                            },
-                            "subject": {
-                              "additionalProperties": false,
-                              "type": "object",
-                              "required": [
-                                "kind",
-                                "id"
-                              ],
-                              "properties": {
-                                "kind": {
-                                  "const": "flight",
-                                  "type": "string"
-                                },
-                                "id": {
-                                  "type": "string"
-                                }
-                              }
-                            },
-                            "decisionId": {
-                              "type": "string"
-                            },
-                            "issuedBy": {
-                              "type": "string"
-                            },
-                            "issuedAt": {
-                              "format": "date-time",
-                              "type": "string"
-                            },
-                            "versions": {
-                              "type": "object",
-                              "required": [
-                                "integrity",
-                                "interpretation",
-                                "snapshot"
-                              ],
-                              "properties": {
-                                "integrity": {
-                                  "const": "ledger.v6.sha256.jcs.1",
-                                  "type": "string"
-                                },
-                                "interpretation": {
-                                  "const": "evidence-cut.1",
-                                  "type": "string"
-                                },
-                                "snapshot": {
-                                  "const": "thread.1",
-                                  "type": "string"
-                                }
-                              }
-                            },
-                            "counts": {
-                              "type": "object",
-                              "required": [
-                                "events",
-                                "streams",
-                                "receipts",
-                                "artifacts",
-                                "artifactBytes"
-                              ],
-                              "properties": {
-                                "events": {
-                                  "minimum": 0,
-                                  "type": "integer"
-                                },
-                                "streams": {
-                                  "minimum": 0,
-                                  "type": "integer"
-                                },
-                                "receipts": {
-                                  "minimum": 0,
-                                  "type": "integer"
-                                },
-                                "artifacts": {
-                                  "minimum": 0,
-                                  "type": "integer"
-                                },
-                                "artifactBytes": {
-                                  "minimum": 0,
-                                  "type": "integer"
-                                }
-                              }
-                            },
-                            "limits": {
-                              "type": "object",
-                              "required": [
-                                "maxEvents",
-                                "maxStreams",
-                                "maxArtifacts",
-                                "maxArtifactBytes",
-                                "maxBundleBytes"
-                              ],
-                              "properties": {
-                                "maxEvents": {
-                                  "minimum": 0,
-                                  "type": "integer"
-                                },
-                                "maxStreams": {
-                                  "minimum": 0,
-                                  "type": "integer"
-                                },
-                                "maxArtifacts": {
-                                  "minimum": 0,
-                                  "type": "integer"
-                                },
-                                "maxArtifactBytes": {
-                                  "minimum": 0,
-                                  "type": "integer"
-                                },
-                                "maxBundleBytes": {
-                                  "minimum": 0,
-                                  "type": "integer"
-                                }
-                              }
-                            },
-                            "sectionDigests": {
-                              "additionalProperties": false,
-                              "type": "object",
-                              "required": [
-                                "streams",
-                                "entries",
-                                "receipts",
-                                "artifacts",
-                                "decision",
-                                "actor",
-                                "cuts",
-                                "snapshot",
-                                "interpreter",
-                                "interpretations",
-                                "basisManifest"
-                              ],
-                              "properties": {
-                                "streams": {
-                                  "pattern": "^[a-f0-9]{64}$",
-                                  "type": "string"
-                                },
-                                "entries": {
-                                  "pattern": "^[a-f0-9]{64}$",
-                                  "type": "string"
-                                },
-                                "receipts": {
-                                  "pattern": "^[a-f0-9]{64}$",
-                                  "type": "string"
-                                },
-                                "artifacts": {
-                                  "pattern": "^[a-f0-9]{64}$",
-                                  "type": "string"
-                                },
-                                "decision": {
-                                  "pattern": "^[a-f0-9]{64}$",
-                                  "type": "string"
-                                },
-                                "actor": {
-                                  "pattern": "^[a-f0-9]{64}$",
-                                  "type": "string"
-                                },
-                                "cuts": {
-                                  "pattern": "^[a-f0-9]{64}$",
-                                  "type": "string"
-                                },
-                                "snapshot": {
-                                  "pattern": "^[a-f0-9]{64}$",
-                                  "type": "string"
-                                },
-                                "interpreter": {
-                                  "pattern": "^[a-f0-9]{64}$",
-                                  "type": "string"
-                                },
-                                "interpretations": {
-                                  "pattern": "^[a-f0-9]{64}$",
-                                  "type": "string"
-                                },
-                                "basisManifest": {
-                                  "pattern": "^[a-f0-9]{64}$",
-                                  "type": "string"
-                                }
-                              }
-                            },
-                            "interpretationDigests": {
-                              "type": "object",
-                              "required": [
-                                "rendered",
-                                "accepted",
-                                "issuance"
-                              ],
-                              "properties": {
-                                "rendered": {
-                                  "type": "string"
-                                },
-                                "accepted": {
-                                  "type": "string"
-                                },
-                                "issuance": {
-                                  "type": "string"
-                                }
-                              }
-                            },
-                            "limitations": {
-                              "type": "array",
-                              "items": {
-                                "type": "string"
-                              }
-                            },
-                            "checkpoint": {
-                              "description": "Where the journal’s checkpoints stood when the export was made. An export of a deployment with no signing key says so.",
-                              "anyOf": [
-                                {
-                                  "additionalProperties": false,
-                                  "type": "object",
-                                  "required": [
-                                    "state",
-                                    "statement"
-                                  ],
-                                  "properties": {
-                                    "state": {
-                                      "const": "none",
-                                      "type": "string"
-                                    },
-                                    "statement": {
-                                      "const": "No checkpoint: this deployment has no signing key.",
-                                      "type": "string"
-                                    }
-                                  }
-                                },
-                                {
-                                  "additionalProperties": false,
-                                  "type": "object",
-                                  "required": [
-                                    "state",
-                                    "origin",
-                                    "publicKeySha256",
-                                    "latest",
-                                    "statement"
-                                  ],
-                                  "properties": {
-                                    "state": {
-                                      "const": "proof_follows",
-                                      "type": "string"
-                                    },
-                                    "origin": {
-                                      "description": "The name the organization’s journal goes by in its checkpoints; null before its first pass.",
-                                      "anyOf": [
-                                        {
-                                          "minLength": 1,
-                                          "maxLength": 255,
-                                          "type": "string"
-                                        },
-                                        {
-                                          "type": "null"
-                                        }
-                                      ]
-                                    },
-                                    "publicKeySha256": {
-                                      "pattern": "^[a-f0-9]{64}$",
-                                      "type": "string"
-                                    },
-                                    "latest": {
-                                      "description": "The latest signed checkpoint of the organization when the export was made.",
-                                      "anyOf": [
-                                        {
-                                          "minLength": 1,
-                                          "maxLength": 4000,
-                                          "description": "A signed checkpoint exactly as signed: three lines, an empty line and its signature lines.",
-                                          "type": "string"
-                                        },
-                                        {
-                                          "type": "null"
-                                        }
-                                      ]
-                                    },
-                                    "statement": {
-                                      "const": "A proof that this export is under a signed checkpoint is issued after it, as a separate file.",
-                                      "type": "string"
-                                    }
-                                  }
-                                }
-                              ]
-                            }
-                          }
-                        },
-                        "manifestDigest": {
-                          "type": "string"
-                        },
-                        "streams": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "patternProperties": {
-                              "^(.*)$": {}
-                            }
-                          }
-                        },
-                        "entries": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "required": [
-                              "canonicalEnvelope",
-                              "envelopeDigest",
-                              "previousHash",
-                              "entryHash",
-                              "encodingVersion"
-                            ],
-                            "properties": {
-                              "canonicalEnvelope": {
-                                "type": "string"
-                              },
-                              "envelopeDigest": {
-                                "type": "string"
-                              },
-                              "previousHash": {
-                                "type": "string"
-                              },
-                              "entryHash": {
-                                "type": "string"
-                              },
-                              "encodingVersion": {
-                                "type": "string"
-                              }
-                            }
-                          }
-                        },
-                        "receipts": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "patternProperties": {
-                              "^(.*)$": {}
-                            }
-                          }
-                        },
-                        "artifacts": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "required": [
-                              "tenantId",
-                              "id",
-                              "sha256",
-                              "byteLength",
-                              "contentType",
-                              "bytesBase64"
-                            ],
-                            "properties": {
-                              "tenantId": {
-                                "type": "string"
-                              },
-                              "id": {
-                                "type": "string"
-                              },
-                              "sha256": {
-                                "type": "string"
-                              },
-                              "byteLength": {
-                                "minimum": 0,
-                                "type": "integer"
-                              },
-                              "contentType": {
-                                "type": "string"
-                              },
-                              "bytesBase64": {
-                                "type": "string"
-                              }
-                            }
-                          }
-                        },
-                        "decision": {
-                          "type": "object",
-                          "required": [
-                            "id",
-                            "flightId",
-                            "actorId",
                             "kind",
-                            "note",
-                            "recordedAt",
-                            "renderedInputCut",
-                            "acceptedInputCut",
-                            "acceptedBasisRevision"
+                            "id"
                           ],
                           "properties": {
+                            "kind": {
+                              "const": "flight",
+                              "type": "string"
+                            },
                             "id": {
                               "type": "string"
-                            },
-                            "flightId": {
+                            }
+                          }
+                        },
+                        "decisionId": {
+                          "type": "string"
+                        },
+                        "issuedBy": {
+                          "type": "string"
+                        },
+                        "issuedAt": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "versions": {
+                          "type": "object",
+                          "required": [
+                            "integrity",
+                            "interpretation",
+                            "snapshot"
+                          ],
+                          "properties": {
+                            "integrity": {
+                              "const": "ledger.v6.sha256.jcs.1",
                               "type": "string"
                             },
-                            "actorId": {
+                            "interpretation": {
+                              "const": "evidence-cut.1",
                               "type": "string"
                             },
-                            "kind": {
+                            "snapshot": {
+                              "const": "thread.1",
                               "type": "string"
+                            }
+                          }
+                        },
+                        "counts": {
+                          "type": "object",
+                          "required": [
+                            "events",
+                            "streams",
+                            "receipts",
+                            "artifacts",
+                            "artifactBytes"
+                          ],
+                          "properties": {
+                            "events": {
+                              "minimum": 0,
+                              "type": "integer"
                             },
-                            "note": {
-                              "type": "string"
+                            "streams": {
+                              "minimum": 0,
+                              "type": "integer"
                             },
-                            "recordedAt": {
-                              "format": "date-time",
-                              "type": "string"
+                            "receipts": {
+                              "minimum": 0,
+                              "type": "integer"
                             },
-                            "renderedInputCut": {
-                              "type": "object",
-                              "required": [
-                                "streams"
-                              ],
-                              "properties": {
-                                "streams": {
-                                  "type": "object",
-                                  "patternProperties": {
-                                    "^(.*)$": {
-                                      "minimum": 0,
-                                      "type": "integer"
-                                    }
-                                  }
-                                },
-                                "basisRevision": {
-                                  "minimum": 0,
-                                  "type": "integer"
-                                },
-                                "principalRevision": {
-                                  "minimum": 0,
-                                  "type": "integer"
-                                }
-                              }
+                            "artifacts": {
+                              "minimum": 0,
+                              "type": "integer"
                             },
-                            "acceptedInputCut": {
-                              "type": "object",
-                              "required": [
-                                "streams"
-                              ],
-                              "properties": {
-                                "streams": {
-                                  "type": "object",
-                                  "patternProperties": {
-                                    "^(.*)$": {
-                                      "minimum": 0,
-                                      "type": "integer"
-                                    }
-                                  }
-                                },
-                                "basisRevision": {
-                                  "minimum": 0,
-                                  "type": "integer"
-                                },
-                                "principalRevision": {
-                                  "minimum": 0,
-                                  "type": "integer"
-                                }
-                              }
-                            },
-                            "acceptedBasisRevision": {
+                            "artifactBytes": {
                               "minimum": 0,
                               "type": "integer"
                             }
                           }
                         },
-                        "actor": {
+                        "limits": {
                           "type": "object",
                           "required": [
-                            "id",
-                            "authorityRevision",
-                            "historicalProfile"
+                            "maxEvents",
+                            "maxStreams",
+                            "maxArtifacts",
+                            "maxArtifactBytes",
+                            "maxBundleBytes"
                           ],
                           "properties": {
-                            "id": {
-                              "type": "string"
+                            "maxEvents": {
+                              "minimum": 0,
+                              "type": "integer"
                             },
-                            "authorityRevision": {
-                              "anyOf": [
-                                {
-                                  "minimum": 0,
-                                  "type": "integer"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
+                            "maxStreams": {
+                              "minimum": 0,
+                              "type": "integer"
                             },
-                            "historicalProfile": {
-                              "const": "not_retained",
-                              "type": "string"
+                            "maxArtifacts": {
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "maxArtifactBytes": {
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "maxBundleBytes": {
+                              "minimum": 0,
+                              "type": "integer"
                             }
                           }
                         },
-                        "cuts": {
-                          "type": "object",
-                          "required": [
-                            "rendered",
-                            "accepted",
-                            "issuance"
-                          ],
-                          "properties": {
-                            "rendered": {
-                              "type": "object",
-                              "required": [
-                                "streams"
-                              ],
-                              "properties": {
-                                "streams": {
-                                  "type": "object",
-                                  "patternProperties": {
-                                    "^(.*)$": {
-                                      "minimum": 0,
-                                      "type": "integer"
-                                    }
-                                  }
-                                },
-                                "basisRevision": {
-                                  "minimum": 0,
-                                  "type": "integer"
-                                },
-                                "principalRevision": {
-                                  "minimum": 0,
-                                  "type": "integer"
-                                }
-                              }
-                            },
-                            "accepted": {
-                              "type": "object",
-                              "required": [
-                                "streams"
-                              ],
-                              "properties": {
-                                "streams": {
-                                  "type": "object",
-                                  "patternProperties": {
-                                    "^(.*)$": {
-                                      "minimum": 0,
-                                      "type": "integer"
-                                    }
-                                  }
-                                },
-                                "basisRevision": {
-                                  "minimum": 0,
-                                  "type": "integer"
-                                },
-                                "principalRevision": {
-                                  "minimum": 0,
-                                  "type": "integer"
-                                }
-                              }
-                            },
-                            "issuance": {
-                              "type": "object",
-                              "required": [
-                                "streams"
-                              ],
-                              "properties": {
-                                "streams": {
-                                  "type": "object",
-                                  "patternProperties": {
-                                    "^(.*)$": {
-                                      "minimum": 0,
-                                      "type": "integer"
-                                    }
-                                  }
-                                },
-                                "basisRevision": {
-                                  "minimum": 0,
-                                  "type": "integer"
-                                },
-                                "principalRevision": {
-                                  "minimum": 0,
-                                  "type": "integer"
-                                }
-                              }
-                            }
-                          }
-                        },
-                        "snapshot": {
-                          "type": "object",
-                          "patternProperties": {
-                            "^(.*)$": {}
-                          }
-                        },
-                        "interpreter": {
-                          "type": "object",
-                          "patternProperties": {
-                            "^(.*)$": {}
-                          }
-                        },
-                        "interpretations": {
-                          "type": "object",
-                          "required": [
-                            "rendered",
-                            "accepted",
-                            "issuance"
-                          ],
-                          "properties": {
-                            "rendered": {
-                              "type": "object",
-                              "patternProperties": {
-                                "^(.*)$": {}
-                              }
-                            },
-                            "accepted": {
-                              "type": "object",
-                              "patternProperties": {
-                                "^(.*)$": {}
-                              }
-                            },
-                            "issuance": {
-                              "type": "object",
-                              "patternProperties": {
-                                "^(.*)$": {}
-                              }
-                            }
-                          }
-                        },
-                        "basisManifest": {
+                        "sectionDigests": {
                           "additionalProperties": false,
                           "type": "object",
                           "required": [
-                            "status"
+                            "streams",
+                            "entries",
+                            "receipts",
+                            "artifacts",
+                            "decision",
+                            "actor",
+                            "cuts",
+                            "snapshot",
+                            "interpreter",
+                            "interpretations",
+                            "basisManifest"
                           ],
                           "properties": {
-                            "status": {
-                              "const": "not_retained",
+                            "streams": {
+                              "pattern": "^[a-f0-9]{64}$",
                               "type": "string"
+                            },
+                            "entries": {
+                              "pattern": "^[a-f0-9]{64}$",
+                              "type": "string"
+                            },
+                            "receipts": {
+                              "pattern": "^[a-f0-9]{64}$",
+                              "type": "string"
+                            },
+                            "artifacts": {
+                              "pattern": "^[a-f0-9]{64}$",
+                              "type": "string"
+                            },
+                            "decision": {
+                              "pattern": "^[a-f0-9]{64}$",
+                              "type": "string"
+                            },
+                            "actor": {
+                              "pattern": "^[a-f0-9]{64}$",
+                              "type": "string"
+                            },
+                            "cuts": {
+                              "pattern": "^[a-f0-9]{64}$",
+                              "type": "string"
+                            },
+                            "snapshot": {
+                              "pattern": "^[a-f0-9]{64}$",
+                              "type": "string"
+                            },
+                            "interpreter": {
+                              "pattern": "^[a-f0-9]{64}$",
+                              "type": "string"
+                            },
+                            "interpretations": {
+                              "pattern": "^[a-f0-9]{64}$",
+                              "type": "string"
+                            },
+                            "basisManifest": {
+                              "pattern": "^[a-f0-9]{64}$",
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "interpretationDigests": {
+                          "type": "object",
+                          "required": [
+                            "rendered",
+                            "accepted",
+                            "issuance"
+                          ],
+                          "properties": {
+                            "rendered": {
+                              "type": "string"
+                            },
+                            "accepted": {
+                              "type": "string"
+                            },
+                            "issuance": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "limitations": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "checkpoint": {
+                          "description": "Where the journal’s checkpoints stood when the export was made. An export of a deployment with no signing key says so.",
+                          "anyOf": [
+                            {
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "state",
+                                "statement"
+                              ],
+                              "properties": {
+                                "state": {
+                                  "const": "none",
+                                  "type": "string"
+                                },
+                                "statement": {
+                                  "const": "No checkpoint: this deployment has no signing key.",
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            {
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "state",
+                                "origin",
+                                "publicKeySha256",
+                                "latest",
+                                "statement"
+                              ],
+                              "properties": {
+                                "state": {
+                                  "const": "proof_follows",
+                                  "type": "string"
+                                },
+                                "origin": {
+                                  "description": "The name the organization’s journal goes by in its checkpoints; null before its first pass.",
+                                  "anyOf": [
+                                    {
+                                      "minLength": 1,
+                                      "maxLength": 255,
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "publicKeySha256": {
+                                  "pattern": "^[a-f0-9]{64}$",
+                                  "type": "string"
+                                },
+                                "latest": {
+                                  "description": "The latest signed checkpoint of the organization when the export was made.",
+                                  "anyOf": [
+                                    {
+                                      "minLength": 1,
+                                      "maxLength": 4000,
+                                      "description": "A signed checkpoint exactly as signed: three lines, an empty line and its signature lines.",
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "statement": {
+                                  "const": "A proof that this export is under a signed checkpoint is issued after it, as a separate file.",
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "manifestDigest": {
+                      "type": "string"
+                    },
+                    "streams": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "patternProperties": {
+                          "^(.*)$": {}
+                        }
+                      }
+                    },
+                    "entries": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "canonicalEnvelope",
+                          "envelopeDigest",
+                          "previousHash",
+                          "entryHash",
+                          "encodingVersion"
+                        ],
+                        "properties": {
+                          "canonicalEnvelope": {
+                            "type": "string"
+                          },
+                          "envelopeDigest": {
+                            "type": "string"
+                          },
+                          "previousHash": {
+                            "type": "string"
+                          },
+                          "entryHash": {
+                            "type": "string"
+                          },
+                          "encodingVersion": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "receipts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "patternProperties": {
+                          "^(.*)$": {}
+                        }
+                      }
+                    },
+                    "artifacts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "tenantId",
+                          "id",
+                          "sha256",
+                          "byteLength",
+                          "contentType",
+                          "bytesBase64"
+                        ],
+                        "properties": {
+                          "tenantId": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "sha256": {
+                            "type": "string"
+                          },
+                          "byteLength": {
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "contentType": {
+                            "type": "string"
+                          },
+                          "bytesBase64": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "decision": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "flightId",
+                        "actorId",
+                        "kind",
+                        "note",
+                        "recordedAt",
+                        "renderedInputCut",
+                        "acceptedInputCut",
+                        "acceptedBasisRevision"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "flightId": {
+                          "type": "string"
+                        },
+                        "actorId": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "note": {
+                          "type": "string"
+                        },
+                        "recordedAt": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "renderedInputCut": {
+                          "type": "object",
+                          "required": [
+                            "streams"
+                          ],
+                          "properties": {
+                            "streams": {
+                              "type": "object",
+                              "patternProperties": {
+                                "^(.*)$": {
+                                  "minimum": 0,
+                                  "type": "integer"
+                                }
+                              }
+                            },
+                            "basisRevision": {
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "principalRevision": {
+                              "minimum": 0,
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        "acceptedInputCut": {
+                          "type": "object",
+                          "required": [
+                            "streams"
+                          ],
+                          "properties": {
+                            "streams": {
+                              "type": "object",
+                              "patternProperties": {
+                                "^(.*)$": {
+                                  "minimum": 0,
+                                  "type": "integer"
+                                }
+                              }
+                            },
+                            "basisRevision": {
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "principalRevision": {
+                              "minimum": 0,
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        "acceptedBasisRevision": {
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "actor": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "authorityRevision",
+                        "historicalProfile"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "authorityRevision": {
+                          "anyOf": [
+                            {
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "historicalProfile": {
+                          "const": "not_retained",
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "cuts": {
+                      "type": "object",
+                      "required": [
+                        "rendered",
+                        "accepted",
+                        "issuance"
+                      ],
+                      "properties": {
+                        "rendered": {
+                          "type": "object",
+                          "required": [
+                            "streams"
+                          ],
+                          "properties": {
+                            "streams": {
+                              "type": "object",
+                              "patternProperties": {
+                                "^(.*)$": {
+                                  "minimum": 0,
+                                  "type": "integer"
+                                }
+                              }
+                            },
+                            "basisRevision": {
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "principalRevision": {
+                              "minimum": 0,
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        "accepted": {
+                          "type": "object",
+                          "required": [
+                            "streams"
+                          ],
+                          "properties": {
+                            "streams": {
+                              "type": "object",
+                              "patternProperties": {
+                                "^(.*)$": {
+                                  "minimum": 0,
+                                  "type": "integer"
+                                }
+                              }
+                            },
+                            "basisRevision": {
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "principalRevision": {
+                              "minimum": 0,
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        "issuance": {
+                          "type": "object",
+                          "required": [
+                            "streams"
+                          ],
+                          "properties": {
+                            "streams": {
+                              "type": "object",
+                              "patternProperties": {
+                                "^(.*)$": {
+                                  "minimum": 0,
+                                  "type": "integer"
+                                }
+                              }
+                            },
+                            "basisRevision": {
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "principalRevision": {
+                              "minimum": 0,
+                              "type": "integer"
                             }
                           }
                         }
                       }
+                    },
+                    "snapshot": {
+                      "type": "object",
+                      "patternProperties": {
+                        "^(.*)$": {}
+                      }
+                    },
+                    "interpreter": {
+                      "type": "object",
+                      "patternProperties": {
+                        "^(.*)$": {}
+                      }
+                    },
+                    "interpretations": {
+                      "type": "object",
+                      "required": [
+                        "rendered",
+                        "accepted",
+                        "issuance"
+                      ],
+                      "properties": {
+                        "rendered": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        },
+                        "accepted": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        },
+                        "issuance": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "basisManifest": {
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "status"
+                      ],
+                      "properties": {
+                        "status": {
+                          "const": "not_retained",
+                          "type": "string"
+                        }
+                      }
                     }
-                  ]
+                  }
                 }
               }
             },
             "headers": {
               "X-Evidence-Format": {
-                "description": "The format of the retained bytes, including legacy downloads.",
+                "description": "The format of the retained bytes, including a download of the earlier name.",
                 "schema": {
                   "type": "string",
                   "enum": [
-                    "ledger.decision-evidence.1",
                     "ledger.flight-evidence.2",
                     "ledger.flight-evidence.3"
                   ]

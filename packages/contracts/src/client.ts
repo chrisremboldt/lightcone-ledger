@@ -956,11 +956,7 @@ export class LedgerClient {
     );
     if (!response.ok) throw new ApiError(response.status, await response.text());
     const format = response.headers.get('x-evidence-format');
-    if (
-      format !== 'ledger.decision-evidence.1' &&
-      format !== 'ledger.flight-evidence.2' &&
-      format !== 'ledger.flight-evidence.3'
-    )
+    if (format !== 'ledger.flight-evidence.2' && format !== 'ledger.flight-evidence.3')
       throw new ApiError(502, {
         error: { code: 'unsupported_evidence_format', message: 'Expected a supported flight export format' },
       });

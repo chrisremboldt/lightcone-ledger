@@ -1,5 +1,4 @@
 import type {
-  DecisionEvidenceBundle,
   EvidenceEnvelope,
   FlightEvidenceBundle,
   SubjectEvidenceBundle,
@@ -7,7 +6,7 @@ import type {
 import { canonicalDigest, canonicalize, entryHash, INTEGRITY_VERSION } from '../../packages/integrity/src/index.js';
 import { interpretEvidenceCut } from '../../packages/evidence/src/evidence-cut.mjs';
 
-type InventoryBundle = DecisionEvidenceBundle | FlightEvidenceBundle | SubjectEvidenceBundle;
+type InventoryBundle = FlightEvidenceBundle | SubjectEvidenceBundle;
 
 /** Appends one retained journal stream holding the effects, and reseals the bundle around it. */
 export function appendJournalHistory<T extends InventoryBundle>(

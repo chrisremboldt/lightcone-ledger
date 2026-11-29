@@ -1,5 +1,4 @@
 import type {
-  DecisionEvidenceBundle,
   EvidenceEnvelope,
   FlightEvidenceBundle,
   SubjectEvidenceBundle,
@@ -14,7 +13,7 @@ import { canonicalDigest } from '../../packages/integrity/src/index.js';
 import { appendJournalHistory } from './journal-history-fixture.js';
 import { missionReleaseHistoryEffect } from './mission-release-history-fixture.js';
 
-type InventoryBundle = DecisionEvidenceBundle | FlightEvidenceBundle | SubjectEvidenceBundle;
+type InventoryBundle = FlightEvidenceBundle | SubjectEvidenceBundle;
 
 /** The list a departure pins when no control was in scope. */
 const noControls = {

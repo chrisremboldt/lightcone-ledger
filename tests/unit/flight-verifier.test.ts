@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type {
-  DecisionEvidenceBundle,
   EvidenceEnvelope,
   FlightEvidenceBundle,
   MissionInput,
@@ -53,7 +52,7 @@ const tenant = 'flight-v2-tenant';
 const time = '2026-10-15T14:00:00.000Z';
 const names = ['rendered', 'accepted', 'issuance'] as const;
 
-function seal<T extends FlightFixture | DecisionEvidenceBundle>(bundle: T): T {
+function seal<T extends FlightFixture>(bundle: T): T {
   bundle.manifest.sectionDigests = Object.fromEntries(
     Object.entries(bundle)
       .filter(([name]) => !['format', 'manifest', 'manifestDigest'].includes(name))
@@ -67,7 +66,7 @@ function seal<T extends FlightFixture | DecisionEvidenceBundle>(bundle: T): T {
   bundle.manifestDigest = canonicalDigest(bundle.manifest);
   return bundle;
 }
-function rechain<T extends FlightFixture | DecisionEvidenceBundle>(bundle: T): T {
+function rechain<T extends FlightFixture>(bundle: T): T {
   for (const stream of bundle.streams) {
     let previous = '';
     const rows = bundle.entries.filter(
@@ -236,16 +235,7 @@ function fixture(): FlightFixture {
   };
   return rechain(bundle);
 }
-function legacy(bundle: FlightFixture): DecisionEvidenceBundle {
-  const { basisManifest: _basis, ...sections } = structuredClone(bundle);
-  const { subject: _subject, checkpoint: _checkpoint, ...manifest } = sections.manifest;
-  return seal({
-    ...sections,
-    format: 'ledger.decision-evidence.1',
-    manifest: { ...manifest, format: 'ledger.decision-evidence.1' },
-  });
-}
-function verify(bundle: FlightFixture | DecisionEvidenceBundle) {
+function verify(bundle: FlightFixture) {
   return verifyBundle(bundle, { expectedManifestDigest: bundle.manifestDigest });
 }
 function withCommandLink(): FlightFixture {
@@ -456,7 +446,6 @@ describe('ordinary flight evidence version boundary', () => {
     expect(result.limitations).toContain(
       'Monitoring windows retain reported samples, originals, intake authority and exact referenced records; the control record version and risk acceptance a window cites are safety records outside this export, so those pins are not checked here. This format does not establish current evidence completeness, observed exposure, incident counts, effectiveness rates or operational permission.',
     );
-    expect(() => verify(legacy(bundle))).toThrow('unsupported input event');
     expect(bundle.actor.historicalProfile).toBe('not_retained');
     expect(bundle.basisManifest).toEqual({ status: 'not_retained' });
     const directory = mkdtempSync(join(tmpdir(), 'ledger-monitoring-window-'));
@@ -541,7 +530,6 @@ describe('ordinary flight evidence version boundary', () => {
     expect(bundle.receipts.find((receipt) => receipt.id === 'native-c2-receipt-3')!.inputSubject).toEqual({
       flightId: 'unrelated-native-flight-2',
     });
-    expect(() => verify(legacy(bundle))).toThrow('unsupported input event');
     expect(bundle.actor.historicalProfile).toBe('not_retained');
     expect(bundle.basisManifest).toEqual({ status: 'not_retained' });
     const directory = mkdtempSync(join(tmpdir(), 'ledger-native-baseline-'));
@@ -657,7 +645,6 @@ describe('ordinary flight evidence version boundary', () => {
       result.replays.issuance.output.events.filter((event: { type: string }) => event.type === 'mission.revision'),
     ).toHaveLength(2);
     expect(bundle.receipts[1].inputSubject).toEqual({ flightId: 'unrelated-mission-flight-1' });
-    expect(() => verify(legacy(bundle))).toThrow('unsupported input event');
     const original = structuredClone(bundle);
     const artifact = original.artifacts[0];
     const bytes = Buffer.concat([Buffer.from(' '), Buffer.from(artifact.bytesBase64, 'base64')]);
@@ -695,7 +682,7 @@ describe('ordinary flight evidence version boundary', () => {
     const effect = missionReleaseHistoryEffect(tenant);
     expect(verify(original).limitations.join(' ')).not.toContain('Recorded mission releases');
     const bundle = appendMissionReleaseHistory(structuredClone(original));
-    for (const current of [bundle, legacy(bundle)]) {
+    for (const current of [bundle]) {
       const result = verify(current);
       expect(result.status).toBe('verified');
       expect(result.decisionId).toBe(original.decision.id);
@@ -717,7 +704,7 @@ describe('ordinary flight evidence version boundary', () => {
     const unlisted = appendMissionReleaseHistory(fixture());
     expect(verify(unlisted).limitations).toContain(MISSION_RELEASE_LIMITATION);
     const bundle = appendMissionReleaseV2History(fixture());
-    for (const current of [bundle, legacy(bundle)]) {
+    for (const current of [bundle]) {
       const result = verify(current);
       expect(result.status).toBe('verified');
       expect(result.limitations).toContain(MISSION_RELEASE_LIMITATION);
@@ -782,7 +769,7 @@ describe('ordinary flight evidence version boundary', () => {
     const effect = missionDepartureHistoryEffect(tenant);
     expect(verify(original).limitations.join(' ')).not.toContain('Recorded departure authorizations');
     const bundle = appendMissionDepartureHistory(structuredClone(original));
-    for (const current of [bundle, legacy(bundle)]) {
+    for (const current of [bundle]) {
       const result = verify(current);
       expect(result.status).toBe('verified');
       expect(result.decisionId).toBe(original.decision.id);
@@ -808,7 +795,7 @@ describe('ordinary flight evidence version boundary', () => {
     const effects = missionBriefingHistoryEffects(tenant);
     expect(verify(original).limitations.join(' ')).not.toContain('Mission briefings and acknowledgements');
     const bundle = appendMissionBriefingHistory(structuredClone(original));
-    for (const current of [bundle, legacy(bundle)]) {
+    for (const current of [bundle]) {
       const result = verify(current);
       expect(result.status).toBe('verified');
       expect(result.decisionId).toBe(original.decision.id);
@@ -830,20 +817,17 @@ describe('ordinary flight evidence version boundary', () => {
     expect(bundle.basisManifest).toEqual({ status: 'not_retained' });
     expect(canonicalize(original)).toBe(originalBytes);
   });
-  it('verifies old issued v1 and new flight-v2 bundles with the same pinned inventory offline', () => {
+  it('verifies a flight bundle offline, from a copy of the verifier alone', () => {
     const bundle = fixture();
     expect(verify(bundle)).toMatchObject({
       status: 'verified',
       format: 'ledger.flight-evidence.3',
       subject: { kind: 'flight', id: 'flight-one' },
     });
-    const old = legacy(bundle);
-    expect(verify(old).status).toBe('verified');
-    for (const name of names) expect(verify(bundle).replays[name].output).toEqual(verify(old).replays[name].output);
     const directory = mkdtempSync(join(tmpdir(), 'ledger-flight-v2-'));
     try {
       cpSync(new URL('../../tools/verifier/', import.meta.url), join(directory, 'verifier'), { recursive: true });
-      for (const current of [old, bundle]) {
+      for (const current of [bundle]) {
         const path = join(directory, `${current.format}.json`);
         writeFileSync(path, canonicalize(current));
         const stdout = execFileSync(
@@ -895,8 +879,6 @@ describe('ordinary flight evidence version boundary', () => {
         (event: { type: string }) => event.type === 'command-link.status',
       ),
     ).toHaveLength(2);
-    const old = legacy(bundle);
-    expect(() => verify(old)).toThrow('unsupported input event');
     const mismapped = structuredClone(bundle);
     const artifact = mismapped.artifacts[1];
     const source = JSON.parse(
@@ -1024,20 +1006,22 @@ describe('a flight evidence bundle checked with the journal proof issued beside 
     }
   });
 
-  it('refuses the earlier format name, and a proof beside a bundle made before checkpoints', () => {
+  it('refuses each earlier format name and names the release that reads it', () => {
     const bundle = fixture();
     const earlier = structuredClone(bundle) as unknown as {
       format: string;
       manifest: { format: string };
       manifestDigest: string;
     };
-    earlier.format = earlier.manifest.format = 'ledger.flight-evidence.2';
-    earlier.manifestDigest = canonicalDigest(earlier.manifest);
-    expect(() => verifyBundle(earlier, digest(earlier))).toThrow(/made by an earlier release.*that release’s verifier/);
-    const retained = legacy(bundle);
-    const { proof, keys } = toyExportProof(bundle);
-    expect(code(() => verifyBundle(retained, { ...digest(retained), journal: { proof, keys } }))).toBe(
-      'checkpoint_statement',
-    );
+    for (const name of ['ledger.flight-evidence.2', 'ledger.decision-evidence.1']) {
+      earlier.format = earlier.manifest.format = name;
+      earlier.manifestDigest = canonicalDigest(earlier.manifest);
+      expect(code(() => verifyBundle(earlier, digest(earlier)))).toBe('bundle_format');
+      expect(() => verifyBundle(earlier, digest(earlier)), name).toThrow(
+        /made by an earlier release.*that release’s verifier/,
+      );
+    }
+    earlier.format = earlier.manifest.format = 'ledger.flight-evidence.9';
+    expect(() => verifyBundle(earlier, digest(earlier))).toThrow('Unsupported evidence bundle format');
   });
 });

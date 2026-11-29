@@ -9,12 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../../apps/api/src/index.js';
 import { createPool, MemoryObjectStore } from '../../packages/persistence/src/index.js';
 import { canonicalDigest, canonicalize, entryHash, sha256 } from '../../packages/integrity/src/index.js';
-import type {
-  DecisionEvidenceBundle,
-  EvidenceEnvelope,
-  ExportRecord,
-  FlightEvidenceBundle,
-} from '../../packages/contracts/src/index.js';
+import type { EvidenceEnvelope, ExportRecord, FlightEvidenceBundle } from '../../packages/contracts/src/index.js';
 import { proposedCommandLinkLoss } from '../../packages/contracts/fixtures/demo/v1/proposed.js';
 import { openApiDocument } from '../../packages/contracts/src/openapi.js';
 import { interpretEvidenceCut } from '../../packages/evidence/src/evidence-cut.mjs';
@@ -179,6 +174,8 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('PostgreSQL issued decision
     });
   }
 
+  // The name the last release issued flight bundles under: its records stay listed and downloadable.
+  const EARLIER_FORMAT = 'ledger.flight-evidence.2' as const;
   async function retainedLegacyFixture() {
     const tenantId = tenants[2]!;
     const principalId = `principal-${prefix}-2`;
@@ -320,8 +317,8 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('PostgreSQL issued decision
       maxArtifactBytes: 16 * 1024 * 1024,
       maxBundleBytes: 32 * 1024 * 1024,
     };
-    const manifest: DecisionEvidenceBundle['manifest'] = {
-      format: 'ledger.decision-evidence.1',
+    const manifest = {
+      format: EARLIER_FORMAT,
       exportId: id,
       tenantId,
       scope: 'whole_tenant_prefixes',
@@ -334,7 +331,7 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('PostgreSQL issued decision
       limits,
       sectionDigests: Object.fromEntries(
         Object.entries(sections).map(([name, value]) => [name, canonicalDigest(value)]),
-      ) as DecisionEvidenceBundle['manifest']['sectionDigests'],
+      ) as Record<keyof typeof sections, string>,
       interpretationDigests: {
         rendered: canonicalDigest(interpretations.rendered),
         accepted: canonicalDigest(interpretations.accepted),
@@ -342,7 +339,7 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('PostgreSQL issued decision
       },
       limitations: [],
     };
-    const bundle: DecisionEvidenceBundle = {
+    const bundle = {
       format: manifest.format,
       manifest,
       manifestDigest: canonicalDigest(manifest),
@@ -419,7 +416,7 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('PostgreSQL issued decision
     const objectKey = `${tenantId}/exports/${id}/bundle`;
     await store.putIfAbsent(objectKey, bytes, 'application/json');
     await admin.query(
-      'INSERT INTO export_records(id,tenant_id,decision_id,flight_id,issued_by,issued_at,object_key,bundle_sha256,manifest_digest,byte_length,metadata) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
+      'INSERT INTO export_records(id,tenant_id,decision_id,flight_id,issued_by,issued_at,object_key,bundle_sha256,manifest_digest,byte_length,metadata,format) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',
       [
         id,
         tenantId,
@@ -432,6 +429,7 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('PostgreSQL issued decision
         bundle.manifestDigest,
         bytes.length,
         metadata,
+        EARLIER_FORMAT,
       ],
     );
     const request = { flightId, decisionId, scope: 'whole_tenant_prefixes' };
@@ -442,9 +440,9 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('PostgreSQL issued decision
     return { id, bytes, metadata, request };
   }
 
-  it('serves a retained v1 export and original retry without rewriting its stored metadata or bytes', async () => {
+  it('serves an export of the earlier name and its original retry without rewriting its stored metadata or bytes', async () => {
     const legacy = await retainedLegacyFixture();
-    const record = { ...legacy.metadata, format: 'ledger.decision-evidence.1' };
+    const record = { ...legacy.metadata, format: EARLIER_FORMAT };
     const metadata = await app.inject({ method: 'GET', url: `/v1/exports/${legacy.id}`, headers: headers(2) });
     expect(metadata.statusCode, metadata.body).toBe(200);
     expect(metadata.json().record).toEqual(record);
@@ -452,7 +450,10 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('PostgreSQL issued decision
     expect(content.statusCode, content.body).toBe(200);
     expect(content.headers['x-evidence-format']).toBe(record.format);
     expect(content.rawPayload).toEqual(legacy.bytes);
-    expect(verifyBundle(content.json(), { expectedManifestDigest: record.manifestDigest }).status).toBe('verified');
+    // This release's verifier reads one version: the earlier name is checked with the release that made it.
+    expect(() => verifyBundle(content.json(), { expectedManifestDigest: record.manifestDigest })).toThrow(
+      /made by an earlier release.*that release’s verifier/,
+    );
     // A bundle issued under an earlier name was made before Ledger signed checkpoints: it has no proof.
     const proof = await app.inject({
       method: 'GET',

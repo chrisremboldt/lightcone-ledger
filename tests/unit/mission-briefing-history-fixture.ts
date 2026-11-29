@@ -1,5 +1,4 @@
 import type {
-  DecisionEvidenceBundle,
   EvidenceEnvelope,
   FlightEvidenceBundle,
   SubjectEvidenceBundle,
@@ -13,7 +12,7 @@ import {
 import { appendJournalHistory } from './journal-history-fixture.js';
 import { missionReleaseHistoryEffect } from './mission-release-history-fixture.js';
 
-type InventoryBundle = DecisionEvidenceBundle | FlightEvidenceBundle | SubjectEvidenceBundle;
+type InventoryBundle = FlightEvidenceBundle | SubjectEvidenceBundle;
 
 export function missionBriefingHistoryEffects(tenantId: string): EvidenceEnvelope[] {
   const { id: briefingId, recordedAt: briefingTime, ...briefing } = missionBriefingRecord;

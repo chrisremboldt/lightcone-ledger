@@ -1,6 +1,6 @@
 # Decision evidence verifier
 
-Verifies retained `ledger.decision-evidence.1` flight bundles, `ledger.flight-evidence.3` flight bundles, and `ledger.subject-evidence.3` organization-review bundles offline. A bundle named `ledger.flight-evidence.2` or `ledger.subject-evidence.2`, or a safety export named `ledger.sms-export.1`, was made by release 0.2.0 or earlier and is checked with that release's verifier; this one refuses it and says so. Needs only Node 24; it imports no Ledger packages and never runs code from the bundle.
+Verifies `ledger.flight-evidence.3` flight bundles and `ledger.subject-evidence.3` organization-review bundles offline. A bundle named `ledger.decision-evidence.1`, `ledger.flight-evidence.2` or `ledger.subject-evidence.2`, or a safety export named `ledger.sms-export.1`, was made by release 0.2.0 or earlier and is checked with that release's verifier; this one refuses it and says so. Needs only Node 24; it imports no Ledger packages and never runs code from the bundle.
 
 ```sh
 node tools/verifier/cli.mjs bundle.json \
@@ -10,7 +10,7 @@ node tools/verifier/cli.mjs bundle.json \
 
 It checks the manifest digest against the one you saved separately, every hash chain and original byte, tenant boundaries, and the decision's links, then rebuilds the rendered, accepted and issuance cuts from the journal into `--rebuild-dir`.
 
-Both v2 formats explicitly verify typed command-link receipts against their original synthetic source JSON, including receipts for unrelated flights. V1 keeps its original six receipt kinds. Flight v2 verifies the concrete flight target and explicitly unretained historical authority/basis evidence; it does not replay evaluator semantics or rebuild a historical browser display.
+Both formats explicitly verify typed command-link receipts against their original synthetic source JSON, including receipts for unrelated flights. The flight format verifies the concrete flight target and explicitly unretained historical authority/basis evidence; it does not replay evaluator semantics or rebuild a historical browser display.
 
 Exit codes: `0` verified, `1` failed, `2` integrity verified but reconstruction unavailable. `evidence-cut.1.mjs` is a pinned interpreter: its hash is committed in issued bundles, so never edit or reformat it.
 

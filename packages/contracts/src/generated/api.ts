@@ -45338,7 +45338,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         records: {
-                            format: "ledger.decision-evidence.1" | "ledger.flight-evidence.2" | "ledger.flight-evidence.3";
+                            format: "ledger.flight-evidence.2" | "ledger.flight-evidence.3";
                             id: string;
                             tenantId: string;
                             flightId: string;
@@ -45575,7 +45575,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         record: {
-                            format: "ledger.decision-evidence.1" | "ledger.flight-evidence.2" | "ledger.flight-evidence.3";
+                            format: "ledger.flight-evidence.2" | "ledger.flight-evidence.3";
                             id: string;
                             tenantId: string;
                             flightId: string;
@@ -51494,7 +51494,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         record: {
-                            format: "ledger.decision-evidence.1" | "ledger.flight-evidence.2" | "ledger.flight-evidence.3";
+                            format: "ledger.flight-evidence.2" | "ledger.flight-evidence.3";
                             id: string;
                             tenantId: string;
                             flightId: string;
@@ -51712,113 +51712,15 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Immutable complete JSON bundle bytes. The explicit format selects verification; bundles stored under an earlier format name stay unchanged and are checked with the verifier of the release that made them. X-Content-SHA256 hashes these bytes and X-Manifest-SHA256 is the canonical manifest anchor. */
+            /** @description Immutable complete JSON bundle bytes. The explicit format selects verification; a bundle stored under the earlier format name stays unchanged and is checked with the verifier of the release that made it. X-Content-SHA256 hashes these bytes and X-Manifest-SHA256 is the canonical manifest anchor. */
             200: {
                 headers: {
-                    /** @description The format of the retained bytes, including legacy downloads. */
-                    "X-Evidence-Format"?: "ledger.decision-evidence.1" | "ledger.flight-evidence.2" | "ledger.flight-evidence.3";
+                    /** @description The format of the retained bytes, including a download of the earlier name. */
+                    "X-Evidence-Format"?: "ledger.flight-evidence.2" | "ledger.flight-evidence.3";
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        /** @constant */
-                        format: "ledger.decision-evidence.1";
-                        manifest: {
-                            [key: string]: unknown;
-                        };
-                        manifestDigest: string;
-                        streams: {
-                            [key: string]: unknown;
-                        }[];
-                        entries: {
-                            canonicalEnvelope: string;
-                            envelopeDigest: string;
-                            previousHash: string;
-                            entryHash: string;
-                            encodingVersion: string;
-                        }[];
-                        receipts: {
-                            [key: string]: unknown;
-                        }[];
-                        artifacts: {
-                            tenantId: string;
-                            id: string;
-                            sha256: string;
-                            byteLength: number;
-                            contentType: string;
-                            bytesBase64: string;
-                        }[];
-                        decision: {
-                            id: string;
-                            flightId: string;
-                            actorId: string;
-                            kind: string;
-                            note: string;
-                            /** Format: date-time */
-                            recordedAt: string;
-                            renderedInputCut: {
-                                streams: {
-                                    [key: string]: number;
-                                };
-                                basisRevision?: number;
-                                principalRevision?: number;
-                            };
-                            acceptedInputCut: {
-                                streams: {
-                                    [key: string]: number;
-                                };
-                                basisRevision?: number;
-                                principalRevision?: number;
-                            };
-                            acceptedBasisRevision: number;
-                        };
-                        actor: {
-                            id: string;
-                            authorityRevision: number | null;
-                            /** @constant */
-                            historicalProfile: "not_retained";
-                        };
-                        cuts: {
-                            rendered: {
-                                streams: {
-                                    [key: string]: number;
-                                };
-                                basisRevision?: number;
-                                principalRevision?: number;
-                            };
-                            accepted: {
-                                streams: {
-                                    [key: string]: number;
-                                };
-                                basisRevision?: number;
-                                principalRevision?: number;
-                            };
-                            issuance: {
-                                streams: {
-                                    [key: string]: number;
-                                };
-                                basisRevision?: number;
-                                principalRevision?: number;
-                            };
-                        };
-                        snapshot: {
-                            [key: string]: unknown;
-                        };
-                        interpreter: {
-                            [key: string]: unknown;
-                        };
-                        interpretations: {
-                            rendered: {
-                                [key: string]: unknown;
-                            };
-                            accepted: {
-                                [key: string]: unknown;
-                            };
-                            issuance: {
-                                [key: string]: unknown;
-                            };
-                        };
-                    } | {
                         /** @constant */
                         format: "ledger.flight-evidence.3";
                         manifest: {
