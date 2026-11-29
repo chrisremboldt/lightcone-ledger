@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { LedgerClient } from '@ledger/contracts/client';
 import type {
   LinkSafetyReport,
+  ReportFormQuestions,
   SafetyReportReceipt,
   SafetyReportStatus,
   SignedInSafetyReport,
@@ -11,6 +12,8 @@ import { Button, Notice } from '@ledger/ui';
 import { plainError } from './sms-labels.js';
 import { OutboxSummary, useOutbox } from './DeviceOutbox.js';
 import type { OutboxEntry } from './outbox.js';
+import { QuestionFields } from './ReportQuestions.js';
+import { answeredFields, anyAnswered, noQuestions, valuesFor, type QuestionValues } from './report-questions.js';
 
 // Submitting a safety report: from any screen when signed in, and from the reporting link's page without signing in.
 // What each keeps is in docs/design/report-submission.md; what the forms say here must stay true to it.
@@ -20,8 +23,10 @@ interface Draft {
   occurredAt: string;
   where: string;
   contact: string;
+  /** Answers to the organization's questions, by question id. */
+  answers?: QuestionValues;
 }
-const blank = (): Draft => ({ whatWasSeen: '', occurredAt: '', where: '', contact: '' });
+const blank = (): Draft => ({ whatWasSeen: '', occurredAt: '', where: '', contact: '', answers: {} });
 
 /** What a signed-in person has typed and not sent. It is kept in memory while the page is open, never in storage. */
 export interface SignedInReportDraft extends Draft {
@@ -29,16 +34,27 @@ export interface SignedInReportDraft extends Draft {
 }
 export const blankSignedInReport = (): SignedInReportDraft => ({ ...blank(), named: false });
 export const reportDraftStarted = (draft: SignedInReportDraft): boolean =>
-  Boolean(draft.whatWasSeen.trim() || draft.occurredAt || draft.where.trim() || draft.contact.trim() || draft.named);
+  Boolean(
+    draft.whatWasSeen.trim() ||
+    draft.occurredAt ||
+    draft.where.trim() ||
+    draft.contact.trim() ||
+    draft.named ||
+    anyAnswered(draft.answers),
+  );
 
-/** The report's fields as the API takes them. The time is read on the reporter's own device. */
-function reportFields(draft: Draft): Omit<SignedInSafetyReport, 'named'> {
+/**
+ * The report's fields as the API takes them, with the answers to the questions shown. The time is read on the
+ * reporter's own device. With no question answered it is exactly the report it was before there were questions.
+ */
+function reportFields(draft: Draft, form: ReportFormQuestions): Omit<SignedInSafetyReport, 'named'> {
   const occurred = draft.occurredAt ? new Date(draft.occurredAt) : undefined;
   return {
     whatWasSeen: draft.whatWasSeen.trim(),
     ...(occurred && Number.isFinite(occurred.getTime()) ? { occurredAt: occurred.toISOString() } : {}),
     ...(draft.where.trim() ? { where: draft.where.trim() } : {}),
     ...(draft.contact.trim() ? { contact: draft.contact.trim() } : {}),
+    ...answeredFields(form, draft.answers ?? {}),
   };
 }
 
@@ -46,11 +62,13 @@ function ReportFields({
   draft,
   onChange,
   idPrefix,
+  questions,
   children,
 }: {
   draft: Draft;
   onChange: (draft: Draft) => void;
   idPrefix: string;
+  questions: ReportFormQuestions;
   children?: ReactNode;
 }) {
   const set = (field: keyof Draft) => (event: { target: { value: string } }) =>
@@ -72,6 +90,12 @@ function ReportFields({
       <label htmlFor={`${idPrefix}-where`}>Where it happened (optional)</label>
       <input id={`${idPrefix}-where`} value={draft.where} onChange={set('where')} maxLength={200} />
       <p className="safety-form-note">A site, an aircraft or a place people know. Never coordinates.</p>
+      <QuestionFields
+        questions={questions.questions}
+        values={draft.answers ?? {}}
+        onChange={(answers) => onChange({ ...draft, answers })}
+        idPrefix={idPrefix}
+      />
       {children}
       <label htmlFor={`${idPrefix}-contact`}>A way to reach you (optional)</label>
       <input id={`${idPrefix}-contact`} value={draft.contact} onChange={set('contact')} maxLength={200} />
@@ -124,11 +148,17 @@ export function SubmitReportDialog({
   draft,
   onDraft,
   onClose,
+  questions,
 }: {
   client: LedgerClient;
   draft: SignedInReportDraft;
   onDraft: (draft: SignedInReportDraft) => void;
   onClose: () => void;
+  /**
+   * The organization's questions, read once after sign-in and held in the page's memory. Opening this dialog sends no
+   * request: one made here would sit in a request log beside the report's time.
+   */
+  questions: ReportFormQuestions;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [resumed] = useState(() => reportDraftStarted(draft));
@@ -157,8 +187,9 @@ export function SubmitReportDialog({
     const { entry, outcome } = await kept.save(
       (writtenAt) => ({
         kind: 'report',
-        report: { ...reportFields(typed), named: typed.named, writtenAt },
-        draft: typed,
+        report: { ...reportFields(typed, questions), named: typed.named, writtenAt },
+        // Kept to correct the entry if Ledger refuses it: the answers, and the questions as they were shown.
+        draft: { ...typed, ...(questions.questions.length ? { questions } : {}) },
       }),
       revising ?? undefined,
     );
@@ -183,7 +214,7 @@ export function SubmitReportDialog({
     setFailure(null);
     try {
       if (outbox) return await keepAndSend(outbox);
-      const body: SignedInSafetyReport = { ...reportFields(draft), named: draft.named };
+      const body: SignedInSafetyReport = { ...reportFields(draft, questions), named: draft.named };
       const answer = await client.request<SafetyReportReceipt>('/v1/safety-reports', {
         method: 'POST',
         body: JSON.stringify(body),
@@ -243,6 +274,7 @@ export function SubmitReportDialog({
             draft={draft}
             onChange={(fields) => onDraft({ ...draft, ...fields })}
             idPrefix="signed-in-report"
+            questions={questions}
           >
             <label className="safety-report-named">
               <input
@@ -276,7 +308,9 @@ export function SubmitReportDialog({
             kind="report"
             onCorrect={(entry) => {
               if (entry.content.kind !== 'report') return;
-              onDraft({ ...entry.content.draft });
+              // The answers that still answer a question the form shows now; the kept questions are not shown again.
+              const { questions: _shown, answers, ...typed } = entry.content.draft;
+              onDraft({ ...typed, answers: valuesFor(questions.questions, answers) });
               setRevising(entry);
               setFailure(entry.state.status === 'refused' ? entry.state.reasons.join(' ') : null);
             }}
@@ -343,13 +377,32 @@ export function PublicReportPage({ apiUrl }: { apiUrl: string }) {
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<SafetyReportReceipt['receipt'] | null>(null);
+  // The organization's questions: the one thing this page reads before a report is sent. The token goes in the body.
+  // A link that is not in use, or no connection, shows the form without questions; sending then says what is wrong.
+  const [questions, setQuestions] = useState<ReportFormQuestions>(noQuestions);
+  useEffect(() => {
+    if (!token) return;
+    let current = true;
+    client
+      .request<ReportFormQuestions>('/v1/safety-report-links/form', {
+        method: 'POST',
+        body: JSON.stringify({ token }),
+      })
+      .then(
+        (form) => current && setQuestions(form),
+        () => undefined,
+      );
+    return () => {
+      current = false;
+    };
+  }, [client, token]);
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!token) return;
     setPending(true);
     setFailure(null);
     try {
-      const body: LinkSafetyReport = { ...reportFields(draft), token };
+      const body: LinkSafetyReport = { ...reportFields(draft, questions), token };
       const answer = await client.request<SafetyReportReceipt>('/v1/safety-report-links/submissions', {
         method: 'POST',
         body: JSON.stringify(body),
@@ -377,7 +430,7 @@ export function PublicReportPage({ apiUrl }: { apiUrl: string }) {
             You do not sign in, and Ledger keeps no account, address or browser details with what you send. Only the
             people your organization has cleared to read safety reports can read it.
           </p>
-          <ReportFields draft={draft} onChange={setDraft} idPrefix="link-report" />
+          <ReportFields draft={draft} onChange={setDraft} idPrefix="link-report" questions={questions} />
           {failure && (
             <Notice tone="alert" title="The report was not sent">
               {failure}

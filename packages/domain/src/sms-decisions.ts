@@ -10,6 +10,7 @@ import {
   type ReauthenticationEvidence,
   type RiskAuthority,
   type RiskMatrixBody,
+  type ReportFormBody,
   type SignedContent,
   type SmsAcceptanceOutcome,
   type SmsAssessmentOutcome,
@@ -19,6 +20,8 @@ import {
   type SmsMatrixAdoptionOutcome,
   type SmsDocumentReviewOutcome,
   type SmsStatusOutcome,
+  REPORT_FORM_ADOPTION_NOTICE,
+  reportFormIdsDropped,
   revisionWords,
 } from '@ledger/contracts';
 import { canonicalDigest, canonicalize } from '@ledger/integrity';
@@ -46,6 +49,7 @@ import { organization } from './adoptions.js';
 import { lockRecordsOnFile, recordsOnFileScope, refreshRecordsOnFile } from './records-on-file.js';
 import { noticeSmsDecision } from './notice-events.js';
 import { prepareActionCheck, prepareActionClose } from './sms-assurance.js';
+import { adoptedReportForm } from './report-classification.js';
 
 export type Reauthenticate = () => Promise<ReauthenticationEvidence>;
 
@@ -338,6 +342,7 @@ export function adoptionContent(
       },
     );
   if (record.kind === 'assurance') return assuranceSigningContent(signer, record, version, attachments);
+  if (record.kind === 'report_form') return reportFormSigningContent(signer, record, version, attachments);
   const matrix = record.kind === 'risk_matrix' ? (version.body as RiskMatrixBody) : undefined;
   const document = record.kind === 'document' ? (version.body as DocumentBody) : undefined;
   const revision = revisionWords(document?.revisionLabel, version.version_number);
@@ -395,6 +400,59 @@ export function adoptionContent(
                 ...(document!.text ? { text: document!.text } : {}),
               },
             }),
+        attachments: attachments.map(({ label, sha256, confidentiality }) => ({ label, sha256, confidentiality })),
+      },
+    },
+  };
+}
+
+/**
+ * Content a person signs to adopt a report form: the exact words of every classification and question, and the
+ * statement that people who open a reporting link will see the questions.
+ */
+function reportFormSigningContent(
+  signer: AuthContext,
+  record: SmsRecordRow,
+  version: SmsVersionRow,
+  attachments: AttachmentDigest[],
+): SigningContext {
+  const form = version.body as unknown as ReportFormBody;
+  const counted = (count: number, one: string) => `${count} ${count === 1 ? one : `${one}s`}`;
+  const intent =
+    `I, ${signer.name}, adopt version ${version.version_number} of “${version.title}” as this organization’s safety ` +
+    `report form, with ${counted(form.classifications.length, 'classification')} and ` +
+    `${counted(form.questions.length, 'question')}. ${REPORT_FORM_ADOPTION_NOTICE}`;
+  return {
+    satisfyingCapability: 'sms:adopt',
+    checkedCapabilities: ['decision:write', 'sms:adopt'],
+    content: {
+      version: 'sms.signed-content.1',
+      meaning: 'report-form.adopt',
+      intent,
+      tenantId: signer.tenantId,
+      subject: { id: record.id, kind: record.kind, revision: Number(record.revision), title: version.title },
+      signer: { id: signer.id, name: signer.name },
+      bindings: [
+        {
+          kind: 'record_version',
+          recordId: record.id,
+          versionNumber: version.version_number,
+          bodyDigest: version.body_digest,
+        },
+        ...attachments.map((attachment) => ({
+          kind: 'attachment' as const,
+          attachmentId: attachment.id,
+          sha256: attachment.sha256,
+        })),
+      ],
+      statement: {
+        title: version.title,
+        versionNumber: version.version_number,
+        reportForm: {
+          notice: REPORT_FORM_ADOPTION_NOTICE,
+          classifications: form.classifications,
+          questions: form.questions,
+        },
         attachments: attachments.map(({ label, sha256, confidentiality }) => ({ label, sha256, confidentiality })),
       },
     },
@@ -512,6 +570,18 @@ export async function adoptionContext(
         throw new DomainError(409, 'document_files_changed', 'The reviewed files no longer match');
       return adoptionContent(signer, record, version, files, review);
     }
+  }
+  if (record.kind === 'report_form') {
+    // An id the form in force lists is never removed, so that what reports and counts name stays named.
+    const inForce = await adoptedReportForm(client, record.tenant_id);
+    const dropped = inForce ? reportFormIdsDropped(inForce.body, version.body as unknown as ReportFormBody) : [];
+    if (dropped.length)
+      throw new DomainError(
+        409,
+        'report_form_ids_dropped',
+        `This version leaves out ${dropped.join(', ')}, which the report form in force lists. Nothing it lists is removed: mark it retired instead`,
+        { dropped },
+      );
   }
   return adoptionContent(signer, record, version, await attachmentDigests(client, record));
 }
@@ -679,6 +749,7 @@ export async function acceptSmsDecision(
     authority = authoritySnapshot(actor, ['decision:write', 'sms:write']);
   } else if (
     decision.kind === 'matrix.adopt' ||
+    decision.kind === 'report-form.adopt' ||
     decision.kind === 'document.adopt' ||
     decision.kind === 'assurance.sign'
   ) {
@@ -697,9 +768,11 @@ export async function acceptSmsDecision(
     outcome =
       decision.kind === 'matrix.adopt'
         ? { matrix: reference, attachments }
-        : decision.kind === 'assurance.sign'
-          ? { assurance: reference, attachments }
-          : { document: reference, attachments, ...(review ? { reviewId: review.id } : {}) };
+        : decision.kind === 'report-form.adopt'
+          ? { form: reference, attachments }
+          : decision.kind === 'assurance.sign'
+            ? { assurance: reference, attachments }
+            : { document: reference, attachments, ...(review ? { reviewId: review.id } : {}) };
     status = decision.kind === 'assurance.sign' ? 'signed' : 'adopted';
     authority = authoritySnapshot(actor, context.checkedCapabilities, context.satisfyingCapability);
   } else {

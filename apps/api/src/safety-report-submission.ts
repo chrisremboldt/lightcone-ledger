@@ -1,20 +1,28 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import {
   LinkSafetyReportSchema,
+  ReportClassifySchema,
+  ReportLinkFormRequestSchema,
   SAFETY_REPORT_BODY_LIMIT,
   SafetyReportLinkIssueSchema,
   SafetyReportLinkParamsSchema,
   SafetyReportReceiptQuerySchema,
   SignedInSafetyReportSchema,
   type LinkSafetyReport,
+  type ReportClassify,
+  type ReportLinkFormRequest,
   type SafetyReportLinkIssue,
   type SafetyReportReceiptQuery,
   type SignedInSafetyReport,
 } from '@ledger/contracts';
 import {
+  classifyReport,
   countLinkReport,
+  getReportFormInForce,
   issueReportLink,
   listReportLinks,
+  readClassified,
+  reportFormQuestions,
   reportingChannelId,
   reportLinkForToken,
   revokeReportLink,
@@ -32,10 +40,11 @@ import {
   type PoolClient,
 } from '@ledger/persistence';
 
-/** Routes that take no sign-in: a reporting link's submission and a receipt check. */
+/** Routes that take no sign-in: a reporting link's submission, the questions its page asks, and a receipt check. */
 export const UNAUTHENTICATED_REPORT_PATHS: readonly string[] = [
   '/v1/safety-reports/receipt',
   '/v1/safety-report-links/submissions',
+  '/v1/safety-report-links/form',
 ];
 /** Requests whose log line keeps no address, port or user agent: the report page and every submission route. */
 export const UNATTRIBUTED_PATHS: ReadonlySet<string> = new Set([
@@ -57,6 +66,9 @@ function submitted(
     ...(report.occurredAt ? { occurredAt: report.occurredAt } : {}),
     ...(report.where?.trim() ? { siteReference: report.where.trim() } : {}),
     ...(report.contact?.trim() ? { contact: report.contact.trim() } : {}),
+    // Sent only with answers, so a report without any is keyed and stored exactly as before.
+    ...(report.answers?.length ? { answers: report.answers } : {}),
+    ...(report.answers?.length && report.questionsDigest ? { questionsDigest: report.questionsDigest } : {}),
     channel,
   };
 }
@@ -158,6 +170,64 @@ export function registerSafetyReportRoutes(
     async (request, reply) => {
       const status = await bounded(() => safetyReportStatus(pool, request.body.code));
       return reply.headers(noStore).send(status);
+    },
+  );
+
+  // The questions the link's page asks, and nothing else. It writes no row and does not count against the link's hour;
+  // an unknown, expired or revoked link gets the submission's own answer. Read as the reporting channel, inside the
+  // organization's scope.
+  app.post<{ Body: ReportLinkFormRequest }>(
+    '/v1/safety-report-links/form',
+    { schema: { body: ReportLinkFormRequestSchema }, bodyLimit: SAFETY_REPORT_BODY_LIMIT },
+    async (request, reply) => {
+      const form = await bounded(async () => {
+        const link = await reportLinkForToken(pool, request.body.token);
+        return asChannel(link.tenantId, (client, channel) => reportFormQuestions(client, channel.tenantId));
+      });
+      return reply.headers(noStore).send(form);
+    },
+  );
+
+  // The same questions for a signed-in person. The web app reads them once after sign-in, for everyone, and never when
+  // the form is opened: a request beside a report's time would say who was about to send one.
+  app.get('/v1/safety-reports/form', async (request, reply) => {
+    const form = await withScope(
+      pool,
+      principal(request),
+      (client, who) => reportFormQuestions(client, who.tenantId),
+      undefined,
+      true,
+    );
+    return reply.headers(noStore).send(form);
+  });
+
+  app.get('/v1/sms/report-form', async (request, reply) => {
+    const form = await withScope(pool, principal(request), getReportFormInForce, undefined, true);
+    return reply.headers(noStore).send(form);
+  });
+
+  app.post<{ Params: { id: string }; Body: ReportClassify }>(
+    '/v1/sms/records/:id/classifications',
+    { schema: { params: SafetyReportLinkParamsSchema, body: ReportClassifySchema } },
+    async (request, reply) => {
+      const classified = await withScope(pool, principal(request), async (client, who) => {
+        const accepted = await idempotent(
+          client,
+          who,
+          '/v1/sms/records/classifications',
+          key(request),
+          // The key's row keeps a digest of the key and the request together, as a keyed report's does: never a
+          // classification's id or the note.
+          { key: key(request), recordId: request.params.id, classification: request.body },
+          async () => {
+            const value = await classifyReport(client, who, request.params.id, request.body);
+            return { id: value.classification.id, value };
+          },
+          (id) => readClassified(client, who.tenantId, id),
+        );
+        return accepted.value;
+      });
+      return reply.code(201).headers(noStore).send(classified);
     },
   );
 

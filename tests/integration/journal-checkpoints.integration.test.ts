@@ -47,6 +47,15 @@ import { readZip, verifyRecordProduction } from '../../tools/verifier/record-pro
 import { startTimestampAuthority, type TimestampAuthority } from '../timestamp-authority.js';
 import { toySigner } from '../unit/journal-proof-fixture.js';
 import { coverageTenant, trainingRecords, type CoverageTenant } from './coverage-tenant.js';
+import {
+  addLinks,
+  classifierCapabilities,
+  distinctWords,
+  fileClassifiedReport,
+  hazardFromReport,
+  wordsFound,
+  type Send,
+} from './report-classification-fixtures.js';
 import { settleOwnedWork } from './worker-queue.js';
 
 const ORIGIN = 'ledger.example.org';
@@ -831,6 +840,127 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('signed checkpoints of the 
     );
     expect(beyond.statusCode).toBe(400);
     expect(beyond.json().error.message).toMatch(/holds \d+ entries/);
+  });
+
+  it('carries nothing of a report’s answers, its classification or the report form in a finding packet, a safety export, their journal proofs or a checkpoint', async () => {
+    // A report form in force, a report with every question answered, and a classification with a note.
+    const words = distinctWords(randomUUID().slice(0, 8));
+    const person: AuthContext = {
+      id: `${a.tenantId}:classifier`,
+      tenantId: a.tenantId,
+      name: 'Rowan Example',
+      kind: 'human',
+      capabilities: classifierCapabilities,
+      revision: 1,
+    };
+    await a.admin.query('INSERT INTO principals(id,tenant_id,name,kind,capabilities) VALUES($1,$2,$3,$4,$5)', [
+      person.id,
+      person.tenantId,
+      person.name,
+      'human',
+      person.capabilities,
+    ]);
+    await a.admin.query('INSERT INTO api_credentials(token_hash,principal_id) VALUES($1,$2)', [
+      sha256(`ledger-dev-${person.id}`),
+      person.id,
+    ]);
+    const send: Send = (method, url, payload, headers) => a.call(person, method, url, payload, headers);
+    const filed = await fileClassifiedReport(send, `ledger-dev-${person.id}`, person.id, words);
+    const digest = (
+      await a.admin.query<{ content_digest: string }>(
+        'SELECT content_digest FROM sms_restricted_record_versions WHERE tenant_id=$1 AND record_id=$2',
+        [a.tenantId, filed.reportId],
+      )
+    ).rows[0]!.content_digest;
+
+    // A hazard raised from the report cites it; the hazard promoted from the finding is linked to the report too.
+    const cited = await hazardFromReport(send, person.id, filed.reportId, 'Link lost behind the ridge');
+    const pilot = `${a.prefix}-PILOT-AVERY`;
+    const query = `subjectKind=person&subjectId=${encodeURIComponent(pilot)}&subjectScope=source&sourceId=${a.sourceId}`;
+    const found = (
+      (await a.call(a.actor, 'GET', `/v1/findings?${query}`)).json() as SubjectFindingListResponse
+    ).findings.find((item) => item.ruleId === 'ledger.part107.107.12.b')!;
+    const shown = (await send('GET', `/v1/sms/findings/${encodeURIComponent(found.id)}/promotion`)).json();
+    const promoted = await send('POST', '/v1/commands', {
+      kind: 'sms.record.open',
+      record: {
+        kind: 'hazard',
+        schema: 'sms.hazard.1',
+        title: 'Certificate not current',
+        ownerId: person.id,
+        body: {
+          description: 'A fictional hazard raised from a finding.',
+          consequence: 'A fictional consequence.',
+          source: { kind: 'finding' },
+        },
+      },
+      origin: {
+        kind: 'finding',
+        findingId: found.id,
+        evaluationId: shown.origin.evaluationId,
+        expectedDependencyBasis: shown.basis.dependencyBasis,
+      },
+    });
+    expect(promoted.statusCode, promoted.body).toBe(201);
+    const promotedId = promoted.json().command.subject.id as string;
+    await addLinks(send, promotedId, [{ relation: 'cites', target: { kind: 'sms_record', id: filed.reportId } }]);
+    await a.settle();
+
+    // The finding packet, whose hazard cites the report, and a safety export of the hazard raised from the report.
+    const issued = await a.call(a.actor, 'POST', '/v1/finding-packets', { findingId: found.id });
+    expect(issued.statusCode, issued.body).toBe(201);
+    const packet = issued.json().record as FindingPacketRecord;
+    const exported = await send('POST', '/v1/sms/exports', { recordId: cited });
+    expect(exported.statusCode, exported.body).toBe(201);
+    const safety = exported.json().export as { id: string };
+    await pass(a);
+    const bytes = async (url: string, by = send) => {
+      const response = await by('GET', url);
+      expect(response.statusCode, `${url}: ${response.body.slice(0, 200)}`).toBe(200);
+      return response.body;
+    };
+    const searched: Record<string, string> = {
+      'the finding packet': await bytes(`/v1/finding-packets/${packet.id}/content`),
+      'the finding packet’s record': JSON.stringify(packet),
+      'the finding packet’s journal proof': await bytes(`/v1/finding-packets/${packet.id}/journal-proof`),
+      'the safety export': await bytes(`/v1/sms/exports/${safety.id}/content`),
+      'the safety export’s reading copy': await bytes(`/v1/sms/exports/${safety.id}/packet`),
+      'the safety export’s journal proof': await bytes(`/v1/sms/exports/${safety.id}/journal-proof`),
+      'where the checkpoints stand': await bytes('/v1/journal'),
+      'the checkpoints': await bytes('/v1/journal/checkpoints?limit=100'),
+    };
+    const listed = JSON.parse(searched['the checkpoints']!) as JournalCheckpointListResponse;
+    searched['the latest checkpoint'] = await bytes(`/v1/journal/checkpoints/${listed.checkpoints[0]!.id}`);
+    // Both proofs are of entries under a signed checkpoint, so they carry journal entries to search.
+    for (const proof of ['the finding packet’s journal proof', 'the safety export’s journal proof'])
+      expect(JSON.parse(searched[proof]!), proof).toMatchObject({ state: 'ready' });
+    expect(wordsFound(words, searched)).toEqual([]);
+
+    // The packet carries the hazard by its opening, which names the finding and not the report: the link to the
+    // report was recorded later, on the hazard, and no packet of a finding reads it.
+    const carried = JSON.parse(searched['the finding packet']!) as FindingPacket;
+    expect(carried.manifest.decisions.hazards.map((hazard) => hazard.recordId)).toContain(promotedId);
+    for (const where of ['the finding packet', 'the finding packet’s journal proof'])
+      for (const absent of [filed.reportId, filed.formId, digest])
+        expect(searched[where], `${where} holds ${absent}`).not.toContain(absent);
+    // The safety export carries the report as it always has: its register entry, its version with no title, body or
+    // links, and the origin of the hazard that cites it, by id, version and salted digest.
+    const bundle = JSON.parse(searched['the safety export']!) as {
+      records: Record<string, any>[];
+      withheld: unknown[];
+    };
+    const report = bundle.records.find((record) => record.id === filed.reportId)!;
+    expect(report.versions).toEqual([
+      expect.objectContaining({ versionNumber: 1, title: null, body: null, links: null, bodyDigest: digest }),
+    ]);
+    expect(bundle.records.find((record) => record.id === cited)!.origin).toEqual({
+      kind: 'report',
+      recordId: filed.reportId,
+      versionNumber: 1,
+      contentDigest: digest,
+    });
+    expect(bundle.withheld).toEqual([expect.objectContaining({ kind: 'record_body', recordId: filed.reportId })]);
+    expect(bundle.records.map((record) => record.kind).sort()).toEqual(['hazard', 'report']);
   });
 
   it('a deployment with no signing key makes no checkpoints, and every export and read says so', async () => {

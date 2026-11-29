@@ -86,6 +86,7 @@ const KIND: Record<string, string> = {
   report: 'Safety report',
   assurance: 'Safety assurance record',
   risk_matrix: 'Risk matrix',
+  report_form: 'Report form',
   document: 'SMS document',
 };
 const STATUS: Record<string, string> = {
@@ -115,6 +116,7 @@ const DECISION: Record<string, string> = {
   'risk.assess': 'Risk assessed',
   'risk.accept': 'Risk accepted',
   'matrix.adopt': 'Matrix adopted',
+  'report-form.adopt': 'Report form adopted',
   'document.adopt': 'Document adopted',
   'document.review': 'Document reviewed',
   'document.issue': 'Document issued',
@@ -277,6 +279,7 @@ function decisionSummary(decision: PacketDecision): string {
   }
   if (decision.kind === 'risk.accept') return `Accepted ${humanize(String(outcome.level))} residual risk.`;
   if (decision.kind === 'matrix.adopt') return `Adopted version ${outcome.matrix?.versionNumber}.`;
+  if (decision.kind === 'report-form.adopt') return `Adopted version ${outcome.form?.versionNumber}.`;
   if (decision.kind === 'document.adopt') return `Adopted version ${outcome.document?.versionNumber}.`;
   if (decision.kind === 'document.review')
     return `Reviewed version ${outcome.document?.versionNumber} with ${count(outcome.attachments?.length ?? 0, 'file')}.`;

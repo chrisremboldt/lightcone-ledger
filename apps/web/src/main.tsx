@@ -1,7 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { LedgerClient } from '@ledger/contracts/client';
-import { RECORD_LINK_PAGE } from '@ledger/contracts';
+import { RECORD_LINK_PAGE, type ReportFormQuestions } from '@ledger/contracts';
 import { Button, Mark, Spinner } from '@ledger/ui';
 import '@fontsource/open-sans/latin-400.css';
 import '@fontsource/open-sans/latin-600.css';
@@ -35,6 +35,7 @@ import {
 } from './openid-connect.js';
 import { SafetyRecordLink } from './area-controls.js';
 import { blankSignedInReport, PublicReportPage, SubmitReportDialog } from './SafetyReportSubmission.js';
+import { noQuestions } from './report-questions.js';
 import { SharedRecordsPage } from './SharedRecordsPage.js';
 import { safetyDestinationPlace, type FlightLinks, type SafetyDestination } from './safety-navigation.js';
 import { forgetPlaces, goTo, usePlace } from './place.js';
@@ -226,6 +227,11 @@ function Workspace({ account, ...rest }: AppProps & { confirmIdentity?: ConfirmI
   const [reporting, setReporting] = React.useState(false);
   // An unsent report stays here, in memory only, while the page is open: closing the dialog keeps it.
   const [reportDraft, setReportDraft] = React.useState(blankSignedInReport);
+  // The organization's own questions for that report, read once when the person has signed in, whether or not they
+  // ever report, and held in memory only. Nothing is asked when the form is opened. A recorded demonstration, or a
+  // Ledger that cannot be reached, shows the form without questions.
+  const [reportQuestions, setReportQuestions] = React.useState(noQuestions);
+  const questionsAsked = React.useRef(false);
   const noticeClient = React.useMemo(
     () => new LedgerClient(rest.apiUrl, rest.token, appFetch),
     [rest.apiUrl, rest.token],
@@ -249,6 +255,7 @@ function Workspace({ account, ...rest }: AppProps & { confirmIdentity?: ConfirmI
       draft={reportDraft}
       onDraft={setReportDraft}
       onClose={() => setReporting(false)}
+      questions={reportQuestions}
     />
   );
   const [program, setProgram] = React.useState<Program | null>(null);
@@ -267,6 +274,11 @@ function Workspace({ account, ...rest }: AppProps & { confirmIdentity?: ConfirmI
   );
   // Where this person was in each section is theirs alone: forgotten when they leave.
   React.useEffect(() => forgetPlaces, []);
+  React.useEffect(() => {
+    if (questionsAsked.current || demonstration) return;
+    questionsAsked.current = true;
+    client.request<ReportFormQuestions>('/v1/safety-reports/form').then(setReportQuestions, () => undefined);
+  }, [client]);
   React.useEffect(() => {
     let stopped = false;
     client

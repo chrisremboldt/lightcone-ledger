@@ -112,12 +112,21 @@ import {
   ReportIndicatorListSchema,
   ReportMonthQuerySchema,
   ReportPeriodQuerySchema,
+  SafetyReportCountsQuerySchema,
+  SafetyReportCountsSchema,
 } from './reports.js';
+import {
+  ReportClassifiedResponseSchema,
+  ReportClassifySchema,
+  ReportFormInForceResponseSchema,
+  ReportFormQuestionsSchema,
+} from './report-form.js';
 import {
   LinkSafetyReportSchema,
   SafetyReportLinkIssuedSchema,
   SafetyReportLinkIssueSchema,
   SafetyReportLinkListSchema,
+  ReportLinkFormRequestSchema,
   SafetyReportLinkResponseSchema,
   SafetyReportReceiptQuerySchema,
   SafetyReportReceiptSchema,
@@ -750,7 +759,7 @@ const response = (schema: unknown, description = 'Success') => ({
   content: { 'application/json': { schema } },
 });
 const idempotency = { name: 'Idempotency-Key', in: 'header', required: true, schema: { type: 'string', minLength: 1 } };
-const signedDecisionWords = 'risk.accept, matrix.adopt, document.adopt or assurance.sign';
+const signedDecisionWords = 'risk.accept, matrix.adopt, report-form.adopt, document.adopt or assurance.sign';
 const reauthentication = {
   name: REAUTHENTICATION_HEADER,
   in: 'header',
@@ -1796,6 +1805,15 @@ export const openApiDocument = {
         queryParameters(ReportMonthQuerySchema),
       ),
     },
+    '/v1/reports/safety-reports': {
+      get: operation(
+        'safetyReportsByClassification',
+        SafetyReportCountsSchema,
+        200,
+        undefined,
+        queryParameters(SafetyReportCountsQuerySchema),
+      ),
+    },
     '/v1/coming-due': {
       get: operation('comingDue', ComingDueSchema, 200, undefined, queryParameters(ComingDueQuerySchema)),
     },
@@ -1925,6 +1943,20 @@ export const openApiDocument = {
         ...operation('safetyReportReceiptStatus', SafetyReportStatusSchema, 200, SafetyReportReceiptQuerySchema),
         security: [],
       },
+    },
+    '/v1/safety-report-links/form': {
+      post: {
+        ...operation('safetyReportLinkForm', ReportFormQuestionsSchema, 200, ReportLinkFormRequestSchema),
+        security: [],
+      },
+    },
+    '/v1/safety-reports/form': { get: operation('safetyReportForm', ReportFormQuestionsSchema) },
+    '/v1/sms/report-form': { get: operation('reportFormInForce', ReportFormInForceResponseSchema) },
+    '/v1/sms/records/{id}/classifications': {
+      post: operation('classifySafetyReport', ReportClassifiedResponseSchema, 201, ReportClassifySchema, [
+        identifier('id'),
+        idempotency,
+      ]),
     },
     '/v1/sms/report-links': {
       get: operation('safetyReportLinks', SafetyReportLinkListSchema),

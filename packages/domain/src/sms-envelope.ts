@@ -14,7 +14,7 @@ import {
   type SmsRecordReviseCommand,
   type SubjectBasisManifest,
 } from '@ledger/contracts';
-import { submittedReportChannelValues } from '@ledger/contracts';
+import { reportFormProblems, submittedReportChannelValues } from '@ledger/contracts';
 import { canonicalDigest, canonicalize, sha256 } from '@ledger/integrity';
 import {
   appendEvent,
@@ -31,6 +31,7 @@ import { requireOfferedPurposes } from './document-purposes.js';
 import { lockRecordsOnFile, recordsOnFileScope, refreshRecordsOnFile } from './records-on-file.js';
 import { linkedSubjectIds, prepareHazardOrigin, recordHazardOrigin, requireRevisedSource } from './sms-origins.js';
 import { requireAssuranceDraft } from './sms-assurance.js';
+import { requireRecordedReportAnswers } from './report-classification.js';
 
 interface KindPolicy {
   schema: SmsRecordDraft['schema'];
@@ -39,7 +40,7 @@ interface KindPolicy {
   initialStatus: string;
   writeCapability: string;
   closable: boolean;
-  adoption?: 'matrix.adopt' | 'document.adopt' | 'assurance.sign';
+  adoption?: 'matrix.adopt' | 'document.adopt' | 'assurance.sign' | 'report-form.adopt';
 }
 export const SMS_KINDS: Record<SmsRecordKind, KindPolicy> = {
   hazard: {
@@ -93,6 +94,16 @@ export const SMS_KINDS: Record<SmsRecordKind, KindPolicy> = {
     writeCapability: 'sms:write',
     closable: false,
     adoption: 'assurance.sign',
+  },
+  // The organization's own classifications and questions: its configuration, never a report.
+  report_form: {
+    schema: 'sms.report-form.1',
+    recordClass: 'sms_documentation',
+    confidentiality: ['ordinary'],
+    initialStatus: 'draft',
+    writeCapability: 'sms:configure',
+    closable: false,
+    adoption: 'report-form.adopt',
   },
 };
 
@@ -332,6 +343,10 @@ function validateDraft(draft: SmsRecordDraft): KindPolicy {
     const problems = riskMatrixProblems(draft.body);
     if (problems.length) throw new DomainError(400, 'invalid_risk_matrix', problems[0], { problems });
   }
+  if (draft.kind === 'report_form') {
+    const problems = reportFormProblems(draft.body);
+    if (problems.length) throw new DomainError(400, 'invalid_report_form', problems[0], { problems });
+  }
   if (draft.kind === 'document' && draft.schema === 'sms.document.2' && draft.body.origin === 'received') {
     const source = draft.body.source;
     // A date-only issue date began earliest at UTC+14, so only a date that had not started anywhere is refused.
@@ -521,7 +536,7 @@ export async function openSmsRecord(
       'confidentiality_not_supported',
       sent.record.kind === 'report'
         ? 'A safety report is always restricted to people cleared to read reports.'
-        : 'Hazards, controls, safety assurance records and SMS documentation are ordinary records. Put restricted asset detail in a restricted attachment.',
+        : 'Hazards, controls, safety assurance records, report forms and SMS documentation are ordinary records. Put restricted asset detail in a restricted attachment.',
     );
   if (confidentiality !== 'ordinary')
     requireCapability(principal, confidentialityCapability[confidentiality], restrictedReader[confidentiality]);
@@ -529,6 +544,7 @@ export async function openSmsRecord(
   if (sent.reference !== undefined)
     await requireFreeReference(client, principal.tenantId, sent.record.kind, sent.reference);
   await requireOfferedPurposes(client, principal.tenantId, sent.record);
+  await requireRecordedReportAnswers(client, principal.tenantId, sent.record);
   await requireControlDraft(client, principal.tenantId, sent.record);
   const assuranceLinks = await requireAssuranceDraft(client, principal.tenantId, sent.record);
   const origin =
@@ -642,6 +658,7 @@ export async function reviseSmsRecord(
     );
   await requireOwner(client, principal.tenantId, draft.ownerId);
   await requireRevisedSource(client, principal.tenantId, record.id, draft);
+  await requireRecordedReportAnswers(client, principal.tenantId, draft);
   if (record.kind === 'document')
     await requireOfferedPurposes(
       client,

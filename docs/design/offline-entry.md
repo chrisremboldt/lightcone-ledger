@@ -49,6 +49,17 @@ Each entry carries when it was written, by the device's clock (`writtenAt`), and
 - **A record.** The JSON document the form uploads states `writtenAt` beside the record type. Intake adds one limitation to the record: "Written at T by the clock of the device it was entered on; Ledger does not check that clock." The received time is the record's receipt time, which the record's page shows with the time of day. No field was added to the record body, so no record type or pack digest moved; a JSON file imported by hand may state `writtenAt` too, and the record says the same.
 - **A safety concern.** The report states `writtenAt`, which is kept in the report's protected content as `received.writtenAt` beside `received.receivedAt`, and the report's page shows both. It is protected like the rest of what the reporter wrote.
 
+## The organization's questions on a kept report
+
+An organization may ask questions of its own on the report form (`report-classification.md`). The signed-in form reads them once, when the person signs in, and holds them in the page's memory: they are not kept in storage, the service worker keeps no answer from the API, and opening the form sends no request. So the form shows them without a connection.
+
+- An entry is still the exact bytes to send: the report with its `answers` and the `questionsDigest` it was shown. Its draft, kept so a refused entry can be corrected, holds the answers and the questions as they were shown.
+- The stored format stays `format: 1`: an entry gains two optional fields, and an entry written before there were questions is still a whole report.
+- Every attempt sends the same bytes with the same key. The key's digest covers the answers, so the same key with another answer is refused as a different report.
+- A form changed while an entry waited does not refuse it: Ledger takes answers to any version of the form that was ever adopted.
+- When Ledger has the report, its content, answers and questions included, is deleted from the device first, as before. The list of waiting entries says nothing of an entry's answers.
+- A device never carries a classification, the list of classifications or a count.
+
 The device's clock is never used to place the record in time: a record's time is still the time its fields state, or when Ledger received it.
 
 ## What stays on the device

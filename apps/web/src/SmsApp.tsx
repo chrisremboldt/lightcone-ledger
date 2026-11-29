@@ -23,6 +23,7 @@ import { RegisterMore } from './SmsRegisterTools.js';
 import { FindingHazard, HazardRegister, RecordRow } from './SmsHazards.js';
 import { FirstSteps } from './FirstSteps.js';
 import { IndicatorsAtAlert } from './IndicatorAlerts.js';
+import { ReportsToClassify } from './SmsReportForm.js';
 import { firstStepPlace, type FirstStepTarget } from './first-steps.js';
 import { RiskMatrixForm } from './RiskMatrixForm.js';
 import { mayRecordReports, ReportsRegister } from './SmsReports.js';
@@ -268,12 +269,13 @@ export function SmsApp({ apiUrl, token, report, account, local = false, confirmI
     goTo(shown, { extras: kept });
   };
   const recordScreen = screen.view === 'record' ? screen : null;
-  const onReports = screen.view === 'reports' || recordScreen?.kind === 'report';
+  const onReports =
+    screen.view === 'reports' || recordScreen?.kind === 'report' || recordScreen?.kind === 'report_form';
   const onAssurance = screen.view === 'assurance' || recordScreen?.kind === 'assurance';
   const onDocuments =
     screen.view === 'documents' ||
     screen.view === 'new-matrix' ||
-    (recordScreen !== null && !['hazard', 'report', 'assurance'].includes(recordScreen.kind));
+    (recordScreen !== null && !['hazard', 'report', 'report_form', 'assurance'].includes(recordScreen.kind));
   // An organization that flies keeps its adopted matrix in the program card. Documents appears for whoever may
   // start one, and for everyone once the organization records one.
   const flightReader = Boolean(principal?.capabilities.includes('flight:read'));
@@ -515,7 +517,7 @@ export function SmsApp({ apiUrl, token, report, account, local = false, confirmI
                   view:
                     kind === 'hazard'
                       ? 'register'
-                      : kind === 'report'
+                      : kind === 'report' || kind === 'report_form'
                         ? 'reports'
                         : kind === 'assurance'
                           ? 'assurance'
@@ -742,6 +744,7 @@ function SafetyHome({
           />
         )}
         <IndicatorsAtAlert part={home.attention.indicatorsAtAlert} />
+        <ReportsToClassify part={home.attention.reportsToClassify} />
         <AttentionGroup
           title="Signatures waiting on you"
           description="Risk acceptances within your authority, and documents and safety assurance records waiting for your signature."

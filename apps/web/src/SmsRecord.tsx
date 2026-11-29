@@ -6,6 +6,7 @@ import type {
   DocumentBody,
   HazardBody,
   Principal,
+  ReportFormBody,
   RiskMatrixBody,
   SmsAssessmentOutcome,
   SmsCurrentLink,
@@ -42,6 +43,7 @@ import { MatrixDefinitions, MatrixGrid } from './SmsMatrixGrid.js';
 import { seededOrganization } from './labels.js';
 import { RiskMatrixForm } from './RiskMatrixForm.js';
 import { ReportSections } from './SmsReports.js';
+import { ReportFormEditor, ReportFormSections } from './SmsReportForm.js';
 import { ControlForm, ControlSections, HazardControlsSection } from './SmsControls.js';
 import { ControlDemoSection } from './AvoidanceDemoPanel.js';
 // Control types with their own editors register them on import.
@@ -63,6 +65,7 @@ const registerLabel: Record<SmsRecordKind, string> = {
   report: 'Reports',
   control: 'Hazard register',
   assurance: 'Safety assurance',
+  report_form: 'Reports',
 };
 const recordLabel: Record<SmsRecordKind, string> = {
   hazard: 'Hazard record',
@@ -71,6 +74,7 @@ const recordLabel: Record<SmsRecordKind, string> = {
   report: 'Safety report',
   control: 'Control',
   assurance: 'Safety assurance record',
+  report_form: 'Report form',
 };
 type RailForm = 'assess' | 'control' | DocumentForm | null;
 
@@ -299,7 +303,21 @@ export function SmsRecordView({
               onRecorded={recorded}
             />
           ) : record.kind === 'report' ? (
-            <ReportSections key={record.revision} client={client} detail={detail} />
+            <ReportSections key={record.revision} client={client} detail={detail} principal={principal} />
+          ) : record.kind === 'report_form' ? (
+            <>
+              {form === 'edit' && (
+                <ReportFormEditor
+                  client={client}
+                  principal={principal}
+                  start={detail.current.body as unknown as ReportFormBody}
+                  revising={detail}
+                  onRecorded={recorded}
+                  onCancel={() => setForm(null)}
+                />
+              )}
+              <ReportFormSections detail={detail} />
+            </>
           ) : record.kind === 'assurance' ? (
             <>
               {form === 'edit' && (
@@ -387,7 +405,9 @@ export function SmsRecordView({
               ) : record.kind === 'assurance' ? (
                 <AssuranceNextStep detail={detail} onSign={() => setSigning(meaning)} />
               ) : (
-                record.kind === 'risk_matrix' && <AdoptionNextStep detail={detail} onSign={() => setSigning(meaning)} />
+                (record.kind === 'risk_matrix' || record.kind === 'report_form') && (
+                  <AdoptionNextStep detail={detail} onSign={() => setSigning(meaning)} />
+                )
               )}
               {form === 'assess' && detail.matrix && (
                 <AssessmentForm client={client} detail={detail} onRecorded={recorded} />
@@ -432,6 +452,7 @@ export function SmsRecordView({
                     />
                   ) : (
                     record.kind !== 'risk_matrix' &&
+                    record.kind !== 'report_form' &&
                     record.kind !== 'assurance' && (
                       <RailButton
                         action={detail.actions.close}
@@ -508,11 +529,13 @@ const editLabel: Partial<Record<SmsRecordKind, string>> = {
   control: 'Edit control',
   risk_matrix: 'Revise the matrix',
   assurance: 'Record a new version',
+  report_form: 'Revise the report form',
 };
 const closeLabel: Partial<Record<SmsRecordKind, string>> = { control: 'Withdraw control', report: 'Close report' };
 
 function signingMeaning(kind: SmsRecordKind): SigningMeaning {
   if (kind === 'assurance') return 'assurance.sign';
+  if (kind === 'report_form') return 'report-form.adopt';
   return kind === 'hazard' ? 'risk.accept' : kind === 'risk_matrix' ? 'matrix.adopt' : 'document.adopt';
 }
 

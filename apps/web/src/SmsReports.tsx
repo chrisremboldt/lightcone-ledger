@@ -2,7 +2,9 @@ import { useEffect, useState, type FormEvent } from 'react';
 import type { LedgerClient } from '@ledger/contracts/client';
 import type {
   Principal,
+  ReportAnswer,
   ReportBody,
+  ReportFormInForceResponse,
   SafetyReportLink,
   SafetyReportLinkIssued,
   SafetyReportLinkList,
@@ -11,7 +13,7 @@ import type {
   SmsRecordSummary,
   SmsRegisterResponse,
 } from '@ledger/contracts';
-import { recordedReportChannelValues } from '@ledger/contracts';
+import { offeredQuestions, recordedReportChannelValues } from '@ledger/contracts';
 import { Badge, Button, Notice, Spinner } from '@ledger/ui';
 import { time, timeZoneLabel, timeZoneName } from './format.js';
 import { centralDateTimeInput, documentTime, fromCentralDateTimeInput } from './sms-document-dates.js';
@@ -22,6 +24,9 @@ import { RecordRow } from './SmsHazards.js';
 import { IssuedReportLink } from './ReportLinkPoster.js';
 import { RegisterMore, RegisterTools, useRegisterList } from './SmsRegisterTools.js';
 import { narrowed, registerCount, useRegisterQuery } from './sms-register-query.js';
+import { QuestionFields } from './ReportQuestions.js';
+import { answersOf, type QuestionValues } from './report-questions.js';
+import { ReportClassifications, ReportFormCard, useReportForm } from './SmsReportForm.js';
 
 const channelLabels: Record<ReportBody['received']['channel'], string> = {
   in_person: 'In person',
@@ -60,6 +65,7 @@ export function ReportsRegister({
   onChanged: () => void;
 }) {
   const [query, setQuery] = useRegisterQuery();
+  const reportForm = useReportForm(client);
   const list = useRegisterList(client, 'report', register, query);
   const reports = list.records ?? [];
   return (
@@ -112,10 +118,18 @@ export function ReportsRegister({
         <RecordReportForm
           client={client}
           principal={principal}
+          form={reportForm.shown?.form ?? null}
           onOpened={(id) => {
             onChanged();
             onOpen({ id, kind: 'report' });
           }}
+        />
+        <ReportFormCard
+          client={client}
+          principal={principal}
+          shown={reportForm.shown}
+          failure={reportForm.failure}
+          onOpen={(id) => onOpen({ id, kind: 'report_form' })}
         />
         {principal.capabilities.includes('sms:configure') && (
           <ReportLinks client={client} organization={organizationLabel(principal.tenantId, organizationName)} />
@@ -137,10 +151,36 @@ const blankReport = () => ({
   reporterContact: '',
 });
 
-function reportBody(draft: ReturnType<typeof blankReport>): ReportBody {
+type FormInForce = NonNullable<ReportFormInForceResponse['form']>;
+
+/** The answers a person enters for a report received on paper, in the adopted form's own words, with its version. */
+function recordedAnswers(form: FormInForce | null, values: QuestionValues): Pick<ReportBody, 'form' | 'answers'> {
+  if (!form) return {};
+  const questions = offeredQuestions(form.body);
+  const answers = answersOf(questions, values).map((answer): ReportAnswer => {
+    const question = questions.find((entry) => entry.id === answer.questionId)!;
+    const words = { questionId: question.id, question: question.label };
+    if ('text' in answer) return { ...words, text: answer.text };
+    const choice = question.kind === 'choice' ? question.choices.find((entry) => entry.id === answer.choice)! : null;
+    return { ...words, choice: { id: choice!.id, label: choice!.label } };
+  });
+  return answers.length
+    ? {
+        form: { recordId: form.recordId, versionNumber: form.versionNumber, bodyDigest: form.bodyDigest },
+        answers,
+      }
+    : {};
+}
+
+function reportBody(
+  draft: ReturnType<typeof blankReport>,
+  form: FormInForce | null,
+  answers: QuestionValues,
+): ReportBody {
   const optional = (value: string) => value.trim() || undefined;
   const reporter = optional(draft.reporterName);
   return {
+    ...recordedAnswers(form, answers),
     narrative: draft.narrative.trim(),
     received: {
       channel: draft.channel,
@@ -164,13 +204,17 @@ function reportBody(draft: ReturnType<typeof blankReport>): ReportBody {
 export function RecordReportForm({
   client,
   principal,
+  form,
   onOpened,
 }: {
   client: LedgerClient;
   principal: Principal;
+  /** The report form in force, whose questions a report received on paper may have answered. */
+  form: FormInForce | null;
   onOpened: (id: string) => void;
 }) {
   const [draft, setDraft] = useState(blankReport);
+  const [answers, setAnswers] = useState<QuestionValues>({});
   const command = useCommand(client);
   if (!mayRecordReports(principal))
     return (
@@ -188,7 +232,7 @@ export function RecordReportForm({
     event.preventDefault();
     let body: ReportBody;
     try {
-      body = reportBody(draft);
+      body = reportBody(draft, form, answers);
     } catch (error) {
       command.setFailure(plainError(error));
       return;
@@ -199,6 +243,7 @@ export function RecordReportForm({
     });
     if (!result?.command.subject) return;
     setDraft(blankReport());
+    setAnswers({});
     onOpened(result.command.subject.id);
   }
   return (
@@ -241,6 +286,13 @@ export function RecordReportForm({
       <label htmlFor="report-site">Site or asset reference (optional)</label>
       <input id="report-site" value={draft.siteReference} onChange={set('siteReference')} maxLength={200} />
       <p className="safety-form-note">A reference people use for the place, never coordinates.</p>
+      <QuestionFields
+        questions={form ? offeredQuestions(form.body) : []}
+        values={answers}
+        onChange={setAnswers}
+        idPrefix="recorded-report"
+        readers="Enter the answers the reporter gave. They are kept with the report’s protected content."
+      />
       <fieldset className="sms-new-hazards">
         <legend>Who reported (optional)</legend>
         <label htmlFor="report-reporter">Name</label>
@@ -311,6 +363,12 @@ function ReportContent({ content }: { content: SmsRecordContentResponse }) {
           <dt>Reported by</dt>
           <dd>{[body.reporter?.name ?? 'No name given', body.reporter?.contact].filter(Boolean).join(' · ')}</dd>
         </div>
+        {(body.answers ?? []).map((answer) => (
+          <div key={answer.questionId} data-testid="report-answer">
+            <dt>{answer.question}</dt>
+            <dd>{'choice' in answer ? answer.choice.label : answer.text}</dd>
+          </div>
+        ))}
         <div>
           <dt>Version</dt>
           <dd>{current.versionNumber}</dd>
@@ -321,7 +379,15 @@ function ReportContent({ content }: { content: SmsRecordContentResponse }) {
 }
 
 /** A safety report's page: that it was received, and its protected content for a person cleared to read it. */
-export function ReportSections({ client, detail }: { client: LedgerClient; detail: SmsRecordDetailResponse }) {
+export function ReportSections({
+  client,
+  detail,
+  principal,
+}: {
+  client: LedgerClient;
+  detail: SmsRecordDetailResponse;
+  principal: Pick<Principal, 'capabilities'>;
+}) {
   const [content, setContent] = useState<SmsRecordContentResponse | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
@@ -367,6 +433,16 @@ export function ReportSections({ client, detail }: { client: LedgerClient; detai
         )}
       </section>
       {content && <ReportContent content={content} />}
+      {content?.classifications && (
+        <ReportClassifications
+          key={content.classifications.length}
+          client={client}
+          principal={principal}
+          recordId={detail.record.id}
+          history={content.classifications}
+          onRecorded={() => void read()}
+        />
+      )}
     </>
   );
 }

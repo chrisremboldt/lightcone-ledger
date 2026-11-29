@@ -1803,6 +1803,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/reports/safety-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count safety reports by classification and month
+         * @description Returns, for each month of the period in the organization’s time zone and by when each report was received, how many reports each classification marks by the report’s latest classification record, how many are not classified, and how many were received. A report with two classifications is counted under both. At most 36 months; the twelve that end with the current one unless a period is given. A count is of confidential safety reports: each reading is retained with the reader and the months, there is no download, and no export, notice, summary or program owner’s document carries one. Not cached. Needs `sms:report:read`, by a person.
+         */
+        get: operations["safetyReportsByClassification"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/coming-due": {
         parameters: {
             query?: never;
@@ -2212,7 +2232,7 @@ export interface paths {
         };
         /**
          * Read the restricted content of one safety record
-         * @description Returns the restricted title, body and links of every version of one restricted safety record, and retains a note of each read. The caller must be a person holding the capability for the record’s class: `sms:report:read` for safety reports, `sms:restricted:read` for restricted asset information. Needs `sms:read`.
+         * @description Returns the restricted title, body and links of every version of one restricted safety record and, for a safety report, its classification records, and retains a note of each version and each classification record read. The caller must be a person holding the capability for the record’s class: `sms:report:read` for safety reports, `sms:restricted:read` for restricted asset information. Needs `sms:read`.
          */
         get: operations["smsRecordContent"];
         put?: never;
@@ -2274,7 +2294,7 @@ export interface paths {
         put?: never;
         /**
          * Submit a safety report as a signed-in person
-         * @description Stores a safety report a person sends, with their name on it only if they choose. It is written as the organization’s safety reporting channel, so nothing kept names a person who sent it without their name. Returns a receipt code once. Takes no idempotency key. Private, not cached. Needs any active person of the organization; no permission.
+         * @description Stores a safety report a person sends, with their name on it only if they choose. It is written as the organization’s safety reporting channel, so nothing kept names a person who sent it without their name. It may answer the organization’s own questions, each optional, with the digest the questions came with; the answers are kept in the protected content. Returns a receipt code once. An `Idempotency-Key` header is optional: with one, the same report sent again records nothing new and is answered 409 `safety_report_already_received`, without the receipt code, and another report under the same key is refused with 409 `idempotency_conflict`; without one, a report sent twice is two reports. Private, not cached. Needs any active person of the organization; no permission.
          */
         post: operations["submitSafetyReport"];
         delete?: never;
@@ -2317,6 +2337,86 @@ export interface paths {
          * @description Returns only whether the report a receipt code was given for is received or closed. The code is in the body, never in the path. Private, not cached. Needs no credential; needs the receipt code.
          */
         post: operations["safetyReportReceiptStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/safety-report-links/form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read the questions a reporting link’s page asks
+         * @description Returns the questions the organization’s report form asks now and their digest, and nothing else: no organization name, no link label, no classification and nothing reported. An empty list when no form is in force or it asks none. The link’s token is in the body, never in the path. An unknown, expired or revoked link gets the submission’s own 404. It keeps no row, does not count against the link’s hour, and its request log line has no address or user agent. Private, not cached. Needs no credential; needs a reporting link in force.
+         */
+        post: operations["safetyReportLinkForm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/safety-reports/form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the questions the signed-in report form asks
+         * @description Returns the questions the organization’s report form asks now and their digest; an empty list when it asks none. The web app reads it once after sign-in, for every person, and never when the form is opened. Private, not cached. Needs any signed-in principal of the organization; no permission.
+         */
+        get: operations["safetyReportForm"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sms/report-form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the report form in force
+         * @description Returns the version of the organization’s report form its latest adoption names, with its classifications and questions and who adopted it, or null when none is adopted; and the organization’s report form records, so a person finds the draft. The form is the organization’s configuration, not a report. Needs `sms:read`.
+         */
+        get: operations["reportFormInForce"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sms/records/{id}/classifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Classify a safety report
+         * @description Records which classifications of the report form in force a safety report is marked with, with an optional note: a record of its own beside the report, which is never changed. Changing a classification is another record; one that names none withdraws it. `expectedSequence` is how many classification records the person was shown; if another was recorded since, 409 `stale_basis`. The journal event and the answer hold the report’s id, the sequence and a salted digest, never a classification. What a report is classified as is read only with its content. Needs `sms:report:read` and `sms:write`, by a person.
+         */
+        post: operations["classifySafetyReport"];
         delete?: never;
         options?: never;
         head?: never;
@@ -17442,7 +17542,7 @@ export interface operations {
                                     } | {
                                         /** @constant */
                                         kind: "safety_record";
-                                        recordKind: "hazard" | "risk_matrix" | "document" | "report" | "control" | "assurance";
+                                        recordKind: "hazard" | "risk_matrix" | "document" | "report" | "control" | "assurance" | "report_form";
                                     })[];
                                     /** @description The words that say how long the record is kept, quoted and pinned. Absent when the text states no period. Ledger computes nothing from them and removes nothing. */
                                     retention?: {
@@ -19246,7 +19346,7 @@ export interface operations {
                             } | {
                                 /** @constant */
                                 kind: "safety_record";
-                                recordKind: "hazard" | "risk_matrix" | "document" | "report" | "control" | "assurance";
+                                recordKind: "hazard" | "risk_matrix" | "document" | "report" | "control" | "assurance" | "report_form";
                                 /** @description What a person calls this kind of record. */
                                 title: string;
                                 /** @description What is on file. A count, never a judgment. */
@@ -21159,7 +21259,7 @@ export interface operations {
                                 } | {
                                     /** @constant */
                                     kind: "safety_record";
-                                    recordKind: "hazard" | "risk_matrix" | "document" | "report" | "control" | "assurance";
+                                    recordKind: "hazard" | "risk_matrix" | "document" | "report" | "control" | "assurance" | "report_form";
                                 })[];
                                 /** @description The words that say how long the record is kept, quoted and pinned. Absent when the text states no period. Ledger computes nothing from them and removes nothing. */
                                 retention?: {
@@ -36441,6 +36541,165 @@ export interface operations {
             };
         };
     };
+    safetyReportsByClassification: {
+        parameters: {
+            query?: {
+                from?: string;
+                until?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        period: {
+                            from: string;
+                            until: string;
+                            timeZone: string;
+                        };
+                        months: string[];
+                        /** @description Each classification that marks a report received in the period, by its latest classification record. A report with two classifications is counted under both. */
+                        classifications: {
+                            id: string;
+                            /** @description As the report form in force words it. */
+                            label: string;
+                            /** @description False for a classification the form in force no longer offers. */
+                            offered: boolean;
+                            /** @description One count per month, in the order of months. */
+                            reports: number[];
+                            total: number;
+                        }[];
+                        /** @description Reports no classification record marks, or whose latest record names none, per month. */
+                        unclassified: number[];
+                        /** @description Reports received per month. */
+                        reports: number[];
+                        total: {
+                            reports: number;
+                            unclassified: number;
+                        };
+                        /** Format: date-time */
+                        computedAt: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Missing capability */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Scoped object unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Stale basis or conflicting idempotency content */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Bounded intake exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+        };
+    };
     comingDue: {
         parameters: {
             query?: {
@@ -38267,7 +38526,7 @@ export interface operations {
             query?: never;
             header: {
                 "Idempotency-Key": string;
-                /** @description Only for a signed decision (risk.accept, matrix.adopt, document.adopt or assurance.sign) on a local Ledger: the grant POST /v1/local/reauthentications returned, used once. On a deployment the signer instead signs in again at the identity provider. */
+                /** @description Only for a signed decision (risk.accept, matrix.adopt, report-form.adopt, document.adopt or assurance.sign) on a local Ledger: the grant POST /v1/local/reauthentications returned, used once. On a deployment the signer instead signs in again at the identity provider. */
                 "x-ledger-reauthentication"?: string;
             };
             path?: never;
@@ -38835,7 +39094,7 @@ export interface operations {
                                 id: string;
                             };
                         }[];
-                        /** @description sms.report.1: a safety report as received or submitted. Its title, content and reporter are readable only with sms:report:read. */
+                        /** @description sms.report.1: a safety report as received or submitted. Its title, content, answers and reporter are readable only with sms:report:read. */
                         body: {
                             narrative: string;
                             /** Format: date-time */
@@ -38858,6 +39117,27 @@ export interface operations {
                                 name?: string;
                                 contact?: string;
                             };
+                            form?: {
+                                recordId: string;
+                                versionNumber: number;
+                                bodyDigest: string;
+                            };
+                            /** @description Answers to the questions of the organization’s report form, at most one per question, with the question’s words and the chosen label as the adopted version named in form words them. Given with form, or not at all. */
+                            answers?: ({
+                                /** @description The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired. */
+                                questionId: string;
+                                question: string;
+                                choice: {
+                                    /** @description The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired. */
+                                    id: string;
+                                    label: string;
+                                };
+                            } | {
+                                /** @description The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired. */
+                                questionId: string;
+                                question: string;
+                                text: string;
+                            })[];
                         };
                     } | {
                         /** @constant */
@@ -39025,6 +39305,87 @@ export interface operations {
                             system?: string;
                             /** @description The other organization a hazard notice went to or came from. */
                             counterpart?: string;
+                        };
+                    } | {
+                        /** @constant */
+                        kind: "report_form";
+                        /** @constant */
+                        schema: "sms.report-form.1";
+                        title: string;
+                        ownerId: string;
+                        dueAt?: string | null;
+                        links?: {
+                            relation: "cites" | "affects" | "derived_from";
+                            target: {
+                                /** @constant */
+                                kind: "sms_record";
+                                id: string;
+                            } | {
+                                /** @constant */
+                                kind: "external";
+                                label: string;
+                                reference?: string;
+                            } | {
+                                /** @constant */
+                                kind: "flight";
+                                id: string;
+                            } | {
+                                /** @constant */
+                                kind: "finding";
+                                id: string;
+                            };
+                        }[];
+                        /** @description sms.report-form.1: the organization's own classifications for safety reports and the questions its report forms ask. At least one of either. People who open a reporting link see the questions. */
+                        body: {
+                            classifications: {
+                                /** @description The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired. */
+                                id: string;
+                                label: string;
+                                /** @description What the organization means by it, for the people who classify. */
+                                meaning?: string;
+                                /**
+                                 * @description No longer offered. What was recorded with it keeps it.
+                                 * @constant
+                                 */
+                                retired?: true;
+                            }[];
+                            questions: ({
+                                /** @description The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired. */
+                                id: string;
+                                /** @description The question, as the reporter reads it. */
+                                label: string;
+                                help?: string;
+                                /**
+                                 * @description No longer offered. What was recorded with it keeps it.
+                                 * @constant
+                                 */
+                                retired?: true;
+                                /** @constant */
+                                kind: "choice";
+                                choices: {
+                                    /** @description The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired. */
+                                    id: string;
+                                    label: string;
+                                    /**
+                                     * @description No longer offered. What was recorded with it keeps it.
+                                     * @constant
+                                     */
+                                    retired?: true;
+                                }[];
+                            } | {
+                                /** @description The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired. */
+                                id: string;
+                                /** @description The question, as the reporter reads it. */
+                                label: string;
+                                help?: string;
+                                /**
+                                 * @description No longer offered. What was recorded with it keeps it.
+                                 * @constant
+                                 */
+                                retired?: true;
+                                /** @constant */
+                                kind: "text";
+                            })[];
                         };
                     };
                     confidentiality?: "ordinary" | "safety_report" | "restricted_asset_information";
@@ -39288,7 +39649,7 @@ export interface operations {
                                 id: string;
                             };
                         }[];
-                        /** @description sms.report.1: a safety report as received or submitted. Its title, content and reporter are readable only with sms:report:read. */
+                        /** @description sms.report.1: a safety report as received or submitted. Its title, content, answers and reporter are readable only with sms:report:read. */
                         body: {
                             narrative: string;
                             /** Format: date-time */
@@ -39311,6 +39672,27 @@ export interface operations {
                                 name?: string;
                                 contact?: string;
                             };
+                            form?: {
+                                recordId: string;
+                                versionNumber: number;
+                                bodyDigest: string;
+                            };
+                            /** @description Answers to the questions of the organization’s report form, at most one per question, with the question’s words and the chosen label as the adopted version named in form words them. Given with form, or not at all. */
+                            answers?: ({
+                                /** @description The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired. */
+                                questionId: string;
+                                question: string;
+                                choice: {
+                                    /** @description The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired. */
+                                    id: string;
+                                    label: string;
+                                };
+                            } | {
+                                /** @description The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired. */
+                                questionId: string;
+                                question: string;
+                                text: string;
+                            })[];
                         };
                     } | {
                         /** @constant */
@@ -39479,6 +39861,87 @@ export interface operations {
                             /** @description The other organization a hazard notice went to or came from. */
                             counterpart?: string;
                         };
+                    } | {
+                        /** @constant */
+                        kind: "report_form";
+                        /** @constant */
+                        schema: "sms.report-form.1";
+                        title: string;
+                        ownerId: string;
+                        dueAt?: string | null;
+                        links?: {
+                            relation: "cites" | "affects" | "derived_from";
+                            target: {
+                                /** @constant */
+                                kind: "sms_record";
+                                id: string;
+                            } | {
+                                /** @constant */
+                                kind: "external";
+                                label: string;
+                                reference?: string;
+                            } | {
+                                /** @constant */
+                                kind: "flight";
+                                id: string;
+                            } | {
+                                /** @constant */
+                                kind: "finding";
+                                id: string;
+                            };
+                        }[];
+                        /** @description sms.report-form.1: the organization's own classifications for safety reports and the questions its report forms ask. At least one of either. People who open a reporting link see the questions. */
+                        body: {
+                            classifications: {
+                                /** @description The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired. */
+                                id: string;
+                                label: string;
+                                /** @description What the organization means by it, for the people who classify. */
+                                meaning?: string;
+                                /**
+                                 * @description No longer offered. What was recorded with it keeps it.
+                                 * @constant
+                                 */
+                                retired?: true;
+                            }[];
+                            questions: ({
+                                /** @description The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired. */
+                                id: string;
+                                /** @description The question, as the reporter reads it. */
+                                label: string;
+                                help?: string;
+                                /**
+                                 * @description No longer offered. What was recorded with it keeps it.
+                                 * @constant
+                                 */
+                                retired?: true;
+                                /** @constant */
+                                kind: "choice";
+                                choices: {
+                                    /** @description The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired. */
+                                    id: string;
+                                    label: string;
+                                    /**
+                                     * @description No longer offered. What was recorded with it keeps it.
+                                     * @constant
+                                     */
+                                    retired?: true;
+                                }[];
+                            } | {
+                                /** @description The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired. */
+                                id: string;
+                                /** @description The question, as the reporter reads it. */
+                                label: string;
+                                help?: string;
+                                /**
+                                 * @description No longer offered. What was recorded with it keeps it.
+                                 * @constant
+                                 */
+                                retired?: true;
+                                /** @constant */
+                                kind: "text";
+                            })[];
+                        };
                     };
                 } | {
                     /** @constant */
@@ -39569,6 +40032,18 @@ export interface operations {
                     } | {
                         /** @constant */
                         kind: "matrix.adopt";
+                        note: string;
+                        versionNumber: number;
+                        /** @description The exact intent statement and content digest the signer was shown. Ledger recomputes both before signing. */
+                        signature: {
+                            intent: string;
+                            contentDigest: string;
+                            /** @constant */
+                            reviewed: true;
+                        };
+                    } | {
+                        /** @constant */
+                        kind: "report-form.adopt";
                         note: string;
                         versionNumber: number;
                         /** @description The exact intent statement and content digest the signer was shown. Ledger recomputes both before signing. */
@@ -40433,7 +40908,7 @@ export interface operations {
                         attention: {
                             waitingOnMe: {
                                 id: string;
-                                kind: "hazard" | "risk_matrix" | "document" | "report" | "control" | "assurance";
+                                kind: "hazard" | "risk_matrix" | "document" | "report" | "control" | "assurance" | "report_form";
                                 /** @description The organization's own id for the record. */
                                 reference: string | null;
                                 title: string;
@@ -40506,7 +40981,7 @@ export interface operations {
                             }[];
                             awaitingAcceptance: {
                                 id: string;
-                                kind: "hazard" | "risk_matrix" | "document" | "report" | "control" | "assurance";
+                                kind: "hazard" | "risk_matrix" | "document" | "report" | "control" | "assurance" | "report_form";
                                 /** @description The organization's own id for the record. */
                                 reference: string | null;
                                 title: string;
@@ -40579,7 +41054,7 @@ export interface operations {
                             }[];
                             needsAssessment: {
                                 id: string;
-                                kind: "hazard" | "risk_matrix" | "document" | "report" | "control" | "assurance";
+                                kind: "hazard" | "risk_matrix" | "document" | "report" | "control" | "assurance" | "report_form";
                                 /** @description The organization's own id for the record. */
                                 reference: string | null;
                                 title: string;
@@ -40652,7 +41127,7 @@ export interface operations {
                             }[];
                             documentsAwaitingAdoption: {
                                 id: string;
-                                kind: "hazard" | "risk_matrix" | "document" | "report" | "control" | "assurance";
+                                kind: "hazard" | "risk_matrix" | "document" | "report" | "control" | "assurance" | "report_form";
                                 /** @description The organization's own id for the record. */
                                 reference: string | null;
                                 title: string;
@@ -40725,7 +41200,7 @@ export interface operations {
                             }[];
                             documentsToReview: {
                                 id: string;
-                                kind: "hazard" | "risk_matrix" | "document" | "report" | "control" | "assurance";
+                                kind: "hazard" | "risk_matrix" | "document" | "report" | "control" | "assurance" | "report_form";
                                 /** @description The organization's own id for the record. */
                                 reference: string | null;
                                 title: string;
@@ -40798,7 +41273,7 @@ export interface operations {
                             }[];
                             documentsToIssue: {
                                 id: string;
-                                kind: "hazard" | "risk_matrix" | "document" | "report" | "control" | "assurance";
+                                kind: "hazard" | "risk_matrix" | "document" | "report" | "control" | "assurance" | "report_form";
                                 /** @description The organization's own id for the record. */
                                 reference: string | null;
                                 title: string;
@@ -40871,7 +41346,7 @@ export interface operations {
                             }[];
                             overdue: {
                                 id: string;
-                                kind: "hazard" | "risk_matrix" | "document" | "report" | "control" | "assurance";
+                                kind: "hazard" | "risk_matrix" | "document" | "report" | "control" | "assurance" | "report_form";
                                 /** @description The organization's own id for the record. */
                                 reference: string | null;
                                 title: string;
@@ -40988,6 +41463,18 @@ export interface operations {
                                     /** @description The entry in plain words. */
                                     sentence: string;
                                 }[];
+                            } | {
+                                /** @constant */
+                                readable: false;
+                                capability: string;
+                            };
+                            /** @description How many safety reports no classification marks, for a reader holding sms:report:read. Anyone else is told the part is not theirs to read, never a number. It never carries counts by classification. */
+                            reportsToClassify: {
+                                /** @constant */
+                                readable: true;
+                                /** @description Whether the report form in force offers any classification. */
+                                listInForce: boolean;
+                                unclassified: number;
                             } | {
                                 /** @constant */
                                 readable: false;
@@ -41208,7 +41695,7 @@ export interface operations {
     smsRegister: {
         parameters: {
             query?: {
-                kind?: "hazard" | "risk_matrix" | "document" | "report" | "control" | "assurance";
+                kind?: "hazard" | "risk_matrix" | "document" | "report" | "control" | "assurance" | "report_form";
                 limit?: number;
                 /** @description Opaque continuation scoped to tenant, principal authority, route and filters. Current read models, not a frozen historical snapshot. */
                 cursor?: string;
@@ -41236,7 +41723,7 @@ export interface operations {
                     "application/json": {
                         records: {
                             id: string;
-                            kind: "hazard" | "risk_matrix" | "document" | "report" | "control" | "assurance";
+                            kind: "hazard" | "risk_matrix" | "document" | "report" | "control" | "assurance" | "report_form";
                             /** @description The organization's own id for the record. */
                             reference: string | null;
                             title: string;
@@ -41446,7 +41933,7 @@ export interface operations {
                     "application/json": {
                         record: {
                             id: string;
-                            kind: "hazard" | "risk_matrix" | "document" | "report" | "control" | "assurance";
+                            kind: "hazard" | "risk_matrix" | "document" | "report" | "control" | "assurance" | "report_form";
                             /** @description The organization's own id for the record. */
                             reference: string | null;
                             title: string;
@@ -41934,7 +42421,7 @@ export interface operations {
     smsSigningPreview: {
         parameters: {
             query?: {
-                meaning?: "risk.accept" | "matrix.adopt" | "document.adopt" | "assurance.sign";
+                meaning?: "risk.accept" | "matrix.adopt" | "document.adopt" | "assurance.sign" | "report-form.adopt";
             };
             header?: never;
             path: {
@@ -41951,7 +42438,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        meaning: "risk.accept" | "matrix.adopt" | "document.adopt" | "assurance.sign";
+                        meaning: "risk.accept" | "matrix.adopt" | "document.adopt" | "assurance.sign" | "report-form.adopt";
                         available: boolean;
                         reason?: string;
                         content: {
@@ -42317,6 +42804,32 @@ export interface operations {
                             }[];
                             contentDigest: string;
                         }[];
+                        /** @description On a safety report: its classification records, newest first. The first is its classification. */
+                        classifications?: {
+                            id: string;
+                            sequence: number;
+                            classifications: {
+                                /** @description The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired. */
+                                id: string;
+                                /** @description As the form in force words it. */
+                                label: string;
+                                /** @description False once the form in force retired it. */
+                                offered: boolean;
+                            }[];
+                            note: string | null;
+                            form: {
+                                recordId: string;
+                                versionNumber: number;
+                                bodyDigest: string;
+                            };
+                            contentDigest: string;
+                            recordedBy: {
+                                id: string;
+                                name: string;
+                            };
+                            /** Format: date-time */
+                            recordedAt: string;
+                        }[];
                         /** Format: date-time */
                         disclosedAt: string;
                     };
@@ -42548,6 +43061,19 @@ export interface operations {
                     where?: string;
                     /** @description An optional way to reach the reporter. Visible to the people cleared to read safety reports. */
                     contact?: string;
+                    /** @description Answers to the questions the form showed, at most one per question. Every question is optional. Kept in the protected content. */
+                    answers?: ({
+                        /** @description The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired. */
+                        questionId: string;
+                        /** @description The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired. */
+                        choice: string;
+                    } | {
+                        /** @description The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired. */
+                        questionId: string;
+                        text: string;
+                    })[];
+                    /** @description The digest the questions came with. Needed with answers; any version of the form ever adopted is taken. */
+                    questionsDigest?: string;
                     /** @description Whether the signed-in person’s name goes on the report. Without it nothing kept names them. */
                     named: boolean;
                     /**
@@ -42701,6 +43227,19 @@ export interface operations {
                     where?: string;
                     /** @description An optional way to reach the reporter. Visible to the people cleared to read safety reports. */
                     contact?: string;
+                    /** @description Answers to the questions the form showed, at most one per question. Every question is optional. Kept in the protected content. */
+                    answers?: ({
+                        /** @description The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired. */
+                        questionId: string;
+                        /** @description The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired. */
+                        choice: string;
+                    } | {
+                        /** @description The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired. */
+                        questionId: string;
+                        text: string;
+                    })[];
+                    /** @description The digest the questions came with. Needed with answers; any version of the form ever adopted is taken. */
+                    questionsDigest?: string;
                     token: string;
                 };
             };
@@ -42853,6 +43392,666 @@ export interface operations {
                 content: {
                     "application/json": {
                         status: "received" | "closed";
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Missing capability */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Scoped object unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Stale basis or conflicting idempotency content */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Bounded intake exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+        };
+    };
+    safetyReportLinkForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        questions: ({
+                            /** @description The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired. */
+                            id: string;
+                            label: string;
+                            help?: string;
+                            /** @constant */
+                            kind: "choice";
+                            choices: {
+                                /** @description The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired. */
+                                id: string;
+                                label: string;
+                            }[];
+                        } | {
+                            /** @description The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired. */
+                            id: string;
+                            label: string;
+                            help?: string;
+                            /** @constant */
+                            kind: "text";
+                        })[];
+                        /** @description The SHA-256 of the questions as listed. A report that answers them sends it back. */
+                        questionsDigest: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Missing capability */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Scoped object unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Stale basis or conflicting idempotency content */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Bounded intake exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+        };
+    };
+    safetyReportForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        questions: ({
+                            /** @description The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired. */
+                            id: string;
+                            label: string;
+                            help?: string;
+                            /** @constant */
+                            kind: "choice";
+                            choices: {
+                                /** @description The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired. */
+                                id: string;
+                                label: string;
+                            }[];
+                        } | {
+                            /** @description The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired. */
+                            id: string;
+                            label: string;
+                            help?: string;
+                            /** @constant */
+                            kind: "text";
+                        })[];
+                        /** @description The SHA-256 of the questions as listed. A report that answers them sends it back. */
+                        questionsDigest: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Missing capability */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Scoped object unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Stale basis or conflicting idempotency content */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Bounded intake exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+        };
+    };
+    reportFormInForce: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        form: {
+                            recordId: string;
+                            title: string;
+                            versionNumber: number;
+                            bodyDigest: string;
+                            /** @description sms.report-form.1: the organization's own classifications for safety reports and the questions its report forms ask. At least one of either. People who open a reporting link see the questions. */
+                            body: {
+                                classifications: {
+                                    /** @description The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired. */
+                                    id: string;
+                                    label: string;
+                                    /** @description What the organization means by it, for the people who classify. */
+                                    meaning?: string;
+                                    /**
+                                     * @description No longer offered. What was recorded with it keeps it.
+                                     * @constant
+                                     */
+                                    retired?: true;
+                                }[];
+                                questions: ({
+                                    /** @description The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired. */
+                                    id: string;
+                                    /** @description The question, as the reporter reads it. */
+                                    label: string;
+                                    help?: string;
+                                    /**
+                                     * @description No longer offered. What was recorded with it keeps it.
+                                     * @constant
+                                     */
+                                    retired?: true;
+                                    /** @constant */
+                                    kind: "choice";
+                                    choices: {
+                                        /** @description The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired. */
+                                        id: string;
+                                        label: string;
+                                        /**
+                                         * @description No longer offered. What was recorded with it keeps it.
+                                         * @constant
+                                         */
+                                        retired?: true;
+                                    }[];
+                                } | {
+                                    /** @description The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired. */
+                                    id: string;
+                                    /** @description The question, as the reporter reads it. */
+                                    label: string;
+                                    help?: string;
+                                    /**
+                                     * @description No longer offered. What was recorded with it keeps it.
+                                     * @constant
+                                     */
+                                    retired?: true;
+                                    /** @constant */
+                                    kind: "text";
+                                })[];
+                            };
+                            adoptedBy: {
+                                id: string;
+                                name: string;
+                            };
+                            /** Format: date-time */
+                            adoptedAt: string;
+                        } | null;
+                        records: {
+                            id: string;
+                            title: string;
+                            status: string;
+                            versionNumber: number;
+                            /** Format: date-time */
+                            updatedAt: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Missing capability */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Scoped object unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Stale basis or conflicting idempotency content */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Bounded intake exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+        };
+    };
+    classifySafetyReport: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Classifications the form in force offers. The first record on a report names at least one; a later one may name none, which withdraws the classification. */
+                    classifications: string[];
+                    note?: string;
+                    /** @description How many classification records the person was shown. If another was recorded since, 409. */
+                    expectedSequence: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        classification: {
+                            id: string;
+                            recordId: string;
+                            sequence: number;
+                            contentDigest: string;
+                            /** Format: date-time */
+                            recordedAt: string;
+                        };
                     };
                 };
             };
@@ -49816,7 +51015,7 @@ export interface operations {
                                     } | {
                                         /** @constant */
                                         kind: "safety_record";
-                                        recordKind: "hazard" | "risk_matrix" | "document" | "report" | "control" | "assurance";
+                                        recordKind: "hazard" | "risk_matrix" | "document" | "report" | "control" | "assurance" | "report_form";
                                     })[];
                                     /** @description The words that say how long the record is kept, quoted and pinned. Absent when the text states no period. Ledger computes nothing from them and removes nothing. */
                                     retention?: {

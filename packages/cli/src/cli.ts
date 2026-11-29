@@ -147,14 +147,15 @@ export const usage = `Usage: pnpm ledger <noun> <verb> [options]
   safety home                            what safety records are on file and what is not, what waits for a person,
                                          actions due and overdue
   safety control-types                   every control type and what a control of it needs
-  safety template matrix|hazards|document|assurance|report [--out <file>]
+  safety template matrix|hazards|document|assurance|report|report-form [--out <file>]
                                          an example file in your own ids
   safety check <kind> <file>             what drafting the file would open; records nothing
   safety draft <kind> <file>             opens each record of the file as a draft, under your own ids; one on file
-                                         already is not opened again. A report needs a person cleared to read reports
+                                         already is not opened again, except a report form, which gets its next
+                                         version. A report needs a person cleared to read reports
   safety assess <hazards.csv> [--hazard <id>]... [--reason "<why>"]
   safety accept <hazard> [--reason "<why>"]
-  safety adopt matrix|document <id> [--reason "<why>"]
+  safety adopt matrix|document|report-form <id> [--reason "<why>"]
   safety review <document> [--reason "<why>"]
   safety issue <document> --recipient "<name>"|everyone... [--from <date>] [--reason "<why>"]
   safety sign <assurance record> [--reason "<why>"]

@@ -63,6 +63,8 @@ export type ReportView =
   /** A calendar month, YYYY-MM; with none, the last whole month in the organization's time zone. */
   | { report: 'flight-time'; month?: string }
   | { report: 'occurrences'; month?: string }
+  /** Safety reports by classification, for two calendar months; with none, the twelve that end with this one. */
+  | { report: 'safety-reports'; from?: string; until?: string }
   | { report: 'grants' }
   | { report: 'operators' };
 /**
@@ -102,6 +104,7 @@ const recordKindSegments: Record<SmsRecordKind, string> = {
   risk_matrix: 'risk-matrices',
   report: 'reports',
   assurance: 'assurance',
+  report_form: 'report-forms',
 };
 const safetyViewSegments: Record<Exclude<SafetyView, 'home' | 'new-risk-matrix'>, SmsRecordKind> = {
   hazards: 'hazard',
@@ -227,6 +230,10 @@ function reportPath(place: ReportView, at: (...parts: string[]) => string): stri
       return at('reports', 'summary', place.from, place.until);
     case 'findings':
       return place.from && place.until ? at('reports', 'findings', place.from, place.until) : '/reports/findings';
+    case 'safety-reports':
+      return place.from && place.until
+        ? at('reports', 'safety-reports', place.from, place.until)
+        : '/reports/safety-reports';
     case 'indicators':
       return place.id && place.version
         ? at('reports', 'indicators', place.id, String(place.version))
@@ -264,6 +271,9 @@ function reportsPlace(rest: string[]): Place | null {
   if (first === 'findings' && !one) return reports({ report: 'findings' });
   if (first === 'findings' && one && two && calendarMonth(one) && calendarMonth(two) && one <= two)
     return reports({ report: 'findings', from: one, until: two });
+  if (first === 'safety-reports' && !one) return reports({ report: 'safety-reports' });
+  if (first === 'safety-reports' && one && two && calendarMonth(one) && calendarMonth(two) && one <= two)
+    return reports({ report: 'safety-reports', from: one, until: two });
   if (first === 'indicators' && !one) return reports({ report: 'indicators' });
   if (first === 'indicators' && one && two && /^[1-9][0-9]{0,8}$/.test(two))
     return reports({ report: 'indicators', id: one, version: Number(two) });
@@ -431,6 +441,7 @@ const recordKindLabels: Record<SmsRecordKind, string> = {
   risk_matrix: 'Risk matrix',
   report: 'Safety report',
   assurance: 'Safety assurance record',
+  report_form: 'Report form',
 };
 const safetyViewLabels: Record<SafetyView, string> = {
   home: 'Safety home',
@@ -505,6 +516,13 @@ export function placeTitle(place: Place, thing?: string): string {
         case 'findings':
           return title(
             place.from ? `Findings by month ${place.from} to ${place.until}` : 'Findings by month',
+            'Reports',
+          );
+        case 'safety-reports':
+          return title(
+            place.from
+              ? `Safety reports by classification ${place.from} to ${place.until}`
+              : 'Safety reports by classification',
             'Reports',
           );
         case 'indicators':

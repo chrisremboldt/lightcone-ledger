@@ -65,6 +65,9 @@ const places: Place[] = [
   { section: 'reports', report: 'flight-time', month: '2026-10' },
   { section: 'reports', report: 'occurrences' },
   { section: 'reports', report: 'occurrences', month: '2026-10' },
+  { section: 'reports', report: 'safety-reports' },
+  { section: 'reports', report: 'safety-reports', from: '2026-01', until: '2026-10' },
+  { section: 'safety', view: 'record', kind: 'report_form', id: 'form-1' },
   {
     section: 'records',
     pane: 'enter',
@@ -140,6 +143,8 @@ describe('places and their addresses', () => {
     '/reports/flight-time/October',
     '/reports/flight-time/2026-10/more',
     '/reports/occurrences/2026-1',
+    '/reports/safety-reports/2026-10',
+    '/reports/safety-reports/2026-10/2026-01',
     '/reports/elsewhere',
     '/records/due/soon',
     '/reports/grants/one',
@@ -260,6 +265,15 @@ describe('page titles', () => {
       'Flight time by aircraft 2026-10 · Reports · Ledger',
     );
     expect(placeTitle({ section: 'reports', report: 'occurrences' })).toBe('Occurrences by month · Reports · Ledger');
+    expect(placePath({ section: 'reports', report: 'safety-reports', from: '2026-01', until: '2026-10' })).toBe(
+      '/reports/safety-reports/2026-01/2026-10',
+    );
+    expect(placeTitle({ section: 'reports', report: 'safety-reports' })).toBe(
+      'Safety reports by classification · Reports · Ledger',
+    );
+    expect(placePath({ section: 'safety', view: 'record', kind: 'report_form', id: 'form-1' })).toBe(
+      '/safety/report-forms/form-1',
+    );
     expect(barSection({ section: 'reports', report: 'occurrences', month: '2026-10' })).toBe('reports');
   });
 

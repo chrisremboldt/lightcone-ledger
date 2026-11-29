@@ -47,4 +47,5 @@ export function hoursAndMinutes(seconds: number): string {
 export const readingNeeds: Record<string, string> = {
   'evidence:read': 'permission to read records and findings',
   'sms:read': 'permission to read safety records',
+  'sms:report:read': 'permission to read safety reports',
 };

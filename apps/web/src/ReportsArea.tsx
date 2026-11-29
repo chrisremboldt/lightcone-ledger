@@ -28,6 +28,7 @@ import { ProgramGrantsPage, ProgramOperatorsPage } from './ProgramView.js';
 import { IndicatorChart, MonthlyChart } from './ReportCharts.js';
 import { IndicatorLevelsForm } from './IndicatorLevelsForm.js';
 import { CountLink, NotYours, PrintButton, Shown, useRead } from './ReportParts.js';
+import { mayReadReportCounts, ReportCountsNotYours, SafetyReportCountsPage } from './SafetyReportCountsPage.js';
 import { monthLabel } from './report-charts.js';
 import { hoursAndMinutes, periodChoices, readingNeeds } from './report-periods.js';
 import { coverageResultLabels } from './rule-coverage.js';
@@ -44,7 +45,14 @@ import { PlaceLink } from './TopBar.js';
 
 const reports = (view: ReportView): Place => ({ section: 'reports', ...view });
 /** The pages open to everyone who opens Reports: each names a part its reader may not read, or needs another permission. */
-const partsSayWhoMayRead: ReportView['report'][] = ['home', 'summary', 'flight-time', 'occurrences', 'grants'];
+const partsSayWhoMayRead: ReportView['report'][] = [
+  'home',
+  'summary',
+  'flight-time',
+  'occurrences',
+  'grants',
+  'safety-reports',
+];
 const may = (principal: Principal | null, capability: Capability) =>
   Boolean(principal?.capabilities.includes(capability));
 
@@ -111,6 +119,14 @@ export function ReportsArea({
                 </PlaceLink>
               </>
             )}
+            {mayReadReportCounts(principal) && (
+              <PlaceLink
+                place={current === 'safety-reports' ? place : reports({ report: 'safety-reports' })}
+                current={current === 'safety-reports'}
+              >
+                Safety reports by classification
+              </PlaceLink>
+            )}
             {may(principal, 'authority:write') && (
               <PlaceLink place={reports({ report: 'grants' })} current={current === 'grants'}>
                 Shown to program owners
@@ -128,6 +144,9 @@ export function ReportsArea({
           {place.report === 'flight-time' && <FlightTimePage client={client} month={place.month} />}
           {place.report === 'occurrences' && <OccurrencesPage client={client} month={place.month} />}
           {place.report === 'grants' && <ProgramGrantsPage client={client} principal={principal} />}
+          {place.report === 'safety-reports' && (
+            <SafetyReportCountsPage client={client} principal={principal} from={place.from} until={place.until} />
+          )}
           {!partsSayWhoMayRead.includes(place.report) && !records && (
             <Notice tone="neutral" title="Not yours to read">
               This report counts records and findings. Reading them needs {readingNeeds['evidence:read']}. Ask the
@@ -248,6 +267,22 @@ function ReportsHome({ client, principal }: { client: LedgerClient; principal: P
           </section>
         </>
       )}
+      <section className="report-card" aria-label="Safety reports by classification">
+        <h3>Safety reports by classification</h3>
+        {mayReadReportCounts(principal) ? (
+          <>
+            <p className="records-note">
+              For each month, how many safety reports each of your classifications marks, and how many are not
+              classified. Counts of confidential reports, for the people cleared to read them; each reading is retained.
+            </p>
+            <PlaceLink className="button button--secondary" place={reports({ report: 'safety-reports' })}>
+              The last twelve months
+            </PlaceLink>
+          </>
+        ) : (
+          <ReportCountsNotYours />
+        )}
+      </section>
       {may(principal, 'authority:write') && (
         <section className="report-card" aria-label="Shown to program owners">
           <h3>Shown to program owners</h3>

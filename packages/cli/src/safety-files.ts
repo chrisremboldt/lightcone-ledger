@@ -10,12 +10,15 @@ import {
   assuranceTypeValues,
   documentTypeValues,
   recordedReportChannelValues,
+  reportFormProblems,
+  REPORT_FORM_LIMITS,
   riskAcceptanceValues,
   riskMatrixProblems,
   type AssuranceBody,
   type DocumentBodyV2,
   type HazardBody,
   type ReportBody,
+  type ReportFormBody,
   type RiskMatrixBody,
   type SmsPersonRef,
   type SmsRecordDraft,
@@ -30,6 +33,7 @@ export const safetyFileKinds = {
   document: 'document',
   assurance: 'assurance',
   report: 'report',
+  'report-form': 'report_form',
 } as const satisfies Record<string, SmsRecordKind>;
 export type SafetyFileKind = keyof typeof safetyFileKinds;
 
@@ -321,6 +325,109 @@ export function readMatrix(content: string, path: string, context: FileContext):
   if (!item.problems.length)
     item.draft = { kind: 'risk_matrix', schema: 'sms.risk-matrix.1', title, ownerId: owner.id!, body };
   return { items: [item], problems: [], assessments: [] };
+}
+
+// ---- report form
+
+const reportFormKeys = ['id', 'title', 'owner', 'classifications', 'questions'] as const;
+const SLUG = /^[a-z][a-z0-9_]{0,39}$/;
+const isRetired = (value: unknown) => value === true || text(value).toLowerCase() === 'true';
+
+function slugProblems(what: string, id: string): string[] {
+  return SLUG.test(id)
+    ? []
+    : [
+        `${what} has the id "${id}": an id starts with a lowercase letter and holds lowercase letters, digits and _, up to 40 characters.`,
+      ];
+}
+
+/**
+ * The organization's report form: its own classifications for safety reports and the questions its report forms ask.
+ * An id is the organization's own and is never removed from a later version: it is marked `retired: true`.
+ */
+export function readReportForm(content: string, path: string, context: FileContext): ReadFile {
+  const values = structured(content, path);
+  const problems = unknownKeys(values, reportFormKeys);
+  const reference = text(values.id);
+  const item = (entry: unknown) => (entry && typeof entry === 'object' ? (entry as Record<string, unknown>) : {});
+  const classifications = list(values.classifications).map((entry) => {
+    const stated = item(entry);
+    const id = text(stated.id);
+    problems.push(
+      ...unknownKeys(stated, ['id', 'label', 'meaning', 'retired']),
+      ...slugProblems('A classification', id),
+      ...lengthProblem(`the label of the classification ${id}`, text(stated.label), 80),
+      ...lengthProblem(`the meaning of the classification ${id}`, text(stated.meaning), 300, false),
+    );
+    return {
+      id,
+      label: text(stated.label),
+      ...(text(stated.meaning) ? { meaning: text(stated.meaning) } : {}),
+      ...(isRetired(stated.retired) ? { retired: true as const } : {}),
+    };
+  });
+  const questions = list(values.questions).map((entry): ReportFormBody['questions'][number] => {
+    const stated = item(entry);
+    const id = text(stated.id);
+    const kind = text(stated.kind) || (stated.choices === undefined ? 'text' : 'choice');
+    problems.push(
+      // No question can be made required: a file that says so is told, not read as if it had not.
+      ...unknownKeys(stated, ['id', 'label', 'help', 'kind', 'choices', 'retired']),
+      ...slugProblems('A question', id),
+      ...lengthProblem(`the words of the question ${id} (label)`, text(stated.label), 200),
+      ...lengthProblem(`the help of the question ${id}`, text(stated.help), 300, false),
+    );
+    if (kind !== 'choice' && kind !== 'text')
+      problems.push(`The question ${id} is of kind "${kind}": give choice (a closed set of answers) or text.`);
+    const shared = {
+      id,
+      label: text(stated.label),
+      ...(text(stated.help) ? { help: text(stated.help) } : {}),
+      ...(isRetired(stated.retired) ? { retired: true as const } : {}),
+    };
+    if (kind !== 'choice') {
+      if (stated.choices !== undefined) problems.push(`The question ${id} is a text question and lists choices.`);
+      return { ...shared, kind: 'text' };
+    }
+    const choices = list(stated.choices).map((choice) => {
+      const offered = item(choice);
+      problems.push(
+        ...unknownKeys(offered, ['id', 'label', 'retired']),
+        ...slugProblems(`A choice of the question ${id}`, text(offered.id)),
+        ...lengthProblem(`the label of the choice ${text(offered.id)}`, text(offered.label), 80),
+      );
+      return {
+        id: text(offered.id),
+        label: text(offered.label),
+        ...(isRetired(offered.retired) ? { retired: true as const } : {}),
+      };
+    });
+    if (choices.length < 2 || choices.length > REPORT_FORM_LIMITS.choices)
+      problems.push(`The question ${id} lists ${choices.length} choices: give 2 to ${REPORT_FORM_LIMITS.choices}.`);
+    return { ...shared, kind: 'choice', choices };
+  });
+  if (classifications.length > REPORT_FORM_LIMITS.classifications)
+    problems.push(`A report form lists at most ${REPORT_FORM_LIMITS.classifications} classifications.`);
+  if (questions.length > REPORT_FORM_LIMITS.questions)
+    problems.push(`A report form asks at most ${REPORT_FORM_LIMITS.questions} questions.`);
+  const body: ReportFormBody = { classifications, questions };
+  if (!problems.length) problems.push(...reportFormProblems(body));
+  const owner = personId(context, text(values.owner), 'owner');
+  const title = text(values.title) || 'Safety report form';
+  const drafted: DraftItem = {
+    kind: 'report_form',
+    reference,
+    name: `Report form ${reference}`,
+    problems: [
+      ...referenceProblems(reference),
+      ...(owner.problem ? [owner.problem] : []),
+      ...problems,
+      ...lengthProblem('the title', title, 200),
+    ],
+  };
+  if (!drafted.problems.length)
+    drafted.draft = { kind: 'report_form', schema: 'sms.report-form.1', title, ownerId: owner.id!, body };
+  return { items: [drafted], problems: [], assessments: [] };
 }
 
 // ---- hazard register
@@ -809,12 +916,41 @@ export function readSafetyFile(kind: SafetyFileKind, content: string, path: stri
   if (kind === 'hazards') return readHazards(content, context);
   if (kind === 'document') return readDocument(content, context);
   if (kind === 'assurance') return readAssurance(content, path, context);
+  if (kind === 'report-form') return readReportForm(content, path, context);
   return readReport(content, context);
 }
 
 // ---- templates
 
 export const safetyTemplates: Record<SafetyFileKind, { file: string; text: string }> = {
+  'report-form': {
+    file: 'report-form.yaml',
+    text: `# Your report form: your own classifications for safety reports, and the questions your report forms ask.
+# Ledger ships no list. People who open a reporting link will see the questions, so a person signs for their words.
+# Every question is optional; none can be made required. A question about a role, a base or an aircraft narrows who
+# sent a report. An id is yours and is never removed from a later version: add "retired: true" to stop offering it.
+id: RF-1
+owner: Avery Example
+title: Safety report form
+classifications: # what a person cleared to read reports marks a report with; up to 60
+  - { id: lost_link, label: Lost link, meaning: The link to the aircraft was lost or degraded. }
+  - { id: battery, label: Battery }
+  - { id: airspace, label: Airspace }
+  - { id: fatigue, label: Fatigue }
+questions: # shown on both report forms; up to 8
+  - id: phase
+    label: Phase of flight
+    kind: choice # one of a closed set of answers; 2 to 12
+    choices:
+      - { id: before_flight, label: Before flight }
+      - { id: in_flight, label: In flight }
+      - { id: after_flight, label: After flight }
+  - id: anything_else
+    label: Anything else we should know
+    help: A sentence or two.
+    kind: text # up to 500 characters
+`,
+  },
   matrix: {
     file: 'risk-matrix.yaml',
     text: `# A risk matrix, in your own words. Levels go from least to most serious; "acceptance" says who may accept a

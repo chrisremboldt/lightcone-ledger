@@ -1,4 +1,5 @@
 import { Type, type Static } from '@sinclair/typebox';
+import { REPORT_FORM_LIMITS, SubmittedAnswerSchema } from './report-form.js';
 
 // What a person sends when they submit a safety report themselves, signed in or through a reporting link, and what
 // they get back. See docs/design/report-submission.md.
@@ -13,8 +14,8 @@ const strict = <T extends Parameters<typeof Type.Object>[0]>(properties: T, desc
 export const REPORT_LINK_TOKEN_PATTERN = '^ledger-report-[A-Za-z0-9_-]{43}$';
 /** A receipt code as shown: five groups of four characters from an alphabet without look-alike characters. */
 export const RECEIPT_CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-/** The longest body these routes take, in bytes. */
-export const SAFETY_REPORT_BODY_LIMIT = 32 * 1024;
+/** The longest body these routes take, in bytes: the longest report with the longest answers fits. */
+export const SAFETY_REPORT_BODY_LIMIT = 64 * 1024;
 
 const reportFields = {
   whatWasSeen: Text(8000, 'What happened or what the reporter saw.'),
@@ -22,6 +23,20 @@ const reportFields = {
   where: Type.Optional(Text(200, 'Where it happened: a site, an aircraft or a place people know. Never coordinates.')),
   contact: Type.Optional(
     Text(200, 'An optional way to reach the reporter. Visible to the people cleared to read safety reports.'),
+  ),
+  answers: Type.Optional(
+    Type.Array(SubmittedAnswerSchema, {
+      maxItems: REPORT_FORM_LIMITS.questions,
+      description:
+        'Answers to the questions the form showed, at most one per question. Every question is optional. Kept in the protected content.',
+    }),
+  ),
+  questionsDigest: Type.Optional(
+    Type.String({
+      pattern: '^[a-f0-9]{64}$',
+      description:
+        'The digest the questions came with. Needed with answers; any version of the form ever adopted is taken.',
+    }),
   ),
 };
 
@@ -48,6 +63,12 @@ export const LinkSafetyReportSchema = strict(
   'A safety report sent through a reporting link, without signing in. The token is the part of the link after #.',
 );
 export type LinkSafetyReport = Static<typeof LinkSafetyReportSchema>;
+
+export const ReportLinkFormRequestSchema = strict(
+  { token: Type.String({ pattern: REPORT_LINK_TOKEN_PATTERN }) },
+  'The token of a reporting link, in the body and never in a path.',
+);
+export type ReportLinkFormRequest = Static<typeof ReportLinkFormRequestSchema>;
 
 export const SafetyReportReceiptSchema = strict(
   {

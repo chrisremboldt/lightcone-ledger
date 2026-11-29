@@ -15,6 +15,15 @@ import {
 export * from './sms-assurance.js';
 import { SafetyReportLinkInForceSchema, type SafetyReportLinkInForce } from './safety-report-submission.js';
 import { IndicatorAtAlertSchema, type IndicatorAtAlert } from './indicator-levels.js';
+import {
+  ReportAnswerSchema,
+  ReportClassificationSchema,
+  ReportFormBodySchema,
+  ReportFormVersionRefSchema,
+  REPORT_FORM_LIMITS,
+  type ReportClassification,
+} from './report-form.js';
+export * from './report-form.js';
 
 const Id = Type.String({ minLength: 1, maxLength: 200 });
 const Revision = Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER });
@@ -46,7 +55,15 @@ export const smsRecordClassValues = [
 export type SmsRecordClass = (typeof smsRecordClassValues)[number];
 export const SmsRecordClassSchema = literals(smsRecordClassValues);
 
-export const smsRecordKindValues = ['hazard', 'risk_matrix', 'document', 'report', 'control', 'assurance'] as const;
+export const smsRecordKindValues = [
+  'hazard',
+  'risk_matrix',
+  'document',
+  'report',
+  'control',
+  'assurance',
+  'report_form',
+] as const;
 export type SmsRecordKind = (typeof smsRecordKindValues)[number];
 
 /** The three risk acceptance authorities, least to most; each is the capability risk:accept:<authority>. */
@@ -320,8 +337,17 @@ export const ReportBodySchema = strict(
         },
       ),
     ),
+    form: Type.Optional(ReportFormVersionRefSchema),
+    answers: Type.Optional(
+      Type.Array(ReportAnswerSchema, {
+        minItems: 1,
+        maxItems: REPORT_FORM_LIMITS.questions,
+        description:
+          'Answers to the questions of the organization’s report form, at most one per question, with the question’s words and the chosen label as the adopted version named in form words them. Given with form, or not at all.',
+      }),
+    ),
   },
-  'sms.report.1: a safety report as received or submitted. Its title, content and reporter are readable only with sms:report:read.',
+  'sms.report.1: a safety report as received or submitted. Its title, content, answers and reporter are readable only with sms:report:read.',
 );
 export type ReportBody = Static<typeof ReportBodySchema>;
 
@@ -448,6 +474,7 @@ export const SmsRecordDraftSchema = Type.Union([
   kindBody('report', 'sms.report.1', ReportBodySchema),
   kindBody('control', 'sms.control.1', ControlBodySchema),
   kindBody('assurance', 'sms.assurance.1', AssuranceBodySchema),
+  kindBody('report_form', 'sms.report-form.1', ReportFormBodySchema),
 ]);
 export type SmsRecordDraft = Static<typeof SmsRecordDraftSchema>;
 
@@ -550,6 +577,15 @@ export const SmsMatrixAdoptionDecisionSchema = strict({
   versionNumber: VersionNumber,
   signature: SignatureIntentSchema,
 });
+export const SmsReportFormAdoptionDecisionSchema = strict(
+  {
+    kind: Type.Literal('report-form.adopt'),
+    note: Text(4000),
+    versionNumber: VersionNumber,
+    signature: SignatureIntentSchema,
+  },
+  'Adopt the current version of a report form. It lists every id the form in force lists; the signed content says that people who open a reporting link will see its questions.',
+);
 export const SmsDocumentAdoptionDecisionSchema = strict({
   kind: Type.Literal('document.adopt'),
   note: Text(4000),
@@ -649,6 +685,7 @@ export const SmsDecisionCommandSchema = strict(
       SmsRiskAssessmentDecisionSchema,
       SmsRiskAcceptanceDecisionSchema,
       SmsMatrixAdoptionDecisionSchema,
+      SmsReportFormAdoptionDecisionSchema,
       SmsDocumentAdoptionDecisionSchema,
       SmsDocumentReviewDecisionSchema,
       SmsDocumentIssueDecisionSchema,
@@ -770,6 +807,10 @@ export interface SmsMatrixAdoptionOutcome {
   matrix: MatrixVersionRef;
   attachments: { id: string; sha256: string }[];
 }
+export interface SmsReportFormAdoptionOutcome {
+  form: MatrixVersionRef;
+  attachments: { id: string; sha256: string }[];
+}
 export interface SmsDocumentAdoptionOutcome {
   document: MatrixVersionRef;
   attachments: { id: string; sha256: string }[];
@@ -872,6 +913,7 @@ export interface SmsDecisionRecord {
     | 'risk.assess'
     | 'risk.accept'
     | 'matrix.adopt'
+    | 'report-form.adopt'
     | 'document.adopt'
     | 'document.review'
     | 'document.issue'
@@ -890,6 +932,7 @@ export interface SmsDecisionRecord {
     | SmsAssessmentOutcome
     | SmsAcceptanceOutcome
     | SmsMatrixAdoptionOutcome
+    | SmsReportFormAdoptionOutcome
     | SmsDocumentAdoptionOutcome
     | SmsDocumentReviewOutcome
     | SmsDocumentIssueOutcome
@@ -948,7 +991,13 @@ export interface SignatureBinding {
   decisionId?: string;
   outcomeDigest?: string;
 }
-export const signingMeaningValues = ['risk.accept', 'matrix.adopt', 'document.adopt', 'assurance.sign'] as const;
+export const signingMeaningValues = [
+  'risk.accept',
+  'matrix.adopt',
+  'document.adopt',
+  'assurance.sign',
+  'report-form.adopt',
+] as const;
 export type SigningMeaning = (typeof signingMeaningValues)[number];
 export interface SignedContent {
   version: 'sms.signed-content.1';
@@ -1008,6 +1057,8 @@ export interface SmsRecordContentResponse {
   recordId: string;
   confidentiality: SmsConfidentiality;
   versions: SmsRecordContentVersion[];
+  /** Present on a safety report: its classification records, newest first. Each one shown is a retained reading. */
+  classifications?: ReportClassification[];
   disclosedAt: string;
 }
 export interface SmsAttachment {
@@ -1374,6 +1425,11 @@ export interface SmsHomeResponse {
     findingsWithoutOwner?: number;
     /** Indicators whose most recently recorded compared result is at or beyond the alert level the organization set. */
     indicatorsAtAlert?: { readable: true; indicators: IndicatorAtAlert[] } | { readable: false; capability: string };
+    /**
+     * Safety reports no classification record marks, for a person who reads reports; anyone else is told the part is
+     * not theirs to read. It never carries a count by classification.
+     */
+    reportsToClassify: ReportsToClassify;
   };
   reading?: SmsDocumentAssignment[];
   /** In-force and scheduled issues with readers still to acknowledge, for people who control documents. */
@@ -1394,6 +1450,14 @@ export interface SmsHomeResponse {
   capabilities: string[];
   computedAt: string;
 }
+export type ReportsToClassify =
+  | {
+      readable: true;
+      /** Whether the form in force offers any classification. */
+      listInForce: boolean;
+      unclassified: number;
+    }
+  | { readable: false; capability: string };
 export interface SmsSigningPreviewResponse {
   meaning: SignedContent['meaning'];
   available: boolean;
@@ -1702,6 +1766,20 @@ export const SmsHomeResponseSchema = strict({
         },
       ),
     ),
+    reportsToClassify: Type.Union(
+      [
+        strict({
+          readable: Type.Literal(true),
+          listInForce: Type.Boolean({ description: 'Whether the report form in force offers any classification.' }),
+          unclassified: Type.Integer({ minimum: 0 }),
+        }),
+        strict({ readable: Type.Literal(false), capability: Type.String() }),
+      ],
+      {
+        description:
+          'How many safety reports no classification marks, for a reader holding sms:report:read. Anyone else is told the part is not theirs to read, never a number. It never carries counts by classification.',
+      },
+    ),
   }),
   reading: Type.Optional(Type.Array(SmsDocumentAssignmentSchema)),
   readingProgress: Type.Optional(Type.Array(SmsDocumentReadingProgressSchema)),
@@ -1878,7 +1956,12 @@ export const SmsRecordContentResponseSchema = strict(
         contentDigest: Digest,
       }),
     ),
+    classifications: Type.Optional(
+      Type.Array(ReportClassificationSchema, {
+        description: 'On a safety report: its classification records, newest first. The first is its classification.',
+      }),
+    ),
     disclosedAt: Time,
   },
-  'The restricted title, body and links of every version. Each read is retained as a disclosure to the reader.',
+  'The restricted title, body and links of every version, and a safety report’s classifications. Each read is retained as a disclosure to the reader.',
 );

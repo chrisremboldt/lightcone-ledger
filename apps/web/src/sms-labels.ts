@@ -93,6 +93,7 @@ export const recordKindLabels: Record<SmsRecordKind, string> = {
   report: 'Safety report',
   control: 'Control',
   assurance: 'Safety assurance record',
+  report_form: 'Report form',
 };
 
 export const linkRelationLabels: Record<SmsLink['relation'], string> = {

@@ -1,5 +1,10 @@
 import { ApiError, type LedgerClient } from '@ledger/contracts/client';
-import type { OperatorRecordCommitResponse, SafetyReportReceipt, SignedInSafetyReport } from '@ledger/contracts';
+import type {
+  OperatorRecordCommitResponse,
+  ReportFormQuestions,
+  SafetyReportReceipt,
+  SignedInSafetyReport,
+} from '@ledger/contracts';
 import type { RecordDraft } from './operator-records.js';
 
 // Entries kept on the device until Ledger acknowledges them (docs/design/offline-entry.md). Nothing here touches the
@@ -37,11 +42,15 @@ export interface ReportEntryDraft {
   where: string;
   contact: string;
   named: boolean;
+  /** The answers to the organization's questions, by question id. Absent on an entry written before there were any. */
+  answers?: Record<string, string>;
+  /** The questions as the form showed them, with their digest. */
+  questions?: ReportFormQuestions;
 }
 
 export interface ReportEntryContent {
   kind: 'report';
-  /** The request body sent, every time. */
+  /** The request body sent, every time: the report with its answers and the digest of the questions they answer. */
   report: SignedInSafetyReport;
   draft: ReportEntryDraft;
 }

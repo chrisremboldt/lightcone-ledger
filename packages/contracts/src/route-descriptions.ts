@@ -552,7 +552,7 @@ export const routeDescriptions: Record<string, { summary: string; description: s
   submitSafetyReport: {
     summary: 'Submit a safety report as a signed-in person',
     description:
-      'Stores a safety report a person sends, with their name on it only if they choose. It is written as the organization’s safety reporting channel, so nothing kept names a person who sent it without their name. Returns a receipt code once. Takes no idempotency key. Private, not cached. Needs any active person of the organization; no permission.',
+      'Stores a safety report a person sends, with their name on it only if they choose. It is written as the organization’s safety reporting channel, so nothing kept names a person who sent it without their name. It may answer the organization’s own questions, each optional, with the digest the questions came with; the answers are kept in the protected content. Returns a receipt code once. An `Idempotency-Key` header is optional: with one, the same report sent again records nothing new and is answered 409 `safety_report_already_received`, without the receipt code, and another report under the same key is refused with 409 `idempotency_conflict`; without one, a report sent twice is two reports. Private, not cached. Needs any active person of the organization; no permission.',
   },
   submitSafetyReportThroughLink: {
     summary: 'Submit a safety report through a reporting link',
@@ -563,6 +563,31 @@ export const routeDescriptions: Record<string, { summary: string; description: s
     summary: 'Ask whether a submitted safety report is received or closed',
     description:
       'Returns only whether the report a receipt code was given for is received or closed. The code is in the body, never in the path. Private, not cached. Needs no credential; needs the receipt code.',
+  },
+  safetyReportLinkForm: {
+    summary: 'Read the questions a reporting link’s page asks',
+    description:
+      'Returns the questions the organization’s report form asks now and their digest, and nothing else: no organization name, no link label, no classification and nothing reported. An empty list when no form is in force or it asks none. The link’s token is in the body, never in the path. An unknown, expired or revoked link gets the submission’s own 404. It keeps no row, does not count against the link’s hour, and its request log line has no address or user agent. Private, not cached. Needs no credential; needs a reporting link in force.',
+  },
+  safetyReportForm: {
+    summary: 'Read the questions the signed-in report form asks',
+    description:
+      'Returns the questions the organization’s report form asks now and their digest; an empty list when it asks none. The web app reads it once after sign-in, for every person, and never when the form is opened. Private, not cached. Needs any signed-in principal of the organization; no permission.',
+  },
+  reportFormInForce: {
+    summary: 'Read the report form in force',
+    description:
+      'Returns the version of the organization’s report form its latest adoption names, with its classifications and questions and who adopted it, or null when none is adopted; and the organization’s report form records, so a person finds the draft. The form is the organization’s configuration, not a report. Needs `sms:read`.',
+  },
+  classifySafetyReport: {
+    summary: 'Classify a safety report',
+    description:
+      'Records which classifications of the report form in force a safety report is marked with, with an optional note: a record of its own beside the report, which is never changed. Changing a classification is another record; one that names none withdraws it. `expectedSequence` is how many classification records the person was shown; if another was recorded since, 409 `stale_basis`. The journal event and the answer hold the report’s id, the sequence and a salted digest, never a classification. What a report is classified as is read only with its content. Needs `sms:report:read` and `sms:write`, by a person.',
+  },
+  safetyReportsByClassification: {
+    summary: 'Count safety reports by classification and month',
+    description:
+      'Returns, for each month of the period in the organization’s time zone and by when each report was received, how many reports each classification marks by the report’s latest classification record, how many are not classified, and how many were received. A report with two classifications is counted under both. At most 36 months; the twelve that end with the current one unless a period is given. A count is of confidential safety reports: each reading is retained with the reader and the months, there is no download, and no export, notice, summary or program owner’s document carries one. Not cached. Needs `sms:report:read`, by a person.',
   },
   safetyReportLinks: {
     summary: 'List the organization’s reporting links',
@@ -621,7 +646,7 @@ export const routeDescriptions: Record<string, { summary: string; description: s
   smsRecordContent: {
     summary: 'Read the restricted content of one safety record',
     description:
-      'Returns the restricted title, body and links of every version of one restricted safety record, and retains a note of each read. The caller must be a person holding the capability for the record’s class: `sms:report:read` for safety reports, `sms:restricted:read` for restricted asset information. Needs `sms:read`.',
+      'Returns the restricted title, body and links of every version of one restricted safety record and, for a safety report, its classification records, and retains a note of each version and each classification record read. The caller must be a person holding the capability for the record’s class: `sms:report:read` for safety reports, `sms:restricted:read` for restricted asset information. Needs `sms:read`.',
   },
   smsAttachmentContent: {
     summary: 'Download the original bytes of one safety record attachment',

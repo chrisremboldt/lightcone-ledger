@@ -8,11 +8,13 @@ import {
   type SafetyReportLinkIssued,
   type SafetyReportStatus,
   type SmsRecordOpenCommand,
+  type SubmittedAnswer,
   type submittedReportChannelValues,
 } from '@ledger/contracts';
 import { sha256 } from '@ledger/integrity';
 import { appendEvent, DomainError, type AuthContext, type ObjectStore, type PoolClient } from '@ledger/persistence';
 import { retainSubjectEvidence } from './cuts.js';
+import { resolveReportAnswers } from './report-classification.js';
 import { recordsOnFileScope, refreshRecordsOnFile } from './records-on-file.js';
 import {
   insertRestrictedVersion,
@@ -45,6 +47,9 @@ export interface SubmittedReport {
   writtenAt?: string;
   /** Present only when a signed-in person chose to put their name on the report. */
   reporterName?: string;
+  /** The reporter's answers to the organization's questions, as the form sent them, with the questions' digest. */
+  answers?: SubmittedAnswer[];
+  questionsDigest?: string;
   channel: (typeof submittedReportChannelValues)[number];
 }
 
@@ -84,6 +89,8 @@ export async function submitSafetyReport(
 ): Promise<{ code: string; recordId: string }> {
   requireChannel(channel);
   const policy = SMS_KINDS.report;
+  // The adopted form is read without a lock, before anything is written; the answers go in the protected content only.
+  const answered = await resolveReportAnswers(client, channel.tenantId, report.answers, report.questionsDigest);
   const now = (await client.query<{ now: Date }>('SELECT clock_timestamp() AS now')).rows[0]!.now;
   const reporter =
     report.reporterName || report.contact
@@ -104,6 +111,7 @@ export async function submitSafetyReport(
       ...(report.writtenAt ? { writtenAt: report.writtenAt } : {}),
     },
     ...reporter,
+    ...(answered ? { form: answered.form, answers: answered.answers } : {}),
   };
   const command: SmsRecordOpenCommand = {
     kind: 'sms.record.open',

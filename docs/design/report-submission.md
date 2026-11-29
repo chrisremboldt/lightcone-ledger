@@ -1,6 +1,6 @@
 # Submitting a safety report
 
-Status: built. Code: `packages/domain/src/safety-report-submission.ts` (submission, receipts, links), `apps/api/src/safety-report-submission.ts` (routes, the concurrency bound), `requestLogLine` in `apps/api/src/index.ts` (the request log, with `isWebAppRequest` in `apps/api/src/web-app.ts`), `packages/contracts/src/safety-report-submission.ts`, `apps/web/src/SafetyReportSubmission.tsx` (the dialog and the link's page), `ReportLinks` in `apps/web/src/SmsReports.tsx`, and `apps/web/src/ReportLinkPoster.tsx` with `qr-code.ts` and `qr-code-check.ts` (the link's code and its page to print). Migration `0086_safety_report_submission.sql`. Tests: `tests/integration/safety-report-submission.integration.test.ts`, `tests/unit/first-steps.test.ts`, `tests/unit/qr-code.test.ts`, `tests/unit/report-link-poster.test.ts`, `tests/browser/safety-report-submission.spec.ts`.
+Status: built. An organization's own questions on both forms, and classifying a report, are in `report-classification.md`, which lists each promise of this note and says why it still holds. Code: `packages/domain/src/safety-report-submission.ts` (submission, receipts, links), `apps/api/src/safety-report-submission.ts` (routes, the concurrency bound), `requestLogLine` in `apps/api/src/index.ts` (the request log, with `isWebAppRequest` in `apps/api/src/web-app.ts`), `packages/contracts/src/safety-report-submission.ts`, `apps/web/src/SafetyReportSubmission.tsx` (the dialog and the link's page), `ReportLinks` in `apps/web/src/SmsReports.tsx`, and `apps/web/src/ReportLinkPoster.tsx` with `qr-code.ts` and `qr-code-check.ts` (the link's code and its page to print). Migration `0086_safety_report_submission.sql`. Tests: `tests/integration/safety-report-submission.integration.test.ts`, `tests/unit/first-steps.test.ts`, `tests/unit/qr-code.test.ts`, `tests/unit/report-link-poster.test.ts`, `tests/browser/safety-report-submission.spec.ts`.
 
 ## The question
 
@@ -34,6 +34,8 @@ Any active person of the organization (any principal of kind `human`, with or wi
 A person who may configure safety records (`sms:configure`) issues a **reporting link** on the Safety reports screen: a label people recognise ("Hangar crew room poster"), and optionally an expiry. Ledger makes a 32-byte random token, returns it once, and keeps only its SHA-256. The link is `https://<your Ledger>/report#<token>`. The token is in the fragment, after `#`, which a browser never sends to a server: the page's own request (`GET /report`) carries no token, so neither Ledger's request log nor a proxy in front of it sees it.
 
 The page needs no sign-in. It asks only what was seen, when and where, and optionally a way to reach the reporter, marked optional and "visible to the people cleared to read safety reports". It says attachments cannot be sent. It posts the token in the request body to `POST /v1/safety-report-links/submissions`.
+
+Before that it reads one thing: the questions the organization's report form asks, if it asks any (`POST /v1/safety-report-links/form`, the token in the body). The answer holds the questions and their digest and nothing else: no organization name, no link label, nothing reported. It keeps no row, does not count against the link's hour, is logged like the submission, and a link not in use gets the submission's own 404. Every question is optional, and the answers are stored with the report's protected content.
 
 A link is revoked at once by the same permission (`POST /v1/sms/report-links/{id}/revoke`), and refused after its expiry. A revoked, expired or unknown link gets one answer, 404 "This reporting link is not in use", so the page cannot be used to tell them apart.
 
@@ -87,7 +89,7 @@ The same request answers both paths, so a person who submitted signed in checks 
 
 A link takes at most 20 reports in an hour. The count is kept on the link's row (`window_started_at`, `window_count`), not per address: Ledger never sees or keeps the sender's address for this route. The 21st report in the hour is refused with 429 "This reporting link has taken many reports in the last hour. Try again later, or tell your safety lead in person." Someone holding the link can use that to block it for an hour; the organization revokes the link and issues another.
 
-Across one API process, at most four requests on the three routes that record no person (the two submissions and the receipt check) run at once; more get 429. Each of these routes takes a body of at most 32 KiB.
+Across one API process, at most four requests on the four routes that record no person (the two submissions, the link's read of the questions and the receipt check) run at once; more get 429. Each of these routes takes a body of at most 64 KiB, so that the longest report with the longest answers fits.
 
 Signed-in submissions are not counted per person: counting would keep the person's id beside a time.
 
@@ -95,7 +97,9 @@ Signed-in submissions are not counted per person: counting would keep the person
 
 | What | Who |
 |------|-----|
-| What a report says, including a name or contact | People with `sms:report:read`. Each reading is retained, as it already is |
+| What a report says, including a name or contact, its answers to the organization's questions, and what it is classified as | People with `sms:report:read`. Each reading is retained, as it already is |
+| Counts of reports by classification and month | People with `sms:report:read`, each reading retained with the months read. Nobody else, and never in an export, a notice or a program owner's document |
+| The organization's questions | Anyone signed in, and anyone who opens a reporting link in force |
 | That a report was received, its date title and status | People with `sms:read`, on the Safety reports screen |
 | Whether a report is received or closed | Whoever holds its receipt code |
 | The reporting links: label, who issued it and when, expiry, revoked or not | People with `sms:configure` |
@@ -122,14 +126,15 @@ They **might**, by inference outside what Ledger stores: compare the time a repo
 
 These are the deploying organization's responsibility. The deployment guide says so.
 
-- **A reverse proxy, load balancer or TLS terminator in front of Ledger keeps its own access log**, usually with the address, the user agent, the time and the path of every request. For these routes the path holds no token (it is in the fragment or the body), but the address and user agent are there. Configure the proxy not to log them for `/report`, `/v1/safety-reports`, `/v1/safety-reports/receipt` and `/v1/safety-report-links/submissions`.
+- **A reverse proxy, load balancer or TLS terminator in front of Ledger keeps its own access log**, usually with the address, the user agent, the time and the path of every request. For these routes the path holds no token (it is in the fragment or the body), but the address and user agent are there. Configure the proxy not to log them for `/report`, `/v1/safety-reports`, `/v1/safety-reports/receipt`, `/v1/safety-report-links/submissions` and `/v1/safety-report-links/form`.
 - **The web app's files served by something other than the API.** When the API serves the web app (the image does, with `LEDGER_WEB_DIR`), its request log keeps no address or user agent for the report page or any of the web app's files. A web server or content network that serves them instead keeps its own log, as a proxy does.
 - **A signed-in person's other requests** carry their address in the request log as usual; a log reader who knows a report's time could look for that person's requests around it. A person who wants more distance uses the reporting link, from a device and network that are not the organization's.
 - **The reporter's own device** keeps the link, fragment included, in its browser history.
 - **Wherever the link is published** (a poster, an email, a chat) is the organization's choice. A printed page is the link: whoever photographs it can send reports until the link is revoked.
 - **PostgreSQL's own logs**, if statement logging with parameters is on, hold report text (not the sender). Leave it off.
 - **What the reporter writes.** Naming themselves, giving a contact, or describing something only they saw identifies them. The form says the contact is optional and who can see it.
+- **What the organization asks.** A question about a role, a base or an aircraft narrows who sent a report. Every question is optional and none can be made required; the person who adopts the form signs a statement that says so.
 
 ## Lock order
 
-Both submissions run as the reporting channel: 0 the channel's `principals` row SHARE (`withScope`) → [6 the link's row UPDATE, link path] → 6 stream (`appendEvent`) → 5 the new record's subject (no other transaction can see it). Issuing a link: 0 caller → 6 stream → the new link row. Revoking: 0 caller → 6 the link row UPDATE → 6 stream.
+Both submissions run as the reporting channel, and read the adopted report form without a lock before they write: 0 the channel's `principals` row SHARE (`withScope`) → [6 the link's row UPDATE, link path] → 6 stream (`appendEvent`) → 5 the new record's subject (no other transaction can see it). Issuing a link: 0 caller → 6 stream → the new link row. Revoking: 0 caller → 6 the link row UPDATE → 6 stream.

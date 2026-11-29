@@ -65,6 +65,7 @@ export {
 import { issueCredential, revokeCredential } from './credentials.js';
 export * from './simulation-avoidance-demo.js';
 export * from './safety-report-submission.js';
+export * from './report-classification.js';
 import { enqueueInitialSimulationAvoidanceDemos } from './simulation-avoidance-demo.js';
 export {
   projectObservationEvent,

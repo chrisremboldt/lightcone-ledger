@@ -60,6 +60,8 @@ Groups by number from the table above. "Then" is runtime order. Conditional step
 | Safety report submission, signed in or through a link (`submitSafetyReport`), as the reporting channel | 0 the channel's `principals` row SHARE → [6 the link's `safety_report_links` row UPDATE, link path (`countLinkReport`)] → 6 stream → 5 new record (no other transaction can see it) |
 | Issue a reporting link | 6 stream → new `safety_report_links` row (no other transaction can see it) |
 | Revoke a reporting link | 6 `safety_report_links` row UPDATE → 6 stream |
+| Classify a safety report (`classifyReport`, `report-classification.md`) | 2 the idempotency key → 6 the report's `sms_records` row SHARE → 6 the stream `sms-report-classification:<report id>`, taken before the event is appended so the sequence is read under it → new `safety_report_classifications` row. The report's subject and its own stream are not taken: a classification is outside the report's basis, so it cannot conflict with a person closing the report |
+| Read a report form's questions, a report's classifications or the counts by classification | no lock beyond the caller's; the two disclosing functions insert rows nothing else locks |
 | Notice settings (`updateNoticeSettings`), a person's own or their address set by an administrator | 6 the person's `notice_settings` row (upsert) → 6 stream `notices:<person>` |
 | Set or remove the organization's webhook (`setNoticeWebhook`) | 2 `notice-webhook|<tenant>` → 6 stream `notices:webhook` → the `notice_webhooks` row |
 | Set an indicator's levels (`setIndicatorLevels`, `indicator-levels.md`) | 2 the idempotency key → 2 `indicator-levels|<tenant>|<id>@<version>` → 6 stream `indicator-levels:<id>@<version>` → the new `indicator_levels` row |

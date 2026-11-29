@@ -653,7 +653,7 @@ export const tools: LedgerTool[] = [
     name: 'prepare_safety_decision',
     title: 'Prepare a safety decision',
     description:
-      'Prepares one of a person’s safety decisions exactly as the client prints it, and sends nothing: assess (arguments: the hazard register file), accept (the hazard), adopt (matrix or document, then its id), review (the document), issue (the document; recipients and from), sign (the document or assurance record), close-action (the assurance record and the action) or check-action (the assurance record and the closed action, with result, and on and again as its description says). The result gives the command the person runs with their own credential and reason; a signature on a deployment is made in the browser.',
+      'Prepares one of a person’s safety decisions exactly as the client prints it, and sends nothing: assess (arguments: the hazard register file), accept (the hazard), adopt (matrix, document or report-form, then its id), review (the document), issue (the document; recipients and from), sign (the document or assurance record), close-action (the assurance record and the action) or check-action (the assurance record and the closed action, with result, and on and again as its description says). The result gives the command the person runs with their own credential and reason; a signature on a deployment is made in the browser.',
     input: Type.Object(
       {
         decision: Type.Union(

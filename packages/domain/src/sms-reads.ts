@@ -36,6 +36,7 @@ import { canonicalDigest } from '@ledger/integrity';
 import { DomainError, type AuthContext, type JournalEvent, type PoolClient } from '@ledger/persistence';
 import { reportLinksInForce } from './safety-report-submission.js';
 import { indicatorsAtAlert } from './indicator-levels.js';
+import { reportClassifications, reportsToClassify } from './report-classification.js';
 import {
   adoptedMatrix,
   adoptionContext,
@@ -446,6 +447,7 @@ async function documentReaderHome(client: PoolClient, principal: AuthContext): P
       documentsToReview: [],
       documentsToIssue: [],
       overdue: [],
+      reportsToClassify: await reportsToClassify(client, principal),
     },
     assuranceActions: [],
     assuranceChecks: [],
@@ -499,6 +501,7 @@ export async function getSmsHome(client: PoolClient, principal: AuthContext): Pr
             },
           }
         : { indicatorsAtAlert: { readable: false as const, capability: 'evidence:read' } }),
+      reportsToClassify: await reportsToClassify(client, principal),
     },
     assuranceActions: assuranceWork.actions,
     assuranceChecks: assuranceWork.checks,
@@ -1054,10 +1057,14 @@ export async function getSmsRecordContent(
     body: Record<string, unknown>;
     links: SmsLink[];
   }>('SELECT * FROM ledger_disclose_sms_record_content($1)', [id]);
+  // What a report is classified as is shown only here, beside what it says, to the same reader.
+  const classifications =
+    record.kind === 'report' ? { classifications: await reportClassifications(client, principal, id) } : {};
   const clock = await client.query<{ now: Date }>('SELECT clock_timestamp() AS now');
   return {
     recordId: id,
     confidentiality: record.confidentiality,
+    ...classifications,
     versions: disclosed.rows.map((row) => ({
       id: row.version_id,
       versionNumber: row.version_number,

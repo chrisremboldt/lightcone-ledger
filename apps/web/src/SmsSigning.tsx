@@ -7,6 +7,7 @@ import type {
   DocumentSource,
   SigningMeaning,
   LocalReauthenticationResponse,
+  ReportFormBody,
   RiskMatrixBody,
   SmsAssessedControl,
   SmsRecordDetailResponse,
@@ -21,6 +22,7 @@ import { QuestionsAnswered } from './SmsAssurance.js';
 import { documentTime } from './sms-document-dates.js';
 import { MatrixDefinitions, MatrixGrid } from './SmsMatrixGrid.js';
 import type { ConfirmIdentity } from './SmsApp.js';
+import { ReportFormStatement } from './SmsReportForm.js';
 
 interface AdoptionStatement {
   title: string;
@@ -43,6 +45,8 @@ interface AdoptionStatement {
   };
   /** A safety assurance record: its type's title and the body signed. */
   assurance?: AssuranceBody & { type: string };
+  /** A report form: every classification and question, and who will see the questions. */
+  reportForm?: { notice: string } & ReportFormBody;
   attachments: { label: string; sha256: string; confidentiality: string }[];
 }
 
@@ -506,6 +510,7 @@ function AdoptionContent({
           </>
         )}
         {statement.assurance && <AssuranceStatement body={statement.assurance} />}
+        {statement.reportForm && <ReportFormStatement statement={statement.reportForm} />}
         {statement.matrix && !matrix && (
           <dl className="safety-facts">
             <div>

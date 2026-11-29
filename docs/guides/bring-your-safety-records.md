@@ -361,6 +361,50 @@ The code is drawn in your browser. The link is a secret, and it is not sent to L
 
 A code holds an address of up to 213 characters, which is longer than a reporting link at any ordinary web address. For a longer one Ledger says so and shows the address in letters only.
 
+## 11. Your report form: classifications and your own questions
+
+Two things about safety reports are yours to set, in one record, the **report form**. Ledger ships no list and names no taxonomy.
+
+- **Classifications**: what a person who handles reports marks a report with (a lost link, a battery, airspace, fatigue), so that reports of one kind can be counted by month. Up to 60.
+- **Questions**: what both report forms ask besides what happened, when and where, such as the phase of flight. Up to 8, each one of a closed set of answers (2 to 12) or a short text (up to 500 characters).
+
+```sh
+pnpm ledger safety template report-form --out report-form.yaml   # an example in your own ids
+pnpm ledger safety check report-form report-form.yaml            # what drafting would open; records nothing
+pnpm ledger safety draft report-form report-form.yaml            # opens the draft, or records its next version
+pnpm ledger safety adopt report-form RF-1                        # prints what a person would sign
+pnpm ledger safety adopt report-form RF-1 --reason "Our report form"
+```
+
+On the screen it is under **Safety reports**, beside the reporting links. Drafting needs `sms:configure`; a service may draft. Adopting is a person's signature (`sms:adopt`, `decision:write`), and the form in force is the version the latest adoption names. A draft changes nothing until it is adopted.
+
+What to know before you write it:
+
+- **People who open a reporting link will see the questions.** The link's page shows nothing else about your organization: not its name, not the link's label, no classification. The person who adopts the form signs a statement that says so.
+- **Every question is optional, on both forms, and none can be made required.** A file that marks one `required` is refused.
+- **A question can identify a reporter.** "Your role", "Your base" or "Which aircraft" narrows who sent a report; in an operation of three there is one of each. The answers are read by the people cleared to read reports, with the report.
+- **An id is yours and stays.** A classification, a question or a choice is never removed from a later version: mark it `retired: true`. It is then no longer offered; reports keep what they have, and the counts go on naming a retired classification as no longer offered. A label may be reworded; the id is what is counted. A version that leaves out an id the form in force lists cannot be adopted.
+- **The reporter does not classify.** A person cleared to read reports does (`sms:report:read` and `sms:write`, never a service), on the report's page, where the report's content is read: one to five classifications and an optional note. Changing it is another record under their name; the report itself is never changed. To ask for the reporter's own view, ask it as a question.
+
+**Who sees what.** What a report is classified as, and the answers to your questions, are protected like what the report says: read only with `sms:report:read`, each reading retained, and left out of every export, notice and the document a program owner reads. That a report was classified, by whom and when, is not protected.
+
+**The counts** are under **Reports**, "Safety reports by classification": for each month, in your time zone and by when each report was received, the reports under each classification, the reports not classified and the reports received. A report with two classifications is counted under both. Only people with `sms:report:read` read them, and each reading is kept with who read and which months; everyone else is told the page is not theirs to read. There is no floor below which a number is hidden and shown to everyone instead: in a small operation a count of one says what one report was about, and the register already tells everyone the day each report arrived. How a rise reaches the rest of the organization is a person's decision, as for a report's content: a hazard raised from the reports, a safety assurance record, or an issued document, in their own words. The page prints and has no download, and the command-line client and the MCP server do not read it.
+
+```http
+POST /v1/commands
+{ "kind": "sms.record.open", "reference": "RF-1",
+  "record": { "kind": "report_form", "schema": "sms.report-form.1", "title": "Safety report form", "ownerId": "<Avery's id>",
+              "body": { "classifications": [ { "id": "lost_link", "label": "Lost link" } ],
+                        "questions": [ { "id": "phase", "label": "Phase of flight", "kind": "choice",
+                                         "choices": [ { "id": "before_flight", "label": "Before flight" },
+                                                      { "id": "in_flight", "label": "In flight" } ] } ] } } }
+
+POST /v1/sms/records/<report id>/classifications
+{ "classifications": ["lost_link"], "note": "Agreed at the weekly review.", "expectedSequence": 0 }
+```
+
+`expectedSequence` is how many classification records of the report you were shown (they come with the report's content, `GET /v1/sms/records/<id>/content`); if another was recorded since, the answer is 409.
+
 ## The commands
 
 | Command | What it does | Needs |
@@ -369,10 +413,10 @@ A code holds an address of up to 213 characters, which is longer than a reportin
 | `pnpm ledger safety control-types` | Every control type and what a control of it needs | `sms:read` |
 | `pnpm ledger safety template <kind> [--out <file>]` | An example file of the kind | Any credential |
 | `pnpm ledger safety check <kind> <file>` | What drafting the file would open; records nothing | `sms:read` |
-| `pnpm ledger safety draft <kind> <file>` | Opens each item as a draft under the organization's own id; nothing twice | `sms:write`; `sms:configure` for a matrix; a person with `sms:report:read` for a report |
+| `pnpm ledger safety draft <kind> <file>` | Opens each item as a draft under the organization's own id; nothing twice. A report form on file gets its next version | `sms:write`; `sms:configure` for a matrix or a report form; a person with `sms:report:read` for a report |
 | `pnpm ledger safety assess <hazards.csv> [--hazard <id>]...` | Prints each assessment; sends it only with `--reason` and a person's credential | `sms:write`, `decision:write`, a person |
 | `pnpm ledger safety accept <hazard>` | Prints the acceptance a person would sign; signs it only with `--reason` | `decision:write` and the risk acceptance the level needs, a person |
-| `pnpm ledger safety adopt matrix\|document <id>` | The same, adopting | `decision:write`, `sms:adopt`, a person |
+| `pnpm ledger safety adopt matrix\|document\|report-form <id>` | The same, adopting | `decision:write`, `sms:adopt`, a person |
 | `pnpm ledger safety review <document>` / `issue <document> --recipient ...` | Reviews or issues a document revision, only with `--reason` | `decision:write`, `sms:write`, a person |
 | `pnpm ledger safety sign <assurance record>` | Signs it, which sets its actions, only with `--reason` | `decision:write`, `sms:adopt`, a person |
 | `pnpm ledger safety check-action <assurance record> <action> --result <result>` | Records whether a closed action had the effect intended, only with `--reason`: what was looked at | `decision:write`, `sms:write`, the action's owner, the person it names to check, or the record's owner |

@@ -517,6 +517,12 @@
   overflow-wrap: anywhere;
 }
 
+/* The first line of a page that counts confidential safety reports, on screen and on paper. */
+.report-confidential {
+  margin: 0 0 var(--space-2, 8px);
+  font-weight: 600;
+}
+
 /* A count of closed actions that opens its list. */
 .report-closed-actions {
   margin-top: 6px;

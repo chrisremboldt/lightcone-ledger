@@ -27,6 +27,7 @@ const safetyRecordTitles: Record<SmsRecordKind, string> = {
   control: 'Controls',
   assurance: 'Safety assurance records',
   report: 'Safety reports',
+  report_form: 'Report forms',
 };
 
 interface CountRow {

@@ -26,6 +26,17 @@ import { getRulePackVersion } from '../../packages/domain/src/index.js';
 import { COMMAND_LINK_LOSS_LEAF_ID } from '../../packages/domain/src/rules/command-link-evidence-v1.js';
 import { recordRetainedCommandLinkEvaluations } from './retained-command-link-evaluation.js';
 import { recordRetainedCommandLinkReport } from './retained-command-link-intake.js';
+import {
+  addLinks,
+  classifierCapabilities,
+  distinctWords,
+  fileClassifiedReport,
+  hazardFromReport,
+  packetWords,
+  restrictedWords,
+  wordsFound,
+  type Send,
+} from './report-classification-fixtures.js';
 import { adoptShownPack } from '../../packages/contracts/fixtures/demo/v1/ready.js';
 import { canonicalDigest, canonicalize, entryHash, sha256 } from '../../packages/integrity/src/index.js';
 import { createDecisionPacket } from '../../packages/evidence/src/decision-packets.js';
@@ -444,6 +455,141 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('PostgreSQL selected decisi
     ]);
     expect((await call(f, 'GET', `/v1/exports/${record.id}`)).statusCode).toBe(404);
     expect((await call(f, 'GET', `/v1/decision-packets/${legacyRecord.id}`)).statusCode).toBe(404);
+  });
+
+  it('carries nothing of a report’s answers, its classification or the report form in a flight evidence bundle or a decision packet whose flight a hazard raised from the report affects', async () => {
+    const f = await fixture('classified');
+    // A report form in force, a report with every question answered and a classification with a note, then a hazard
+    // raised from the report, which cites it, tied to the flight the packets are of.
+    const words = distinctWords(randomUUID().slice(0, 8));
+    const person = `${f.tenantId}:classifier`;
+    const token = `ledger-dev-${person}`;
+    await admin.query('INSERT INTO principals(id,tenant_id,name,kind,capabilities) VALUES($1,$2,$3,$4,$5)', [
+      person,
+      f.tenantId,
+      'Rowan Example',
+      'human',
+      classifierCapabilities,
+    ]);
+    await admin.query('INSERT INTO api_credentials(token_hash,principal_id) VALUES($1,$2)', [sha256(token), person]);
+    const send: Send = (method, url, payload, headers = {}) =>
+      app.inject({
+        method,
+        url,
+        headers: { authorization: `Bearer ${token}`, 'idempotency-key': randomUUID(), ...headers },
+        ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }),
+      });
+    const filed = await fileClassifiedReport(send, token, person, words);
+    const flightId = await flight(f, 'classified report');
+    const cited = await hazardFromReport(send, person, filed.reportId, 'Link lost behind the ridge');
+    await addLinks(send, cited, [{ relation: 'affects', target: { kind: 'flight', id: flightId } }]);
+    await observe(f, flightId, report(f, 'loss-one'));
+    await drain(f);
+    await treat(f, flightId, 'acknowledge');
+    await observe(
+      f,
+      flightId,
+      report(f, 'restoration-one', { status: 'restored', occurredAt: '2026-10-01T17:00:30.000Z' }),
+    );
+    await drain(f);
+    const decisionId = await treat(f, flightId, 'resolve');
+
+    const bundle = await call(f, 'POST', '/v1/exports', { flightId, decisionId, scope: 'whole_tenant_prefixes' });
+    expect(bundle.statusCode, bundle.body).toBe(201);
+    const bundleRecord = bundle.json().record;
+    const packetRecord = await issueOlder(f, { flightId, decisionId });
+    const bytes = async (url: string) => {
+      const response = await call(f, 'GET', url);
+      expect(response.statusCode, `${url}: ${response.body.slice(0, 200)}`).toBe(200);
+      return response.body;
+    };
+    const searched: Record<string, string> = {
+      'the flight evidence bundle': await bytes(`/v1/exports/${bundleRecord.id}/content`),
+      'the flight evidence bundle’s record': JSON.stringify(bundleRecord),
+      'the flight evidence bundle’s journal proof': await bytes(`/v1/exports/${bundleRecord.id}/journal-proof`),
+      'the decision packet': await bytes(`/v1/decision-packets/${packetRecord.id}/content`),
+      'the decision packet’s record': JSON.stringify(packetRecord),
+      'the flight’s timeline': await bytes(`/v1/flights/${flightId}/timeline`),
+    };
+    expect(
+      verifyBundle(JSON.parse(searched['the flight evidence bundle']!), {
+        expectedManifestDigest: bundleRecord.manifestDigest,
+      }).status,
+    ).toBe('verified');
+    // What a report answered and the note on its classification are nowhere.
+    for (const [where, text] of Object.entries(searched))
+      for (const restricted of restrictedWords(words))
+        expect(text, `${where} holds ${restricted}`).not.toContain(restricted);
+    // The decision packet, both records, the proof and the timeline hold nothing of the form either, and the decision
+    // packet does not carry the report or the hazard at all.
+    const { 'the flight evidence bundle': carried, ...others } = searched;
+    expect(wordsFound(words, others)).toEqual([]);
+    for (const absent of [filed.reportId, filed.formId, cited])
+      expect(searched['the decision packet'], `the decision packet holds ${absent}`).not.toContain(absent);
+
+    // The flight evidence bundle is of the whole organization's journal up to its cut, so it carries the report form
+    // as it carries every ordinary safety record: the entry that drafted the form, in the form's own words. That is
+    // the organization's configuration. No other entry holds a word of the form, and that one does not name the
+    // report.
+    const digest = (
+      await admin.query<{ content_digest: string }>(
+        'SELECT content_digest FROM sms_restricted_record_versions WHERE tenant_id=$1 AND record_id=$2',
+        [f.tenantId, filed.reportId],
+      )
+    ).rows[0]!.content_digest;
+    const entries = (JSON.parse(carried!) as { entries: { canonicalEnvelope: string }[] }).entries.map((entry) => ({
+      text: entry.canonicalEnvelope,
+      event: JSON.parse(entry.canonicalEnvelope) as EvidenceEnvelope & { type: string; payload: Record<string, any> },
+    }));
+    const outside = JSON.stringify({ ...JSON.parse(carried!), entries: [] });
+    expect(wordsFound(words, { 'the bundle outside its journal entries': outside })).toEqual([]);
+    const ofTheForm = entries.filter((entry) => packetWords(words).some((word) => entry.text.includes(word)));
+    expect(
+      ofTheForm.map((entry) => [entry.event.type, entry.event.payload.recordId ?? entry.event.payload.subject?.id]),
+    ).toEqual([['sms.record.open', filed.formId]]);
+    for (const entry of ofTheForm) expect(entry.text).not.toContain(filed.reportId);
+    // The report is carried exactly as before: its opening with the shape of the record and its salted digest, the
+    // origin of the hazard that cites it, by id, version and salted digest, and the hazard's links.
+    const ofTheReport = entries.filter((entry) => entry.text.includes(filed.reportId));
+    const payloads = Object.fromEntries(ofTheReport.map((entry) => [entry.event.type, entry.event.payload]));
+    expect(ofTheReport.map((entry) => entry.event.type).sort()).toEqual([
+      'sms.record.links',
+      'sms.record.open',
+      'sms.record.open',
+      'sms.report.classify',
+    ]);
+    const opening = ofTheReport.find(
+      (entry) => entry.event.payload.recordId === filed.reportId && entry.event.type === 'sms.record.open',
+    )!.event.payload;
+    expect(opening).toEqual({
+      kind: 'sms.record.open',
+      recordId: filed.reportId,
+      recordKind: 'report',
+      recordClass: 'safety_assurance_output',
+      confidentiality: 'safety_report',
+      versionNumber: 1,
+      contentDigest: digest,
+      record: {
+        kind: 'report',
+        schema: 'sms.report.1',
+        ownerId: `safety-reports-${f.tenantId}`,
+        dueAt: null,
+        linkedRecordIds: [],
+      },
+    });
+    const raised = ofTheReport.find((entry) => entry.event.payload.recordId === cited)!.event.payload;
+    expect(raised.recordedOrigin).toEqual({
+      kind: 'report',
+      recordId: filed.reportId,
+      versionNumber: 1,
+      contentDigest: digest,
+    });
+    // The classification is its journal entry: the report, the sequence and a salted digest, and nothing it names.
+    expect(payloads['sms.report.classify']).toEqual({
+      recordId: filed.reportId,
+      sequence: 1,
+      contentDigest: expect.stringMatching(/^[a-f0-9]{64}$/),
+    });
   });
 
   it('rejects ordinary decisions and landing treatments without claiming a selected C2 evidence set', async () => {

@@ -194,6 +194,7 @@ const recordSegments: Record<string, string> = {
   risk_matrix: 'risk-matrices',
   report: 'reports',
   assurance: 'assurance',
+  report_form: 'report-forms',
 };
 const recordLabels: Record<string, string> = {
   hazard: 'Hazard',
@@ -202,6 +203,7 @@ const recordLabels: Record<string, string> = {
   risk_matrix: 'Risk matrix',
   report: 'Safety report',
   assurance: 'Safety assurance record',
+  report_form: 'Report form',
 };
 
 /** How a safety record is named in a notice. A safety report or a restricted record is named by reference only. */

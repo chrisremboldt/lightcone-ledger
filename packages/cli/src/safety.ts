@@ -79,6 +79,7 @@ const kindWords: Record<SmsRecordKind, string> = {
   report: 'Safety report',
   control: 'Control',
   assurance: 'Safety assurance record',
+  report_form: 'Report form',
 };
 
 /** How the client names a record: its kind and the organization's own id, else its Ledger id. Never a report's title. */
@@ -306,10 +307,13 @@ export function safetyTemplate(kindName: string | undefined, out: string | undef
 
 // ---- drafts
 
+/** A count in the last line of a draft, said only when there is one, so a file of other kinds reads as before. */
+const revisedWords = (count: number, words: string) => (count ? `${count} ${words}, ` : '');
+
 interface Drafted {
   reference: string;
   kind: SmsRecordKind;
-  outcome: 'would_open' | 'opened' | 'on_file' | 'on_file_differs' | 'refused';
+  outcome: 'would_open' | 'opened' | 'on_file' | 'on_file_differs' | 'would_revise' | 'revised' | 'refused';
   recordId?: string;
 }
 
@@ -376,6 +380,40 @@ export async function safetyDraft(
         continue;
       }
     }
+    if (onFile && item.kind === 'report_form') {
+      // A report form is one record with versions: a file that differs from the one on file is its next version.
+      result.recordId = onFile.id;
+      const shown = await detail(context, onFile.id);
+      if (sameAsOnFile(draft, shown)) {
+        result.outcome = 'on_file';
+        lines.push(`${item.name}: on file as ${onFile.id}, version ${shown.record.versionNumber}. Nothing opened.`);
+      } else if (!open) {
+        result.outcome = 'would_revise';
+        lines.push(
+          `${item.name}: on file as ${onFile.id}; would record version ${shown.record.versionNumber + 1}, ${draftWords(item)}.`,
+        );
+      } else
+        try {
+          await context.client.command(
+            {
+              kind: 'sms.record.revise',
+              recordId: onFile.id,
+              expectedRevision: shown.basis.revision,
+              record: draft,
+            } as Command,
+            randomUUID(),
+          );
+          result.outcome = 'revised';
+          lines.push(
+            `${item.name}: version ${shown.record.versionNumber + 1} recorded on ${onFile.id}, ${draftWords(item)}. The version in force stays in force until a person adopts this one: pnpm ledger safety adopt report-form ${item.reference}.`,
+          );
+        } catch (error) {
+          if (!(error instanceof ApiError)) throw error;
+          result.outcome = 'refused';
+          lines.push(`${item.name}: refused. ${refusalSentence(error)}`);
+        }
+      continue;
+    }
     if (onFile) {
       result.recordId = onFile.id;
       const same =
@@ -419,8 +457,8 @@ export async function safetyDraft(
   const counted = (outcome: Drafted['outcome']) => results.filter((result) => result.outcome === outcome).length;
   lines.push(
     open
-      ? `${results.length} in the file: ${counted('opened')} opened, ${counted('on_file') + counted('on_file_differs')} already on file, ${refused} refused.`
-      : `${results.length} in the file: ${counted('would_open')} would open, ${counted('on_file') + counted('on_file_differs')} already on file, ${refused} refused. Nothing was recorded.`,
+      ? `${results.length} in the file: ${counted('opened')} opened, ${revisedWords(counted('revised'), 'given a new version')}${counted('on_file') + counted('on_file_differs')} already on file, ${refused} refused.`
+      : `${results.length} in the file: ${counted('would_open')} would open, ${revisedWords(counted('would_revise'), 'would get a new version')}${counted('on_file') + counted('on_file_differs')} already on file, ${refused} refused. Nothing was recorded.`,
   );
   if (open && counted('opened'))
     lines.push(`Each is a draft until a person decides on it; pnpm ledger safety home lists what waits for a person.`);
@@ -434,6 +472,8 @@ export async function safetyDraft(
 function draftWords(item: DraftItem): string {
   const draft = item.draft!;
   if (draft.kind === 'risk_matrix') return `a draft risk matrix with ${draft.body.levels.length} levels`;
+  if (draft.kind === 'report_form')
+    return `a draft report form with ${draft.body.classifications.length} classifications and ${draft.body.questions.length} questions, to be adopted by a person`;
   if (draft.kind === 'hazard') return 'an identified hazard, to be assessed by a person';
   if (draft.kind === 'control') return `a proposed control on hazard ${item.hazardReference}`;
   if (draft.kind === 'document') return 'a draft document revision, to be reviewed, adopted and issued by a person';
@@ -782,11 +822,17 @@ export async function runSafety(context: Context, request: SafetyRequest): Promi
       );
     }
     case 'adopt': {
-      only(2, 'what to adopt, matrix or document, and its id');
-      if (first !== 'matrix' && first !== 'document') throw new UsageError('safety adopt takes matrix or document.');
-      const shown = await recordOf(context, first === 'matrix' ? 'risk_matrix' : 'document', second);
-      const meaning = first === 'matrix' ? 'matrix.adopt' : 'document.adopt';
-      return sign(context, request, shown, meaning, `adopting the ${first}`, (note, signature) => ({
+      only(2, 'what to adopt, matrix, document or report-form, and its id');
+      const adopted = {
+        matrix: { kind: 'risk_matrix', meaning: 'matrix.adopt', words: 'matrix' },
+        document: { kind: 'document', meaning: 'document.adopt', words: 'document' },
+        'report-form': { kind: 'report_form', meaning: 'report-form.adopt', words: 'report form' },
+      } as const;
+      if (first !== 'matrix' && first !== 'document' && first !== 'report-form')
+        throw new UsageError('safety adopt takes matrix, document or report-form.');
+      const { kind, meaning, words } = adopted[first];
+      const shown = await recordOf(context, kind, second);
+      return sign(context, request, shown, meaning, `adopting the ${words}`, (note, signature) => ({
         kind: meaning,
         note,
         versionNumber: shown.record.versionNumber,

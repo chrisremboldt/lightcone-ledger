@@ -4,10 +4,12 @@ import {
   ReportIndicatorParamsSchema,
   ReportMonthQuerySchema,
   ReportPeriodQuerySchema,
+  SafetyReportCountsQuerySchema,
   type FindingsByMonthQuery,
   type ReportIndicatorParams,
   type ReportMonthQuery,
   type ReportPeriodQuery,
+  type SafetyReportCountsQuery,
 } from '@ledger/contracts';
 import {
   getFindingsByMonth,
@@ -15,6 +17,7 @@ import {
   getIndicatorHistory,
   getOccurrencesByMonth,
   getPeriodSummary,
+  getSafetyReportCounts,
   listReportIndicators,
 } from '@ledger/domain';
 import { withScope, type AuthContext, type Pool, type PoolClient } from '@ledger/persistence';
@@ -27,6 +30,7 @@ export const REPORT_PATHS = [
   '/v1/reports/indicators/:indicatorId/versions/:version',
   '/v1/reports/flight-time',
   '/v1/reports/occurrences',
+  '/v1/reports/safety-reports',
 ] as const;
 
 /**
@@ -89,6 +93,16 @@ export function registerReportRoutes(
     async (request, reply) => {
       reply.header('Cache-Control', 'private, no-store');
       return read(request, undefined, (client, who) => getOccurrencesByMonth(client, who, request.query));
+    },
+  );
+  // Counts of confidential safety reports: only for a person cleared to read them, and each reading is retained, so
+  // this read writes a row and is not a read-only transaction.
+  app.get<{ Querystring: SafetyReportCountsQuery }>(
+    REPORT_PATHS[6],
+    { schema: { querystring: SafetyReportCountsQuerySchema } },
+    async (request, reply) => {
+      reply.header('Cache-Control', 'private, no-store');
+      return withScope(pool, principal(request), (client, who) => getSafetyReportCounts(client, who, request.query));
     },
   );
 }

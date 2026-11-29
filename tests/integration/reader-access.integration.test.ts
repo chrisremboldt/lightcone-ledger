@@ -79,6 +79,9 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('A reader looks and changes
   /** What a reader is for (decision 1 of the reader preset), each with the request that reads it. */
   const readerReads: Record<string, string> = {
     '/v1/me': '/v1/me',
+    // The questions the signed-in report form asks, which the web app reads once after sign-in for every person: a
+    // reader may report a safety concern like anyone else. It holds no classification and nothing reported.
+    '/v1/safety-reports/form': '/v1/safety-reports/form',
     '/v1/sms/program': '/v1/sms/program',
     '/v1/operator-records/types': '/v1/operator-records/types',
     '/v1/operator-records': '/v1/operator-records?recordType=aircraft.identity',

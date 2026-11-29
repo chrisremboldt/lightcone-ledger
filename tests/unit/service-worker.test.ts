@@ -46,7 +46,18 @@ describe('the service worker', () => {
   });
 
   it('never keeps an answer from the API, a request with credentials, or a page opened by a link', () => {
-    for (const path of ['/v1/me', '/v1/operator-records?recordType=flight.record', '/v1', '/health', '/readyz'])
+    for (const path of [
+      '/v1/me',
+      '/v1/operator-records?recordType=flight.record',
+      // The organization's questions for a report, and counts of reports: answers from the API like any other.
+      '/v1/safety-reports/form',
+      '/v1/safety-report-links/form',
+      '/v1/sms/report-form',
+      '/v1/reports/safety-reports',
+      '/v1',
+      '/health',
+      '/readyz',
+    ])
       for (const destination of ['', 'image', 'script', 'document'])
         expect(
           keeps(request(path, { destination, mode: destination === 'document' ? 'navigate' : 'cors' }), origin),

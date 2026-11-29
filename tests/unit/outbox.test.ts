@@ -4,6 +4,7 @@ import { LedgerClient } from '../../packages/contracts/src/client.js';
 import { describeWrittenAt, parseRecordFile } from '../../packages/contracts/src/index.js';
 import { listOperatorRecordTypes } from '../../packages/domain/src/operator-record-import.js';
 import { emptyDraft, entryDocument } from '../../apps/web/src/operator-records.js';
+import { answeredFields, answersOf, anyAnswered, noQuestions, valuesFor } from '../../apps/web/src/report-questions.js';
 import {
   deliver,
   memoryStore,
@@ -367,5 +368,89 @@ describe('entries kept on a device until Ledger has them', () => {
     // The one this version cannot read is never sent and never dropped.
     expect([...store.stored.keys()]).toEqual(['entry-2']);
     expect(ledger.sent.filter((request) => request.path === '/v1/safety-reports')).toHaveLength(1);
+  });
+
+  it('carries a report’s answers in the same entry, sends the same bytes each time, and deletes them with it', async () => {
+    const questions = {
+      questions: [
+        {
+          id: 'phase',
+          label: 'Phase of flight',
+          kind: 'choice' as const,
+          choices: [
+            { id: 'before_flight', label: 'Before flight' },
+            { id: 'in_flight', label: 'In flight' },
+          ],
+        },
+        { id: 'more', label: 'Anything else', kind: 'text' as const },
+      ],
+      questionsDigest: 'a'.repeat(64),
+    };
+    const typed = {
+      whatWasSeen: narrative,
+      occurredAt: '',
+      where: '',
+      contact: '',
+      named: false,
+      answers: { phase: 'before_flight', more: 'Kestrel words only the reporter wrote', gone: 'not a question' },
+    };
+    const sent = answeredFields(questions, typed.answers);
+    expect(sent).toEqual({
+      answers: [
+        { questionId: 'phase', choice: 'before_flight' },
+        { questionId: 'more', text: 'Kestrel words only the reporter wrote' },
+      ],
+      questionsDigest: questions.questionsDigest,
+    });
+    const content: EntryContent = {
+      kind: 'report',
+      report: { whatWasSeen: narrative, named: false, writtenAt: at(30), ...sent },
+      draft: { ...typed, questions },
+    };
+    const store = memoryStore();
+    const ledger = api();
+    const entry = newEntry(avery, content, at(30));
+    await store.put(entry);
+    // The stored format is the one it was: an entry gains two optional fields.
+    expect(readEntry((await store.entries())[0])).toMatchObject({ format: 1, content });
+    ledger.state.answer = 'offline';
+    expect(await sendWaiting(store, ledger.client(), avery)).toEqual({ sent: 0, refused: 0, waiting: 1 });
+    ledger.state.answer = 'ok';
+    // The first answer is lost; the device sends the same bytes under the same key, answers included.
+    await deliver(memoryStore(), ledger.client(), entry);
+    expect(await sendWaiting(store, ledger.client(), avery)).toEqual({ sent: 1, refused: 0, waiting: 0 });
+    const posts = ledger.sent.filter((request) => request.path === '/v1/safety-reports');
+    expect(posts.length).toBeGreaterThanOrEqual(2);
+    for (const post of posts) {
+      expect(post.key).toBe(entry.key);
+      expect(post.body).toEqual(content.report);
+    }
+    // Ledger has it: nothing of the report, its answers or its questions is left on the device.
+    expect(await store.entries()).toEqual([]);
+    const left = JSON.stringify([...store.stored.values(), ...store.kept.values()]);
+    for (const word of ['Kestrel', 'before_flight', 'Phase of flight', questions.questionsDigest])
+      expect(left).not.toContain(word);
+    // The same key with another answer is a different report, and is refused.
+    const other = { ...entry, content: { ...content, report: { ...content.report, answers: [sent.answers![0]!] } } };
+    expect(await deliver(memoryStore(), ledger.client(), other as OutboxEntry)).toMatchObject({ kind: 'refused' });
+  });
+
+  it('answers nothing for a question left alone, and keeps only the answers a changed form still asks', () => {
+    const shown = [
+      { id: 'phase', label: 'Phase', kind: 'choice' as const, choices: [{ id: 'in_flight', label: 'In flight' }] },
+      { id: 'more', label: 'More', kind: 'text' as const },
+    ];
+    expect(answersOf(shown, {})).toEqual([]);
+    expect(answersOf(shown, { phase: '', more: '   ' })).toEqual([]);
+    // With no question answered the report is exactly what it was before there were questions.
+    expect(answeredFields({ questions: shown, questionsDigest: 'b'.repeat(64) }, { more: ' ' })).toEqual({});
+    expect(answersOf(shown, { phase: 'taxi', more: ' On the ridge. ' })).toEqual([
+      { questionId: 'more', text: 'On the ridge.' },
+    ]);
+    expect(valuesFor(shown, { phase: 'taxi', more: 'Kept', retired: 'gone' })).toEqual({ more: 'Kept' });
+    expect(valuesFor(shown, undefined)).toEqual({});
+    expect(anyAnswered({ more: ' ' })).toBe(false);
+    expect(anyAnswered({ phase: 'in_flight' })).toBe(true);
+    expect(noQuestions().questions).toEqual([]);
   });
 });

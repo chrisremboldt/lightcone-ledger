@@ -66381,6 +66381,10 @@
                                                   {
                                                     "const": "assurance",
                                                     "type": "string"
+                                                  },
+                                                  {
+                                                    "const": "report_form",
+                                                    "type": "string"
                                                   }
                                                 ]
                                               }
@@ -72949,6 +72953,10 @@
                                         },
                                         {
                                           "const": "assurance",
+                                          "type": "string"
+                                        },
+                                        {
+                                          "const": "report_form",
                                           "type": "string"
                                         }
                                       ]
@@ -79682,6 +79690,10 @@
                                             },
                                             {
                                               "const": "assurance",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "const": "report_form",
                                               "type": "string"
                                             }
                                           ]
@@ -136553,6 +136565,410 @@
         }
       }
     },
+    "/v1/reports/safety-reports": {
+      "get": {
+        "operationId": "safetyReportsByClassification",
+        "summary": "Count safety reports by classification and month",
+        "description": "Returns, for each month of the period in the organization’s time zone and by when each report was received, how many reports each classification marks by the report’s latest classification record, how many are not classified, and how many were received. A report with two classifications is counted under both. At most 36 months; the twelve that end with the current one unless a period is given. A count is of confidential safety reports: each reading is retained with the reader and the months, there is no download, and no export, notice, summary or program owner’s document carries one. Not cached. Needs `sms:report:read`, by a person.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+              "type": "string",
+              "description": "The first month, such as 2026-01."
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "schema": {
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+              "type": "string",
+              "description": "The last month, included. Both left out: the twelve months that end with the current one."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "description": "Safety reports by classification and by the month each was received, in the organization’s time zone. Counts of confidential safety reports, for people cleared to read them; each reading is retained.",
+                  "type": "object",
+                  "required": [
+                    "period",
+                    "months",
+                    "classifications",
+                    "unclassified",
+                    "reports",
+                    "total",
+                    "computedAt"
+                  ],
+                  "properties": {
+                    "period": {
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "from",
+                        "until",
+                        "timeZone"
+                      ],
+                      "properties": {
+                        "from": {
+                          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+                          "type": "string"
+                        },
+                        "until": {
+                          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+                          "type": "string"
+                        },
+                        "timeZone": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "months": {
+                      "type": "array",
+                      "items": {
+                        "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+                        "type": "string"
+                      }
+                    },
+                    "classifications": {
+                      "description": "Each classification that marks a report received in the period, by its latest classification record. A report with two classifications is counted under both.",
+                      "type": "array",
+                      "items": {
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "label",
+                          "offered",
+                          "reports",
+                          "total"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "description": "As the report form in force words it.",
+                            "type": "string"
+                          },
+                          "offered": {
+                            "description": "False for a classification the form in force no longer offers.",
+                            "type": "boolean"
+                          },
+                          "reports": {
+                            "description": "One count per month, in the order of months.",
+                            "type": "array",
+                            "items": {
+                              "minimum": 0,
+                              "type": "integer"
+                            }
+                          },
+                          "total": {
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    },
+                    "unclassified": {
+                      "description": "Reports no classification record marks, or whose latest record names none, per month.",
+                      "type": "array",
+                      "items": {
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "reports": {
+                      "description": "Reports received per month.",
+                      "type": "array",
+                      "items": {
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "total": {
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "reports",
+                        "unclassified"
+                      ],
+                      "properties": {
+                        "reports": {
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "unclassified": {
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "computedAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing capability",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Scoped object unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale basis or conflicting idempotency content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Bounded intake exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/coming-due": {
       "get": {
         "operationId": "comingDue",
@@ -141865,7 +142281,7 @@
               "type": "string",
               "minLength": 1
             },
-            "description": "Only for a signed decision (risk.accept, matrix.adopt, document.adopt or assurance.sign) on a local Ledger: the grant POST /v1/local/reauthentications returned, used once. On a deployment the signer instead signs in again at the identity provider."
+            "description": "Only for a signed decision (risk.accept, matrix.adopt, report-form.adopt, document.adopt or assurance.sign) on a local Ledger: the grant POST /v1/local/reauthentications returned, used once. On a deployment the signer instead signs in again at the identity provider."
           }
         ],
         "requestBody": {
@@ -145097,7 +145513,7 @@
                               },
                               "body": {
                                 "additionalProperties": false,
-                                "description": "sms.report.1: a safety report as received or submitted. Its title, content and reporter are readable only with sms:report:read.",
+                                "description": "sms.report.1: a safety report as received or submitted. Its title, content, answers and reporter are readable only with sms:report:read.",
                                 "type": "object",
                                 "required": [
                                   "narrative",
@@ -145195,6 +145611,112 @@
                                         "pattern": "\\S",
                                         "type": "string"
                                       }
+                                    }
+                                  },
+                                  "form": {
+                                    "additionalProperties": false,
+                                    "type": "object",
+                                    "required": [
+                                      "recordId",
+                                      "versionNumber",
+                                      "bodyDigest"
+                                    ],
+                                    "properties": {
+                                      "recordId": {
+                                        "minLength": 1,
+                                        "maxLength": 200,
+                                        "type": "string"
+                                      },
+                                      "versionNumber": {
+                                        "minimum": 1,
+                                        "maximum": 100000,
+                                        "type": "integer"
+                                      },
+                                      "bodyDigest": {
+                                        "pattern": "^[a-f0-9]{64}$",
+                                        "type": "string"
+                                      }
+                                    }
+                                  },
+                                  "answers": {
+                                    "minItems": 1,
+                                    "maxItems": 8,
+                                    "description": "Answers to the questions of the organization’s report form, at most one per question, with the question’s words and the chosen label as the adopted version named in form words them. Given with form, or not at all.",
+                                    "type": "array",
+                                    "items": {
+                                      "anyOf": [
+                                        {
+                                          "additionalProperties": false,
+                                          "type": "object",
+                                          "required": [
+                                            "questionId",
+                                            "question",
+                                            "choice"
+                                          ],
+                                          "properties": {
+                                            "questionId": {
+                                              "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                                              "description": "The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired.",
+                                              "type": "string"
+                                            },
+                                            "question": {
+                                              "minLength": 1,
+                                              "maxLength": 200,
+                                              "pattern": "\\S",
+                                              "type": "string"
+                                            },
+                                            "choice": {
+                                              "additionalProperties": false,
+                                              "type": "object",
+                                              "required": [
+                                                "id",
+                                                "label"
+                                              ],
+                                              "properties": {
+                                                "id": {
+                                                  "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                                                  "description": "The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired.",
+                                                  "type": "string"
+                                                },
+                                                "label": {
+                                                  "minLength": 1,
+                                                  "maxLength": 80,
+                                                  "pattern": "\\S",
+                                                  "type": "string"
+                                                }
+                                              }
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "additionalProperties": false,
+                                          "type": "object",
+                                          "required": [
+                                            "questionId",
+                                            "question",
+                                            "text"
+                                          ],
+                                          "properties": {
+                                            "questionId": {
+                                              "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                                              "description": "The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired.",
+                                              "type": "string"
+                                            },
+                                            "question": {
+                                              "minLength": 1,
+                                              "maxLength": 200,
+                                              "pattern": "\\S",
+                                              "type": "string"
+                                            },
+                                            "text": {
+                                              "minLength": 1,
+                                              "maxLength": 500,
+                                              "pattern": "\\S",
+                                              "type": "string"
+                                            }
+                                          }
+                                        }
+                                      ]
                                     }
                                   }
                                 }
@@ -145962,6 +146484,331 @@
                                     "pattern": "\\S",
                                     "description": "The other organization a hazard notice went to or came from.",
                                     "type": "string"
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "kind",
+                              "schema",
+                              "title",
+                              "ownerId",
+                              "body"
+                            ],
+                            "properties": {
+                              "kind": {
+                                "const": "report_form",
+                                "type": "string"
+                              },
+                              "schema": {
+                                "const": "sms.report-form.1",
+                                "type": "string"
+                              },
+                              "title": {
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "pattern": "\\S",
+                                "type": "string"
+                              },
+                              "ownerId": {
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "type": "string"
+                              },
+                              "dueAt": {
+                                "anyOf": [
+                                  {
+                                    "format": "date-time",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "links": {
+                                "maxItems": 50,
+                                "type": "array",
+                                "items": {
+                                  "additionalProperties": false,
+                                  "type": "object",
+                                  "required": [
+                                    "relation",
+                                    "target"
+                                  ],
+                                  "properties": {
+                                    "relation": {
+                                      "anyOf": [
+                                        {
+                                          "const": "cites",
+                                          "type": "string"
+                                        },
+                                        {
+                                          "const": "affects",
+                                          "type": "string"
+                                        },
+                                        {
+                                          "const": "derived_from",
+                                          "type": "string"
+                                        }
+                                      ]
+                                    },
+                                    "target": {
+                                      "anyOf": [
+                                        {
+                                          "additionalProperties": false,
+                                          "type": "object",
+                                          "required": [
+                                            "kind",
+                                            "id"
+                                          ],
+                                          "properties": {
+                                            "kind": {
+                                              "const": "sms_record",
+                                              "type": "string"
+                                            },
+                                            "id": {
+                                              "minLength": 1,
+                                              "maxLength": 200,
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "additionalProperties": false,
+                                          "type": "object",
+                                          "required": [
+                                            "kind",
+                                            "label"
+                                          ],
+                                          "properties": {
+                                            "kind": {
+                                              "const": "external",
+                                              "type": "string"
+                                            },
+                                            "label": {
+                                              "minLength": 1,
+                                              "maxLength": 200,
+                                              "pattern": "\\S",
+                                              "type": "string"
+                                            },
+                                            "reference": {
+                                              "minLength": 1,
+                                              "maxLength": 400,
+                                              "pattern": "\\S",
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "additionalProperties": false,
+                                          "type": "object",
+                                          "required": [
+                                            "kind",
+                                            "id"
+                                          ],
+                                          "properties": {
+                                            "kind": {
+                                              "const": "flight",
+                                              "type": "string"
+                                            },
+                                            "id": {
+                                              "minLength": 1,
+                                              "maxLength": 200,
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "additionalProperties": false,
+                                          "type": "object",
+                                          "required": [
+                                            "kind",
+                                            "id"
+                                          ],
+                                          "properties": {
+                                            "kind": {
+                                              "const": "finding",
+                                              "type": "string"
+                                            },
+                                            "id": {
+                                              "minLength": 1,
+                                              "maxLength": 200,
+                                              "type": "string"
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              },
+                              "body": {
+                                "additionalProperties": false,
+                                "description": "sms.report-form.1: the organization's own classifications for safety reports and the questions its report forms ask. At least one of either. People who open a reporting link see the questions.",
+                                "type": "object",
+                                "required": [
+                                  "classifications",
+                                  "questions"
+                                ],
+                                "properties": {
+                                  "classifications": {
+                                    "maxItems": 60,
+                                    "type": "array",
+                                    "items": {
+                                      "additionalProperties": false,
+                                      "type": "object",
+                                      "required": [
+                                        "id",
+                                        "label"
+                                      ],
+                                      "properties": {
+                                        "id": {
+                                          "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                                          "description": "The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired.",
+                                          "type": "string"
+                                        },
+                                        "label": {
+                                          "minLength": 1,
+                                          "maxLength": 80,
+                                          "pattern": "\\S",
+                                          "type": "string"
+                                        },
+                                        "meaning": {
+                                          "minLength": 1,
+                                          "maxLength": 300,
+                                          "pattern": "\\S",
+                                          "description": "What the organization means by it, for the people who classify.",
+                                          "type": "string"
+                                        },
+                                        "retired": {
+                                          "description": "No longer offered. What was recorded with it keeps it.",
+                                          "const": true,
+                                          "type": "boolean"
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "questions": {
+                                    "maxItems": 8,
+                                    "type": "array",
+                                    "items": {
+                                      "description": "A question the report forms ask: one of a closed set of answers, or a short text. Every question is optional; none can be made required.",
+                                      "anyOf": [
+                                        {
+                                          "additionalProperties": false,
+                                          "type": "object",
+                                          "required": [
+                                            "id",
+                                            "label",
+                                            "kind",
+                                            "choices"
+                                          ],
+                                          "properties": {
+                                            "id": {
+                                              "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                                              "description": "The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired.",
+                                              "type": "string"
+                                            },
+                                            "label": {
+                                              "minLength": 1,
+                                              "maxLength": 200,
+                                              "pattern": "\\S",
+                                              "description": "The question, as the reporter reads it.",
+                                              "type": "string"
+                                            },
+                                            "help": {
+                                              "minLength": 1,
+                                              "maxLength": 300,
+                                              "pattern": "\\S",
+                                              "type": "string"
+                                            },
+                                            "retired": {
+                                              "description": "No longer offered. What was recorded with it keeps it.",
+                                              "const": true,
+                                              "type": "boolean"
+                                            },
+                                            "kind": {
+                                              "const": "choice",
+                                              "type": "string"
+                                            },
+                                            "choices": {
+                                              "minItems": 2,
+                                              "maxItems": 12,
+                                              "type": "array",
+                                              "items": {
+                                                "additionalProperties": false,
+                                                "type": "object",
+                                                "required": [
+                                                  "id",
+                                                  "label"
+                                                ],
+                                                "properties": {
+                                                  "id": {
+                                                    "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                                                    "description": "The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired.",
+                                                    "type": "string"
+                                                  },
+                                                  "label": {
+                                                    "minLength": 1,
+                                                    "maxLength": 80,
+                                                    "pattern": "\\S",
+                                                    "type": "string"
+                                                  },
+                                                  "retired": {
+                                                    "description": "No longer offered. What was recorded with it keeps it.",
+                                                    "const": true,
+                                                    "type": "boolean"
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "additionalProperties": false,
+                                          "type": "object",
+                                          "required": [
+                                            "id",
+                                            "label",
+                                            "kind"
+                                          ],
+                                          "properties": {
+                                            "id": {
+                                              "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                                              "description": "The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired.",
+                                              "type": "string"
+                                            },
+                                            "label": {
+                                              "minLength": 1,
+                                              "maxLength": 200,
+                                              "pattern": "\\S",
+                                              "description": "The question, as the reporter reads it.",
+                                              "type": "string"
+                                            },
+                                            "help": {
+                                              "minLength": 1,
+                                              "maxLength": 300,
+                                              "pattern": "\\S",
+                                              "type": "string"
+                                            },
+                                            "retired": {
+                                              "description": "No longer offered. What was recorded with it keeps it.",
+                                              "const": true,
+                                              "type": "boolean"
+                                            },
+                                            "kind": {
+                                              "const": "text",
+                                              "type": "string"
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    }
                                   }
                                 }
                               }
@@ -147557,7 +148404,7 @@
                               },
                               "body": {
                                 "additionalProperties": false,
-                                "description": "sms.report.1: a safety report as received or submitted. Its title, content and reporter are readable only with sms:report:read.",
+                                "description": "sms.report.1: a safety report as received or submitted. Its title, content, answers and reporter are readable only with sms:report:read.",
                                 "type": "object",
                                 "required": [
                                   "narrative",
@@ -147655,6 +148502,112 @@
                                         "pattern": "\\S",
                                         "type": "string"
                                       }
+                                    }
+                                  },
+                                  "form": {
+                                    "additionalProperties": false,
+                                    "type": "object",
+                                    "required": [
+                                      "recordId",
+                                      "versionNumber",
+                                      "bodyDigest"
+                                    ],
+                                    "properties": {
+                                      "recordId": {
+                                        "minLength": 1,
+                                        "maxLength": 200,
+                                        "type": "string"
+                                      },
+                                      "versionNumber": {
+                                        "minimum": 1,
+                                        "maximum": 100000,
+                                        "type": "integer"
+                                      },
+                                      "bodyDigest": {
+                                        "pattern": "^[a-f0-9]{64}$",
+                                        "type": "string"
+                                      }
+                                    }
+                                  },
+                                  "answers": {
+                                    "minItems": 1,
+                                    "maxItems": 8,
+                                    "description": "Answers to the questions of the organization’s report form, at most one per question, with the question’s words and the chosen label as the adopted version named in form words them. Given with form, or not at all.",
+                                    "type": "array",
+                                    "items": {
+                                      "anyOf": [
+                                        {
+                                          "additionalProperties": false,
+                                          "type": "object",
+                                          "required": [
+                                            "questionId",
+                                            "question",
+                                            "choice"
+                                          ],
+                                          "properties": {
+                                            "questionId": {
+                                              "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                                              "description": "The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired.",
+                                              "type": "string"
+                                            },
+                                            "question": {
+                                              "minLength": 1,
+                                              "maxLength": 200,
+                                              "pattern": "\\S",
+                                              "type": "string"
+                                            },
+                                            "choice": {
+                                              "additionalProperties": false,
+                                              "type": "object",
+                                              "required": [
+                                                "id",
+                                                "label"
+                                              ],
+                                              "properties": {
+                                                "id": {
+                                                  "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                                                  "description": "The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired.",
+                                                  "type": "string"
+                                                },
+                                                "label": {
+                                                  "minLength": 1,
+                                                  "maxLength": 80,
+                                                  "pattern": "\\S",
+                                                  "type": "string"
+                                                }
+                                              }
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "additionalProperties": false,
+                                          "type": "object",
+                                          "required": [
+                                            "questionId",
+                                            "question",
+                                            "text"
+                                          ],
+                                          "properties": {
+                                            "questionId": {
+                                              "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                                              "description": "The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired.",
+                                              "type": "string"
+                                            },
+                                            "question": {
+                                              "minLength": 1,
+                                              "maxLength": 200,
+                                              "pattern": "\\S",
+                                              "type": "string"
+                                            },
+                                            "text": {
+                                              "minLength": 1,
+                                              "maxLength": 500,
+                                              "pattern": "\\S",
+                                              "type": "string"
+                                            }
+                                          }
+                                        }
+                                      ]
                                     }
                                   }
                                 }
@@ -148426,6 +149379,331 @@
                                 }
                               }
                             }
+                          },
+                          {
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "kind",
+                              "schema",
+                              "title",
+                              "ownerId",
+                              "body"
+                            ],
+                            "properties": {
+                              "kind": {
+                                "const": "report_form",
+                                "type": "string"
+                              },
+                              "schema": {
+                                "const": "sms.report-form.1",
+                                "type": "string"
+                              },
+                              "title": {
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "pattern": "\\S",
+                                "type": "string"
+                              },
+                              "ownerId": {
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "type": "string"
+                              },
+                              "dueAt": {
+                                "anyOf": [
+                                  {
+                                    "format": "date-time",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "links": {
+                                "maxItems": 50,
+                                "type": "array",
+                                "items": {
+                                  "additionalProperties": false,
+                                  "type": "object",
+                                  "required": [
+                                    "relation",
+                                    "target"
+                                  ],
+                                  "properties": {
+                                    "relation": {
+                                      "anyOf": [
+                                        {
+                                          "const": "cites",
+                                          "type": "string"
+                                        },
+                                        {
+                                          "const": "affects",
+                                          "type": "string"
+                                        },
+                                        {
+                                          "const": "derived_from",
+                                          "type": "string"
+                                        }
+                                      ]
+                                    },
+                                    "target": {
+                                      "anyOf": [
+                                        {
+                                          "additionalProperties": false,
+                                          "type": "object",
+                                          "required": [
+                                            "kind",
+                                            "id"
+                                          ],
+                                          "properties": {
+                                            "kind": {
+                                              "const": "sms_record",
+                                              "type": "string"
+                                            },
+                                            "id": {
+                                              "minLength": 1,
+                                              "maxLength": 200,
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "additionalProperties": false,
+                                          "type": "object",
+                                          "required": [
+                                            "kind",
+                                            "label"
+                                          ],
+                                          "properties": {
+                                            "kind": {
+                                              "const": "external",
+                                              "type": "string"
+                                            },
+                                            "label": {
+                                              "minLength": 1,
+                                              "maxLength": 200,
+                                              "pattern": "\\S",
+                                              "type": "string"
+                                            },
+                                            "reference": {
+                                              "minLength": 1,
+                                              "maxLength": 400,
+                                              "pattern": "\\S",
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "additionalProperties": false,
+                                          "type": "object",
+                                          "required": [
+                                            "kind",
+                                            "id"
+                                          ],
+                                          "properties": {
+                                            "kind": {
+                                              "const": "flight",
+                                              "type": "string"
+                                            },
+                                            "id": {
+                                              "minLength": 1,
+                                              "maxLength": 200,
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "additionalProperties": false,
+                                          "type": "object",
+                                          "required": [
+                                            "kind",
+                                            "id"
+                                          ],
+                                          "properties": {
+                                            "kind": {
+                                              "const": "finding",
+                                              "type": "string"
+                                            },
+                                            "id": {
+                                              "minLength": 1,
+                                              "maxLength": 200,
+                                              "type": "string"
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              },
+                              "body": {
+                                "additionalProperties": false,
+                                "description": "sms.report-form.1: the organization's own classifications for safety reports and the questions its report forms ask. At least one of either. People who open a reporting link see the questions.",
+                                "type": "object",
+                                "required": [
+                                  "classifications",
+                                  "questions"
+                                ],
+                                "properties": {
+                                  "classifications": {
+                                    "maxItems": 60,
+                                    "type": "array",
+                                    "items": {
+                                      "additionalProperties": false,
+                                      "type": "object",
+                                      "required": [
+                                        "id",
+                                        "label"
+                                      ],
+                                      "properties": {
+                                        "id": {
+                                          "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                                          "description": "The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired.",
+                                          "type": "string"
+                                        },
+                                        "label": {
+                                          "minLength": 1,
+                                          "maxLength": 80,
+                                          "pattern": "\\S",
+                                          "type": "string"
+                                        },
+                                        "meaning": {
+                                          "minLength": 1,
+                                          "maxLength": 300,
+                                          "pattern": "\\S",
+                                          "description": "What the organization means by it, for the people who classify.",
+                                          "type": "string"
+                                        },
+                                        "retired": {
+                                          "description": "No longer offered. What was recorded with it keeps it.",
+                                          "const": true,
+                                          "type": "boolean"
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "questions": {
+                                    "maxItems": 8,
+                                    "type": "array",
+                                    "items": {
+                                      "description": "A question the report forms ask: one of a closed set of answers, or a short text. Every question is optional; none can be made required.",
+                                      "anyOf": [
+                                        {
+                                          "additionalProperties": false,
+                                          "type": "object",
+                                          "required": [
+                                            "id",
+                                            "label",
+                                            "kind",
+                                            "choices"
+                                          ],
+                                          "properties": {
+                                            "id": {
+                                              "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                                              "description": "The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired.",
+                                              "type": "string"
+                                            },
+                                            "label": {
+                                              "minLength": 1,
+                                              "maxLength": 200,
+                                              "pattern": "\\S",
+                                              "description": "The question, as the reporter reads it.",
+                                              "type": "string"
+                                            },
+                                            "help": {
+                                              "minLength": 1,
+                                              "maxLength": 300,
+                                              "pattern": "\\S",
+                                              "type": "string"
+                                            },
+                                            "retired": {
+                                              "description": "No longer offered. What was recorded with it keeps it.",
+                                              "const": true,
+                                              "type": "boolean"
+                                            },
+                                            "kind": {
+                                              "const": "choice",
+                                              "type": "string"
+                                            },
+                                            "choices": {
+                                              "minItems": 2,
+                                              "maxItems": 12,
+                                              "type": "array",
+                                              "items": {
+                                                "additionalProperties": false,
+                                                "type": "object",
+                                                "required": [
+                                                  "id",
+                                                  "label"
+                                                ],
+                                                "properties": {
+                                                  "id": {
+                                                    "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                                                    "description": "The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired.",
+                                                    "type": "string"
+                                                  },
+                                                  "label": {
+                                                    "minLength": 1,
+                                                    "maxLength": 80,
+                                                    "pattern": "\\S",
+                                                    "type": "string"
+                                                  },
+                                                  "retired": {
+                                                    "description": "No longer offered. What was recorded with it keeps it.",
+                                                    "const": true,
+                                                    "type": "boolean"
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "additionalProperties": false,
+                                          "type": "object",
+                                          "required": [
+                                            "id",
+                                            "label",
+                                            "kind"
+                                          ],
+                                          "properties": {
+                                            "id": {
+                                              "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                                              "description": "The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired.",
+                                              "type": "string"
+                                            },
+                                            "label": {
+                                              "minLength": 1,
+                                              "maxLength": 200,
+                                              "pattern": "\\S",
+                                              "description": "The question, as the reporter reads it.",
+                                              "type": "string"
+                                            },
+                                            "help": {
+                                              "minLength": 1,
+                                              "maxLength": 300,
+                                              "pattern": "\\S",
+                                              "type": "string"
+                                            },
+                                            "retired": {
+                                              "description": "No longer offered. What was recorded with it keeps it.",
+                                              "const": true,
+                                              "type": "boolean"
+                                            },
+                                            "kind": {
+                                              "const": "text",
+                                              "type": "string"
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              }
+                            }
                           }
                         ]
                       }
@@ -148883,6 +150161,60 @@
                             "properties": {
                               "kind": {
                                 "const": "matrix.adopt",
+                                "type": "string"
+                              },
+                              "note": {
+                                "minLength": 1,
+                                "maxLength": 4000,
+                                "pattern": "\\S",
+                                "type": "string"
+                              },
+                              "versionNumber": {
+                                "minimum": 1,
+                                "maximum": 100000,
+                                "type": "integer"
+                              },
+                              "signature": {
+                                "additionalProperties": false,
+                                "description": "The exact intent statement and content digest the signer was shown. Ledger recomputes both before signing.",
+                                "type": "object",
+                                "required": [
+                                  "intent",
+                                  "contentDigest",
+                                  "reviewed"
+                                ],
+                                "properties": {
+                                  "intent": {
+                                    "minLength": 1,
+                                    "maxLength": 2000,
+                                    "pattern": "\\S",
+                                    "type": "string"
+                                  },
+                                  "contentDigest": {
+                                    "pattern": "^[a-f0-9]{64}$",
+                                    "type": "string"
+                                  },
+                                  "reviewed": {
+                                    "const": true,
+                                    "type": "boolean"
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "additionalProperties": false,
+                            "description": "Adopt the current version of a report form. It lists every id the form in force lists; the signed content says that people who open a reporting link will see its questions.",
+                            "type": "object",
+                            "required": [
+                              "kind",
+                              "note",
+                              "versionNumber",
+                              "signature"
+                            ],
+                            "properties": {
+                              "kind": {
+                                "const": "report-form.adopt",
                                 "type": "string"
                               },
                               "note": {
@@ -151604,7 +152936,8 @@
                         "documentsAwaitingAdoption",
                         "documentsToReview",
                         "documentsToIssue",
-                        "overdue"
+                        "overdue",
+                        "reportsToClassify"
                       ],
                       "properties": {
                         "waitingOnMe": {
@@ -151660,6 +152993,10 @@
                                   },
                                   {
                                     "const": "assurance",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "report_form",
                                     "type": "string"
                                   }
                                 ]
@@ -152253,6 +153590,10 @@
                                   {
                                     "const": "assurance",
                                     "type": "string"
+                                  },
+                                  {
+                                    "const": "report_form",
+                                    "type": "string"
                                   }
                                 ]
                               },
@@ -152844,6 +154185,10 @@
                                   },
                                   {
                                     "const": "assurance",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "report_form",
                                     "type": "string"
                                   }
                                 ]
@@ -153437,6 +154782,10 @@
                                   {
                                     "const": "assurance",
                                     "type": "string"
+                                  },
+                                  {
+                                    "const": "report_form",
+                                    "type": "string"
                                   }
                                 ]
                               },
@@ -154028,6 +155377,10 @@
                                   },
                                   {
                                     "const": "assurance",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "report_form",
                                     "type": "string"
                                   }
                                 ]
@@ -154621,6 +155974,10 @@
                                   {
                                     "const": "assurance",
                                     "type": "string"
+                                  },
+                                  {
+                                    "const": "report_form",
+                                    "type": "string"
                                   }
                                 ]
                               },
@@ -155212,6 +156569,10 @@
                                   },
                                   {
                                     "const": "assurance",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "report_form",
                                     "type": "string"
                                   }
                                 ]
@@ -155963,6 +157324,51 @@
                                       }
                                     }
                                   }
+                                }
+                              }
+                            },
+                            {
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "readable",
+                                "capability"
+                              ],
+                              "properties": {
+                                "readable": {
+                                  "const": false,
+                                  "type": "boolean"
+                                },
+                                "capability": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        "reportsToClassify": {
+                          "description": "How many safety reports no classification marks, for a reader holding sms:report:read. Anyone else is told the part is not theirs to read, never a number. It never carries counts by classification.",
+                          "anyOf": [
+                            {
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "readable",
+                                "listInForce",
+                                "unclassified"
+                              ],
+                              "properties": {
+                                "readable": {
+                                  "const": true,
+                                  "type": "boolean"
+                                },
+                                "listInForce": {
+                                  "description": "Whether the report form in force offers any classification.",
+                                  "type": "boolean"
+                                },
+                                "unclassified": {
+                                  "minimum": 0,
+                                  "type": "integer"
                                 }
                               }
                             },
@@ -156906,6 +158312,10 @@
                 {
                   "const": "assurance",
                   "type": "string"
+                },
+                {
+                  "const": "report_form",
+                  "type": "string"
                 }
               ]
             }
@@ -157124,6 +158534,10 @@
                               },
                               {
                                 "const": "assurance",
+                                "type": "string"
+                              },
+                              {
+                                "const": "report_form",
                                 "type": "string"
                               }
                             ]
@@ -158031,6 +159445,10 @@
                             },
                             {
                               "const": "assurance",
+                              "type": "string"
+                            },
+                            {
+                              "const": "report_form",
                               "type": "string"
                             }
                           ]
@@ -160433,6 +161851,10 @@
                 {
                   "const": "assurance.sign",
                   "type": "string"
+                },
+                {
+                  "const": "report-form.adopt",
+                  "type": "string"
                 }
               ]
             }
@@ -160473,6 +161895,10 @@
                         },
                         {
                           "const": "assurance.sign",
+                          "type": "string"
+                        },
+                        {
+                          "const": "report-form.adopt",
                           "type": "string"
                         }
                       ]
@@ -161458,7 +162884,7 @@
       "get": {
         "operationId": "smsRecordContent",
         "summary": "Read the restricted content of one safety record",
-        "description": "Returns the restricted title, body and links of every version of one restricted safety record, and retains a note of each read. The caller must be a person holding the capability for the record’s class: `sms:report:read` for safety reports, `sms:restricted:read` for restricted asset information. Needs `sms:read`.",
+        "description": "Returns the restricted title, body and links of every version of one restricted safety record and, for a safety report, its classification records, and retains a note of each version and each classification record read. The caller must be a person holding the capability for the record’s class: `sms:report:read` for safety reports, `sms:restricted:read` for restricted asset information. Needs `sms:read`.",
         "security": [
           {
             "bearerAuth": []
@@ -161481,7 +162907,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": false,
-                  "description": "The restricted title, body and links of every version. Each read is retained as a disclosure to the reader.",
+                  "description": "The restricted title, body and links of every version, and a safety report’s classifications. Each read is retained as a disclosure to the reader.",
                   "type": "object",
                   "required": [
                     "recordId",
@@ -161662,6 +163088,124 @@
                           },
                           "contentDigest": {
                             "pattern": "^[a-f0-9]{64}$",
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "classifications": {
+                      "description": "On a safety report: its classification records, newest first. The first is its classification.",
+                      "type": "array",
+                      "items": {
+                        "additionalProperties": false,
+                        "description": "One classification record of a safety report. The latest is the report’s classification; all are its history.",
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "sequence",
+                          "classifications",
+                          "note",
+                          "form",
+                          "contentDigest",
+                          "recordedBy",
+                          "recordedAt"
+                        ],
+                        "properties": {
+                          "id": {
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "type": "string"
+                          },
+                          "sequence": {
+                            "minimum": 1,
+                            "type": "integer"
+                          },
+                          "classifications": {
+                            "type": "array",
+                            "items": {
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "id",
+                                "label",
+                                "offered"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                                  "description": "The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired.",
+                                  "type": "string"
+                                },
+                                "label": {
+                                  "description": "As the form in force words it.",
+                                  "type": "string"
+                                },
+                                "offered": {
+                                  "description": "False once the form in force retired it.",
+                                  "type": "boolean"
+                                }
+                              }
+                            }
+                          },
+                          "note": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "form": {
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "recordId",
+                              "versionNumber",
+                              "bodyDigest"
+                            ],
+                            "properties": {
+                              "recordId": {
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "type": "string"
+                              },
+                              "versionNumber": {
+                                "minimum": 1,
+                                "maximum": 100000,
+                                "type": "integer"
+                              },
+                              "bodyDigest": {
+                                "pattern": "^[a-f0-9]{64}$",
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "contentDigest": {
+                            "pattern": "^[a-f0-9]{64}$",
+                            "type": "string"
+                          },
+                          "recordedBy": {
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "properties": {
+                              "id": {
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "recordedAt": {
+                            "format": "date-time",
                             "type": "string"
                           }
                         }
@@ -162111,7 +163655,7 @@
       "post": {
         "operationId": "submitSafetyReport",
         "summary": "Submit a safety report as a signed-in person",
-        "description": "Stores a safety report a person sends, with their name on it only if they choose. It is written as the organization’s safety reporting channel, so nothing kept names a person who sent it without their name. Returns a receipt code once. Takes no idempotency key. Private, not cached. Needs any active person of the organization; no permission.",
+        "description": "Stores a safety report a person sends, with their name on it only if they choose. It is written as the organization’s safety reporting channel, so nothing kept names a person who sent it without their name. It may answer the organization’s own questions, each optional, with the digest the questions came with; the answers are kept in the protected content. Returns a receipt code once. An `Idempotency-Key` header is optional: with one, the same report sent again records nothing new and is answered 409 `safety_report_already_received`, without the receipt code, and another report under the same key is refused with 409 `idempotency_conflict`; without one, a report sent twice is two reports. Private, not cached. Needs any active person of the organization; no permission.",
         "security": [
           {
             "bearerAuth": []
@@ -162154,6 +163698,61 @@
                     "maxLength": 200,
                     "pattern": "\\S",
                     "description": "An optional way to reach the reporter. Visible to the people cleared to read safety reports.",
+                    "type": "string"
+                  },
+                  "answers": {
+                    "maxItems": 8,
+                    "description": "Answers to the questions the form showed, at most one per question. Every question is optional. Kept in the protected content.",
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "type": "object",
+                          "required": [
+                            "questionId",
+                            "choice"
+                          ],
+                          "properties": {
+                            "questionId": {
+                              "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                              "description": "The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired.",
+                              "type": "string"
+                            },
+                            "choice": {
+                              "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                              "description": "The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired.",
+                              "type": "string"
+                            }
+                          }
+                        },
+                        {
+                          "additionalProperties": false,
+                          "type": "object",
+                          "required": [
+                            "questionId",
+                            "text"
+                          ],
+                          "properties": {
+                            "questionId": {
+                              "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                              "description": "The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired.",
+                              "type": "string"
+                            },
+                            "text": {
+                              "minLength": 1,
+                              "maxLength": 500,
+                              "pattern": "\\S",
+                              "type": "string"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "questionsDigest": {
+                    "pattern": "^[a-f0-9]{64}$",
+                    "description": "The digest the questions came with. Needed with answers; any version of the form ever adopted is taken.",
                     "type": "string"
                   },
                   "named": {
@@ -162489,6 +164088,61 @@
                     "maxLength": 200,
                     "pattern": "\\S",
                     "description": "An optional way to reach the reporter. Visible to the people cleared to read safety reports.",
+                    "type": "string"
+                  },
+                  "answers": {
+                    "maxItems": 8,
+                    "description": "Answers to the questions the form showed, at most one per question. Every question is optional. Kept in the protected content.",
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "type": "object",
+                          "required": [
+                            "questionId",
+                            "choice"
+                          ],
+                          "properties": {
+                            "questionId": {
+                              "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                              "description": "The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired.",
+                              "type": "string"
+                            },
+                            "choice": {
+                              "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                              "description": "The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired.",
+                              "type": "string"
+                            }
+                          }
+                        },
+                        {
+                          "additionalProperties": false,
+                          "type": "object",
+                          "required": [
+                            "questionId",
+                            "text"
+                          ],
+                          "properties": {
+                            "questionId": {
+                              "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                              "description": "The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired.",
+                              "type": "string"
+                            },
+                            "text": {
+                              "minLength": 1,
+                              "maxLength": 500,
+                              "pattern": "\\S",
+                              "type": "string"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "questionsDigest": {
+                    "pattern": "^[a-f0-9]{64}$",
+                    "description": "The digest the questions came with. Needed with answers; any version of the form ever adopted is taken.",
                     "type": "string"
                   },
                   "token": {
@@ -162829,6 +164483,1644 @@
                           "type": "string"
                         }
                       ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing capability",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Scoped object unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale basis or conflicting idempotency content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Bounded intake exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/safety-report-links/form": {
+      "post": {
+        "operationId": "safetyReportLinkForm",
+        "summary": "Read the questions a reporting link’s page asks",
+        "description": "Returns the questions the organization’s report form asks now and their digest, and nothing else: no organization name, no link label, no classification and nothing reported. An empty list when no form is in force or it asks none. The link’s token is in the body, never in the path. An unknown, expired or revoked link gets the submission’s own 404. It keeps no row, does not count against the link’s hour, and its request log line has no address or user agent. Private, not cached. Needs no credential; needs a reporting link in force.",
+        "security": [],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "description": "The token of a reporting link, in the body and never in a path.",
+                "type": "object",
+                "required": [
+                  "token"
+                ],
+                "properties": {
+                  "token": {
+                    "pattern": "^ledger-report-[A-Za-z0-9_-]{43}$",
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "description": "The questions the organization’s report form asks now, and nothing else. An empty list when it asks none.",
+                  "type": "object",
+                  "required": [
+                    "questions",
+                    "questionsDigest"
+                  ],
+                  "properties": {
+                    "questions": {
+                      "maxItems": 8,
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "label",
+                              "kind",
+                              "choices"
+                            ],
+                            "properties": {
+                              "id": {
+                                "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                                "description": "The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired.",
+                                "type": "string"
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "help": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "const": "choice",
+                                "type": "string"
+                              },
+                              "choices": {
+                                "type": "array",
+                                "items": {
+                                  "additionalProperties": false,
+                                  "type": "object",
+                                  "required": [
+                                    "id",
+                                    "label"
+                                  ],
+                                  "properties": {
+                                    "id": {
+                                      "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                                      "description": "The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired.",
+                                      "type": "string"
+                                    },
+                                    "label": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "label",
+                              "kind"
+                            ],
+                            "properties": {
+                              "id": {
+                                "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                                "description": "The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired.",
+                                "type": "string"
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "help": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "const": "text",
+                                "type": "string"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "questionsDigest": {
+                      "pattern": "^[a-f0-9]{64}$",
+                      "description": "The SHA-256 of the questions as listed. A report that answers them sends it back.",
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing capability",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Scoped object unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale basis or conflicting idempotency content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Bounded intake exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/safety-reports/form": {
+      "get": {
+        "operationId": "safetyReportForm",
+        "summary": "Read the questions the signed-in report form asks",
+        "description": "Returns the questions the organization’s report form asks now and their digest; an empty list when it asks none. The web app reads it once after sign-in, for every person, and never when the form is opened. Private, not cached. Needs any signed-in principal of the organization; no permission.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "description": "The questions the organization’s report form asks now, and nothing else. An empty list when it asks none.",
+                  "type": "object",
+                  "required": [
+                    "questions",
+                    "questionsDigest"
+                  ],
+                  "properties": {
+                    "questions": {
+                      "maxItems": 8,
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "label",
+                              "kind",
+                              "choices"
+                            ],
+                            "properties": {
+                              "id": {
+                                "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                                "description": "The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired.",
+                                "type": "string"
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "help": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "const": "choice",
+                                "type": "string"
+                              },
+                              "choices": {
+                                "type": "array",
+                                "items": {
+                                  "additionalProperties": false,
+                                  "type": "object",
+                                  "required": [
+                                    "id",
+                                    "label"
+                                  ],
+                                  "properties": {
+                                    "id": {
+                                      "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                                      "description": "The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired.",
+                                      "type": "string"
+                                    },
+                                    "label": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "label",
+                              "kind"
+                            ],
+                            "properties": {
+                              "id": {
+                                "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                                "description": "The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired.",
+                                "type": "string"
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "help": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "const": "text",
+                                "type": "string"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "questionsDigest": {
+                      "pattern": "^[a-f0-9]{64}$",
+                      "description": "The SHA-256 of the questions as listed. A report that answers them sends it back.",
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing capability",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Scoped object unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale basis or conflicting idempotency content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Bounded intake exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sms/report-form": {
+      "get": {
+        "operationId": "reportFormInForce",
+        "summary": "Read the report form in force",
+        "description": "Returns the version of the organization’s report form its latest adoption names, with its classifications and questions and who adopted it, or null when none is adopted; and the organization’s report form records, so a person finds the draft. The form is the organization’s configuration, not a report. Needs `sms:read`.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "description": "The report form in force (the version the latest adoption names) or null, and the organization’s report form records.",
+                  "type": "object",
+                  "required": [
+                    "form",
+                    "records"
+                  ],
+                  "properties": {
+                    "form": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "type": "object",
+                          "required": [
+                            "recordId",
+                            "title",
+                            "versionNumber",
+                            "bodyDigest",
+                            "body",
+                            "adoptedBy",
+                            "adoptedAt"
+                          ],
+                          "properties": {
+                            "recordId": {
+                              "minLength": 1,
+                              "maxLength": 200,
+                              "type": "string"
+                            },
+                            "title": {
+                              "type": "string"
+                            },
+                            "versionNumber": {
+                              "minimum": 1,
+                              "maximum": 100000,
+                              "type": "integer"
+                            },
+                            "bodyDigest": {
+                              "pattern": "^[a-f0-9]{64}$",
+                              "type": "string"
+                            },
+                            "body": {
+                              "additionalProperties": false,
+                              "description": "sms.report-form.1: the organization's own classifications for safety reports and the questions its report forms ask. At least one of either. People who open a reporting link see the questions.",
+                              "type": "object",
+                              "required": [
+                                "classifications",
+                                "questions"
+                              ],
+                              "properties": {
+                                "classifications": {
+                                  "maxItems": 60,
+                                  "type": "array",
+                                  "items": {
+                                    "additionalProperties": false,
+                                    "type": "object",
+                                    "required": [
+                                      "id",
+                                      "label"
+                                    ],
+                                    "properties": {
+                                      "id": {
+                                        "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                                        "description": "The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired.",
+                                        "type": "string"
+                                      },
+                                      "label": {
+                                        "minLength": 1,
+                                        "maxLength": 80,
+                                        "pattern": "\\S",
+                                        "type": "string"
+                                      },
+                                      "meaning": {
+                                        "minLength": 1,
+                                        "maxLength": 300,
+                                        "pattern": "\\S",
+                                        "description": "What the organization means by it, for the people who classify.",
+                                        "type": "string"
+                                      },
+                                      "retired": {
+                                        "description": "No longer offered. What was recorded with it keeps it.",
+                                        "const": true,
+                                        "type": "boolean"
+                                      }
+                                    }
+                                  }
+                                },
+                                "questions": {
+                                  "maxItems": 8,
+                                  "type": "array",
+                                  "items": {
+                                    "description": "A question the report forms ask: one of a closed set of answers, or a short text. Every question is optional; none can be made required.",
+                                    "anyOf": [
+                                      {
+                                        "additionalProperties": false,
+                                        "type": "object",
+                                        "required": [
+                                          "id",
+                                          "label",
+                                          "kind",
+                                          "choices"
+                                        ],
+                                        "properties": {
+                                          "id": {
+                                            "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                                            "description": "The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired.",
+                                            "type": "string"
+                                          },
+                                          "label": {
+                                            "minLength": 1,
+                                            "maxLength": 200,
+                                            "pattern": "\\S",
+                                            "description": "The question, as the reporter reads it.",
+                                            "type": "string"
+                                          },
+                                          "help": {
+                                            "minLength": 1,
+                                            "maxLength": 300,
+                                            "pattern": "\\S",
+                                            "type": "string"
+                                          },
+                                          "retired": {
+                                            "description": "No longer offered. What was recorded with it keeps it.",
+                                            "const": true,
+                                            "type": "boolean"
+                                          },
+                                          "kind": {
+                                            "const": "choice",
+                                            "type": "string"
+                                          },
+                                          "choices": {
+                                            "minItems": 2,
+                                            "maxItems": 12,
+                                            "type": "array",
+                                            "items": {
+                                              "additionalProperties": false,
+                                              "type": "object",
+                                              "required": [
+                                                "id",
+                                                "label"
+                                              ],
+                                              "properties": {
+                                                "id": {
+                                                  "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                                                  "description": "The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired.",
+                                                  "type": "string"
+                                                },
+                                                "label": {
+                                                  "minLength": 1,
+                                                  "maxLength": 80,
+                                                  "pattern": "\\S",
+                                                  "type": "string"
+                                                },
+                                                "retired": {
+                                                  "description": "No longer offered. What was recorded with it keeps it.",
+                                                  "const": true,
+                                                  "type": "boolean"
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "additionalProperties": false,
+                                        "type": "object",
+                                        "required": [
+                                          "id",
+                                          "label",
+                                          "kind"
+                                        ],
+                                        "properties": {
+                                          "id": {
+                                            "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                                            "description": "The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired.",
+                                            "type": "string"
+                                          },
+                                          "label": {
+                                            "minLength": 1,
+                                            "maxLength": 200,
+                                            "pattern": "\\S",
+                                            "description": "The question, as the reporter reads it.",
+                                            "type": "string"
+                                          },
+                                          "help": {
+                                            "minLength": 1,
+                                            "maxLength": 300,
+                                            "pattern": "\\S",
+                                            "type": "string"
+                                          },
+                                          "retired": {
+                                            "description": "No longer offered. What was recorded with it keeps it.",
+                                            "const": true,
+                                            "type": "boolean"
+                                          },
+                                          "kind": {
+                                            "const": "text",
+                                            "type": "string"
+                                          }
+                                        }
+                                      }
+                                    ]
+                                  }
+                                }
+                              }
+                            },
+                            "adoptedBy": {
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "id",
+                                "name"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "minLength": 1,
+                                  "maxLength": 200,
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "adoptedAt": {
+                              "format": "date-time",
+                              "type": "string"
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "records": {
+                      "type": "array",
+                      "items": {
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "title",
+                          "status",
+                          "versionNumber",
+                          "updatedAt"
+                        ],
+                        "properties": {
+                          "id": {
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "versionNumber": {
+                            "minimum": 1,
+                            "maximum": 100000,
+                            "type": "integer"
+                          },
+                          "updatedAt": {
+                            "format": "date-time",
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing capability",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Scoped object unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale basis or conflicting idempotency content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Bounded intake exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sms/records/{id}/classifications": {
+      "post": {
+        "operationId": "classifySafetyReport",
+        "summary": "Classify a safety report",
+        "description": "Records which classifications of the report form in force a safety report is marked with, with an optional note: a record of its own beside the report, which is never changed. Changing a classification is another record; one that names none withdraws it. `expectedSequence` is how many classification records the person was shown; if another was recorded since, 409 `stale_basis`. The journal event and the answer hold the report’s id, the sequence and a salted digest, never a classification. What a report is classified as is read only with its content. Needs `sms:report:read` and `sms:write`, by a person.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "description": "Classify a safety report. Recorded beside the report, which is never changed; changing a classification is another record.",
+                "type": "object",
+                "required": [
+                  "classifications",
+                  "expectedSequence"
+                ],
+                "properties": {
+                  "classifications": {
+                    "maxItems": 5,
+                    "uniqueItems": true,
+                    "description": "Classifications the form in force offers. The first record on a report names at least one; a later one may name none, which withdraws the classification.",
+                    "type": "array",
+                    "items": {
+                      "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                      "description": "The organization's own id: a lowercase letter, then lowercase letters, digits and _, up to 40 characters. Never removed and never reused; it is retired.",
+                      "type": "string"
+                    }
+                  },
+                  "note": {
+                    "minLength": 1,
+                    "maxLength": 500,
+                    "pattern": "\\S",
+                    "type": "string"
+                  },
+                  "expectedSequence": {
+                    "minimum": 0,
+                    "maximum": 100000,
+                    "description": "How many classification records the person was shown. If another was recorded since, 409.",
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "description": "What the journal keeps of a classification: the report, the sequence and a salted digest. Never what it names.",
+                  "type": "object",
+                  "required": [
+                    "classification"
+                  ],
+                  "properties": {
+                    "classification": {
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "recordId",
+                        "sequence",
+                        "contentDigest",
+                        "recordedAt"
+                      ],
+                      "properties": {
+                        "id": {
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "type": "string"
+                        },
+                        "recordId": {
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "type": "string"
+                        },
+                        "sequence": {
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "contentDigest": {
+                          "pattern": "^[a-f0-9]{64}$",
+                          "type": "string"
+                        },
+                        "recordedAt": {
+                          "format": "date-time",
+                          "type": "string"
+                        }
+                      }
                     }
                   }
                 }
@@ -185413,6 +188705,10 @@
                                                 },
                                                 {
                                                   "const": "assurance",
+                                                  "type": "string"
+                                                },
+                                                {
+                                                  "const": "report_form",
                                                   "type": "string"
                                                 }
                                               ]

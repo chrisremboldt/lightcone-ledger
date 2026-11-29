@@ -553,3 +553,52 @@ export const OccurrencesByMonthSchema = Type.Object(
   },
 );
 export type OccurrencesByMonth = Static<typeof OccurrencesByMonthSchema>;
+
+export const SafetyReportCountsQuerySchema = Type.Object(
+  {
+    from: Type.Optional(Type.String({ ...Month, description: 'The first month, such as 2026-01.' })),
+    until: Type.Optional(
+      Type.String({
+        ...Month,
+        description: 'The last month, included. Both left out: the twelve months that end with the current one.',
+      }),
+    ),
+  },
+  Closed,
+);
+export type SafetyReportCountsQuery = Static<typeof SafetyReportCountsQuerySchema>;
+
+export const SafetyReportCountsSchema = Type.Object(
+  {
+    period: Type.Object({ from: Month, until: Month, timeZone: Type.String() }, Closed),
+    months: Type.Array(Month),
+    classifications: Type.Array(
+      Type.Object(
+        {
+          id: Type.String(),
+          label: Type.String({ description: 'As the report form in force words it.' }),
+          offered: Type.Boolean({ description: 'False for a classification the form in force no longer offers.' }),
+          reports: Type.Array(Count, { description: 'One count per month, in the order of months.' }),
+          total: Count,
+        },
+        Closed,
+      ),
+      {
+        description:
+          'Each classification that marks a report received in the period, by its latest classification record. A report with two classifications is counted under both.',
+      },
+    ),
+    unclassified: Type.Array(Count, {
+      description: 'Reports no classification record marks, or whose latest record names none, per month.',
+    }),
+    reports: Type.Array(Count, { description: 'Reports received per month.' }),
+    total: Type.Object({ reports: Count, unclassified: Count }, Closed),
+    computedAt: Time,
+  },
+  {
+    ...Closed,
+    description:
+      'Safety reports by classification and by the month each was received, in the organization’s time zone. Counts of confidential safety reports, for people cleared to read them; each reading is retained.',
+  },
+);
+export type SafetyReportCounts = Static<typeof SafetyReportCountsSchema>;
