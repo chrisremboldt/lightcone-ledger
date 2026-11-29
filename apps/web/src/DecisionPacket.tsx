@@ -553,7 +553,7 @@ export function DecisionPacket({
               <div className="export-anchor">
                 <div className="anchor-heading">
                   <h5>Manifest digest · retain externally</h5>
-                  <Badge tone="attention">Not externally anchored</Badge>
+                  <Badge tone="attention">Held only here until you keep it</Badge>
                 </div>
                 <code data-testid="packet-manifest-digest">{record.manifestDigest}</code>
                 <p>

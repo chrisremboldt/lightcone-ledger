@@ -752,6 +752,12 @@ const hostOf = (address: string) => {
   }
 };
 
+/** A kept reason as the end of a statement: its own sentence, closed with a full stop whatever was kept. */
+export function whyWords(reason: string | null): string {
+  const words = reason?.trim();
+  return words ? ` ${/[.!?]$/.test(words) ? words : `${words}.`}` : '';
+}
+
 /** Where each checkpoint's time-stamp and webhook post stand, from its queue rows and its attempts. */
 async function deliveryStates(
   client: PoolClient,
@@ -804,8 +810,7 @@ async function deliveryStates(
     else if (lastStamp?.outcome === 'given_up')
       timestamp = {
         state: 'given_up',
-        statement:
-          `Not time-stamped: the time-stamp authority was asked ${times(stamp.attempts.length)} and gave no token. ${lastStamp.reason ?? ''}`.trim(),
+        statement: `Not time-stamped: the time-stamp authority was asked ${times(stamp.attempts.length)} and gave no token.${whyWords(lastStamp.reason)}`,
         authority: null,
         time: null,
         attempts: stamp.attempts.length,
@@ -814,7 +819,7 @@ async function deliveryStates(
       timestamp = {
         state: 'waiting',
         statement: lastStamp
-          ? `Waiting for the time-stamp authority: asked ${times(stamp.attempts.length)}, and it is asked again. ${lastStamp.reason ?? ''}`.trim()
+          ? `Waiting for the time-stamp authority: asked ${times(stamp.attempts.length)}, and it is asked again.${whyWords(lastStamp.reason)}`
           : 'Waiting for the time-stamp authority.',
         authority: null,
         time: null,
@@ -831,13 +836,13 @@ async function deliveryStates(
         : lastPost?.outcome === 'given_up'
           ? {
               state: 'given_up',
-              statement: `Not posted: tried ${times(post.attempts.length)}. ${lastPost.reason ?? ''}`.trim(),
+              statement: `Not posted: tried ${times(post.attempts.length)}.${whyWords(lastPost.reason)}`,
               attempts: post.attempts.length,
             }
           : {
               state: 'waiting',
               statement: lastPost
-                ? `Waiting to be posted: tried ${times(post.attempts.length)}. ${lastPost.reason ?? ''}`.trim()
+                ? `Waiting to be posted: tried ${times(post.attempts.length)}.${whyWords(lastPost.reason)}`
                 : 'Waiting to be posted to the organization’s webhook.',
               attempts: post.attempts.length,
             };

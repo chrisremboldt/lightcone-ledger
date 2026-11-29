@@ -7,7 +7,7 @@ import {
   timestampRequest,
   TimestampUnreadable,
 } from '../../packages/domain/src/journal-timestamps.js';
-import { checkpointSettings } from '../../packages/domain/src/journal-checkpoints.js';
+import { checkpointSettings, whyWords } from '../../packages/domain/src/journal-checkpoints.js';
 import { ed25519Signer } from '../../packages/integrity/src/index.js';
 import { generateKeyPairSync } from 'node:crypto';
 import { startTimestampAuthority, type TimestampAuthority } from '../timestamp-authority.js';
@@ -143,5 +143,16 @@ describe('the deployment’s checkpoint settings', () => {
     expect(() => checkpointSettings({ ...base, LEDGER_CHECKPOINT_RETIRED_KEYS: 'short' })).toThrow(
       /LEDGER_CHECKPOINT_RETIRED_KEYS/,
     );
+  });
+});
+
+describe('the reason kept with a failed attempt, as the end of a statement on screen', () => {
+  test('it is closed with a full stop whether or not the kept words end in one', () => {
+    expect(whyWords('The time-stamp authority answered 503')).toBe(' The time-stamp authority answered 503.');
+    expect(whyWords('The answer was not kept. It was not a reply.')).toBe(
+      ' The answer was not kept. It was not a reply.',
+    );
+    expect(whyWords(null)).toBe('');
+    expect(whyWords('  ')).toBe('');
   });
 });

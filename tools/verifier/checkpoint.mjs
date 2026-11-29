@@ -387,7 +387,13 @@ function checkKept(kept, index, proofCheckpoint, keys) {
     throw fail('checkpoint_consistency', path, 'A kept checkpoint is of another journal than the proof’s checkpoint');
   const [first, second] =
     checkpoint.treeSize <= proofCheckpoint.treeSize ? [checkpoint, proofCheckpoint] : [proofCheckpoint, checkpoint];
-  const result = { treeSize: checkpoint.treeSize.toString(), signedAt: signed.signedAt, consistency: 'shown' };
+  // The signed time is printed as every other time in the result is; the seconds stay beside it for comparing.
+  const signedSeconds = signed.signedAt;
+  const result = {
+    treeSize: checkpoint.treeSize.toString(),
+    signedAt: signedSeconds === null ? null : new Date(signedSeconds * 1000).toISOString(),
+    consistency: 'shown',
+  };
   if (first.treeSize === second.treeSize) {
     if (!first.rootHash.equals(second.rootHash))
       throw fail(
@@ -395,10 +401,10 @@ function checkKept(kept, index, proofCheckpoint, keys) {
         path,
         'A kept checkpoint counts the same entries and has another head: the journal was rebuilt',
       );
-    return { checkpoint, result };
+    return { checkpoint, result, signedSeconds };
   }
   if (kept.consistency === undefined || kept.consistency === null)
-    return { checkpoint: null, result: { ...result, consistency: 'not_given' } };
+    return { checkpoint: null, result: { ...result, consistency: 'not_given' }, signedSeconds };
   const proof = hashes(kept.consistency, `${path}.consistency`);
   if (!verifyConsistency(first.treeSize, second.treeSize, first.rootHash, second.rootHash, proof))
     throw fail(
@@ -406,7 +412,7 @@ function checkKept(kept, index, proofCheckpoint, keys) {
       path,
       'The later checkpoint did not only add to the earlier one: the journal was rebuilt between them, or the consistency proof is for other sizes',
     );
-  return { checkpoint, result };
+  return { checkpoint, result, signedSeconds };
 }
 
 /**
@@ -563,16 +569,16 @@ export function verifyJournalProof(proof, expected, options = {}) {
       'A kept checkpoint needs a public key (--checkpoint-key) to verify',
     );
   (options.kept ?? []).forEach((item, index) => {
-    const { checkpoint: earlier, result } = checkKept(item, index, checkpoint, keys);
+    const { checkpoint: earlier, result, signedSeconds } = checkKept(item, index, checkpoint, keys);
     kept.push(result);
-    if (!earlier || result.signedAt === null) return;
+    if (!earlier || signedSeconds === null) return;
     for (const entry of placed) {
       const received = typeof entry.receivedAt === 'string' ? Date.parse(entry.receivedAt) : NaN;
-      if (entry.leafIndex >= earlier.treeSize && received < (result.signedAt - BACKDATING_TOLERANCE_SECONDS) * 1000)
+      if (entry.leafIndex >= earlier.treeSize && received < (signedSeconds - BACKDATING_TOLERANCE_SECONDS) * 1000)
         throw fail(
           'checkpoint_backdated',
           `$.keptCheckpoints[${index}]`,
-          `${entry.what[0].toUpperCase()}${entry.what.slice(1)} states it was received at ${entry.receivedAt}, but a checkpoint you kept, signed at ${new Date(result.signedAt * 1000).toISOString()}, counts ${earlier.treeSize} entries and does not reach it: it was added to the journal after the time it states`,
+          `${entry.what[0].toUpperCase()}${entry.what.slice(1)} states it was received at ${entry.receivedAt}, but a checkpoint you kept, signed at ${result.signedAt}, counts ${earlier.treeSize} entries and does not reach it: it was added to the journal after the time it states`,
         );
     }
   });

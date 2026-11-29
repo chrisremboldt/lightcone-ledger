@@ -8,7 +8,6 @@ import type {
   Principal,
   RiskMatrixBody,
   SmsAssessmentOutcome,
-  SmsStatusOutcome,
   SmsCurrentLink,
   SmsDecisionRecord,
   SmsHomeResponse,
@@ -21,6 +20,7 @@ import type {
 import { Badge, Button, Notice, Spinner } from '@ledger/ui';
 import { byteSize, json, time, timeZoneLabel } from './format.js';
 import { documentTime } from './sms-document-dates.js';
+import { decisionLabel } from './sms-history.js';
 import {
   confidentialityLabels,
   documentTypeLabels,
@@ -1116,25 +1116,6 @@ function HistorySection({ detail }: { detail: SmsRecordDetailResponse }) {
       {log}
     </section>
   );
-}
-
-function decisionLabel(decision: SmsDecisionRecord): string {
-  if (decision.kind === 'risk.assess')
-    return `Assessed the risk: residual ${levelName((decision.outcome as SmsAssessmentOutcome).residual.level)}`;
-  if (decision.kind === 'risk.accept') return 'Signed the risk acceptance';
-  if (decision.kind === 'document.review') return `Reviewed the document revision: ${decision.note}`;
-  if (decision.kind === 'document.issue') return `Issued the document revision: ${decision.note}`;
-  if (decision.kind === 'document.distribute') return `Assigned document reading: ${decision.note}`;
-  if (decision.kind === 'document.withdraw') return `Withdrew a scheduled issue: ${decision.note}`;
-  if (decision.kind === 'document.periodic-review') return `Recorded a periodic review: ${decision.note}`;
-  if (decision.kind === 'record.close') {
-    const cited = (decision.outcome as SmsStatusOutcome).review;
-    return cited
-      ? `Closed citing a review that concluded ${cited.conclusion}: ${decision.note}`
-      : `Closed: ${decision.note}`;
-  }
-  if (decision.kind === 'record.reopen') return `Reopened: ${decision.note}`;
-  return 'Signed the adoption';
 }
 
 function ExportCard({

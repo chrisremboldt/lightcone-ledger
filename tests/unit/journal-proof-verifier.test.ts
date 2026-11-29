@@ -274,7 +274,8 @@ describe('a finding packet checked with the journal proof issued beside it', () 
     // The journal as it stands only added to the kept checkpoint.
     const honest = check(value, { kept: [{ note: kept, consistency: value.journal.consistency(keptAt) }] });
     expect(honest.checkpoint.kept).toEqual([
-      { treeSize: String(keptAt), signedAt: Date.parse('2026-11-01T12:00:00.000Z') / 1000, consistency: 'shown' },
+      // Its signed time is printed as every other time of the result is, never as seconds.
+      { treeSize: String(keptAt), signedAt: '2026-11-01T12:00:00.000Z', consistency: 'shown' },
     ]);
     // Without the consistency proof nothing is claimed either way.
     const unshown = check(value, { kept: [{ note: kept }] });

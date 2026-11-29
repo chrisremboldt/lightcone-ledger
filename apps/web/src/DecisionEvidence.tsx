@@ -263,7 +263,7 @@ export function DecisionEvidence({ active: visible, client, decision, flightId, 
                 <div className="export-anchor">
                   <div className="anchor-heading">
                     <h5>Manifest digest · retain externally</h5>
-                    <Badge tone="attention">Not externally anchored</Badge>
+                    <Badge tone="attention">Held only here until you keep it</Badge>
                   </div>
                   <code data-testid="export-manifest-digest">{record.manifestDigest}</code>
                   <p>
