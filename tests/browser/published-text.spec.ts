@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test';
-import { ruleRow } from './rule-coverage-fixture.js';
 
 // What a publisher has listed since the text a pack quotes, on the Rules screen
 // (docs/design/published-text-changes.md). It needs a stack of its own, and skips on the seeded one:
@@ -7,14 +6,19 @@ import { ruleRow } from './rule-coverage-fixture.js';
 //      documents and versions beside the recorded ones. Nobody published them.
 //   2. As Alpha Dispatch, adopt "Part 108 NPRM checks (shadow only)" version 3 in shadow (tests/browser/rules.spec.ts
 //      does, when run first).
-//   3. On the People screen, under "Sources and services", issue a credential for a source that may submit inputs,
-//      with observation grants for published-text.amendment, published-text.document and published-text.read under
-//      one source id.
+//   3. Issue a credential for a source that may submit inputs, with observation grants for
+//      published-text.amendment, published-text.document and published-text.read under one source id:
+//        pnpm credential:issue --organization tenant-alpha --by principal-alpha-operator \
+//          --for "Fictional publisher reader" --label "<a label>" --add source --capability input:write \
+//          --grant published-text:published-text.amendment --grant published-text:published-text.document \
+//          --grant published-text:published-text.read
 //   4. With that credential as LEDGER_API_CREDENTIAL, run each adapter until it logs its first summary with nothing
 //      queued, then stop it:
-//        pnpm adapter:run published-register-documents --service-url http://127.0.0.1:4002 \
+//        pnpm adapter:run published-register-documents --api-url http://127.0.0.1:4000 \
+//          --credential-label "<the credential's label>" --service-url http://127.0.0.1:4002 \
 //          --publications "RIN:2120-AL82;DOCKET:FAA-2025-1908;14CFR108@2025-08-07"
-//        pnpm adapter:run published-code-amendments --service-url http://127.0.0.1:4002 \
+//        pnpm adapter:run published-code-amendments --api-url http://127.0.0.1:4000 \
+//          --credential-label "<the credential's label>" --service-url http://127.0.0.1:4002 \
 //          --publications "14CFR108@2025-08-07"
 //      pnpm ledger coverage --pack ledger.part108-nprm prints both --publications values.
 test('the Rules screen says what the publishers have listed since the proposal a pack quotes', async ({ page }) => {
@@ -64,11 +68,16 @@ test('the Rules screen says what the publishers have listed since the proposal a
   ).toHaveAttribute('href', /^https:\/\/www\.federalregister\.gov\/documents\/2027\/01\/20\/2027-90001\//);
   await expect(documents.getByRole('link', { name: '14 May 2027 · Rule · “Final rule.”', exact: true })).toBeVisible();
 
-  // Beside each rule quoting a section the Code now holds: the line, in a section that opens by itself.
-  const section = coverage.locator('[data-testid="rule-coverage-section"][data-section="108.40"]');
-  await expect(section).toHaveAttribute('open', '');
-  await expect(section.getByTestId('rule-coverage-section-counts')).toContainText('with changed text');
-  const row = await ruleRow(section, 'ledger.nprm.108.40.a.1');
+  // Beside each rule quoting a section the Code now holds: the line, in a fold that opens by itself. On a stack with
+  // no aircraft on record the section's rules count nothing yet and stand under "Nothing counted yet"; with one on
+  // record they stand under the section's own heading, whose counts then name the changed text.
+  const row = coverage.locator('[data-testid="rule-coverage-row"][data-rule="ledger.nprm.108.40.a.1"]');
+  const fold = row.locator('xpath=ancestor::details[1]');
+  await expect(fold).toHaveAttribute('open', '');
+  if ((await fold.getAttribute('data-testid')) === 'rule-coverage-section') {
+    await expect(fold).toHaveAttribute('data-section', '108.40');
+    await expect(fold.getByTestId('rule-coverage-section-counts')).toContainText('with changed text');
+  } else await expect(fold).toHaveAttribute('data-testid', 'rule-coverage-nothing-yet');
   const change = row.getByTestId('rule-text-change');
   await expect(change).toContainText(
     '§ 108.40 is now published in the Code of Federal Regulations, with text dated 13 July 2027. This pack quotes the proposal of 7 August 2025, not that text.',
