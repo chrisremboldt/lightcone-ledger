@@ -197,7 +197,9 @@ export function SigningFlow({
             ? 'Hazard record / Sign risk acceptance'
             : assurance
               ? 'Safety assurance / Sign the record'
-              : 'Documents / Sign adoption'}
+              : adoption?.reportForm
+                ? 'Reports / Sign adoption'
+                : 'Documents / Sign adoption'}
         </p>
         <div className="thread-title">
           <h2>
