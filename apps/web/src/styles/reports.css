@@ -141,7 +141,8 @@
   text-align: left;
 }
 .coming-due td,
-.coming-due thead th {
+.coming-due thead th,
+.report-numbers.coming-due thead th:not(:first-child) {
   text-align: left;
   vertical-align: top;
 }
@@ -348,13 +349,16 @@
     display: block;
   }
   /* What comes due is sentences: on a phone each stands under its label, from the left. */
-  .coming-due td[data-label] {
+  .report-stacked.coming-due td[data-label] {
     display: block;
     text-align: left;
   }
-  .coming-due td[data-label]::before {
+  .report-stacked.coming-due td[data-label]::before {
     display: block;
     max-width: none;
+  }
+  .report-stacked.coming-due td:empty {
+    display: none;
   }
   /* A month's report has two buttons beside its heading: on a phone they go under it. */
   .report-page .thread-title {

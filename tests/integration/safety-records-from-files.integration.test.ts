@@ -459,7 +459,7 @@ actions:
 `,
     );
     expect(await ok(service, 'safety', 'check', 'assurance', file)).toContain(
-      'Safety assurance record ERS-INV-2026-1: would open a draft safety assurance record with 2 causes or contributing factors, 1 findings and 1 actions, to be signed by a person',
+      'Safety assurance record ERS-INV-2026-1: would open a draft safety assurance record with 2 causes or contributing factors, 1 finding and 1 action, to be signed by a person',
     );
     expect(await byReference(service, 'assurance', 'ERS-INV-2026-1')).toEqual([]);
     await ok(service, 'safety', 'draft', 'assurance', file);

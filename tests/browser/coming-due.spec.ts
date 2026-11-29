@@ -15,6 +15,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 // pnpm org:create, the same pack adopted there, and its token in LEDGER_BROWSER_NEW_ORGANIZATION_TOKEN.
 
 const newOrganizationToken = process.env.LEDGER_BROWSER_NEW_ORGANIZATION_TOKEN;
+const api = (process.env.LEDGER_API_URL || 'http://127.0.0.1:4000').replace(/\/$/, '');
 const run = randomUUID().slice(0, 6).toUpperCase();
 const aircraft = `${run}-RIDGE-AC-1`;
 const propellers = `${run}-RIDGE-PROP-1`;
@@ -84,108 +85,118 @@ async function untilListed(page: Page, subject: string) {
   }).toPass({ timeout: 60_000 });
 }
 
-test.describe.configure({ mode: 'serial' });
+// The first four read the records the first one imports as Alpha Dispatch, so they run in order, on the seeded stack
+// only; the last one needs a database without the seed and stands apart, so that it still runs there.
+test.describe('with the example pack adopted by Alpha Dispatch', () => {
+  test.describe.configure({ mode: 'serial' });
+  test.beforeEach(async ({ request }) => {
+    const seeded = await request.get(`${api}/v1/me`, {
+      headers: { authorization: 'Bearer ledger-dev-alpha-operator' },
+    });
+    test.skip(!seeded.ok(), 'Needs the seeded fictional organizations: Alpha Dispatch adopts the example pack');
+  });
 
-test('an aircraft and its propeller set are recorded through the import form', async ({ page }) => {
-  await openAs(page, '/records');
-  const area = recordsArea(page);
-  await needsThePack(area);
-  await importFile(area, 'Aircraft inspection', 'aircraft.inspection.csv', files.inspections);
-  await importFile(area, 'Aircraft time in service', 'aircraft.time-in-service.csv', files.totals);
-  await importFile(area, 'Life-limited part', 'component.life-limit.csv', files.parts);
-});
+  test('an aircraft and its propeller set are recorded through the import form', async ({ page }) => {
+    await openAs(page, '/records');
+    const area = recordsArea(page);
+    await needsThePack(area);
+    await importFile(area, 'Aircraft inspection', 'aircraft.inspection.csv', files.inspections);
+    await importFile(area, 'Aircraft time in service', 'aircraft.time-in-service.csv', files.totals);
+    await importFile(area, 'Life-limited part', 'component.life-limit.csv', files.parts);
+  });
 
-test('the list opens from Records at its own address, with the days and hours left, and narrows by days', async ({
-  page,
-}) => {
-  // The worker evaluates the rules after the import; the list is read until it holds the aircraft.
-  test.setTimeout(120_000);
-  await openAs(page, '/records');
-  const area = recordsArea(page);
-  await needsThePack(area);
-  await area
-    .getByRole('navigation', { name: 'Records lists', exact: true })
-    .getByRole('button', { name: 'Coming due', exact: true })
-    .click();
-  await expect(page).toHaveURL(/\/records\/due$/);
-  await expect(page).toHaveTitle('Coming due · Records · Ledger');
-  const list = page.getByTestId('coming-due-page');
-  await expect(list.getByRole('heading', { level: 2, name: 'Coming due', exact: true })).toBeVisible();
-  await untilListed(page, aircraft);
+  test('the list opens from Records at its own address, with the days and hours left, and narrows by days', async ({
+    page,
+  }) => {
+    // The worker evaluates the rules after the import; the list is read until it holds the aircraft.
+    test.setTimeout(120_000);
+    await openAs(page, '/records');
+    const area = recordsArea(page);
+    await needsThePack(area);
+    await area
+      .getByRole('navigation', { name: 'Records lists', exact: true })
+      .getByRole('button', { name: 'Coming due', exact: true })
+      .click();
+    await expect(page).toHaveURL(/\/records\/due$/);
+    await expect(page).toHaveTitle('Coming due · Records · Ledger');
+    const list = page.getByTestId('coming-due-page');
+    await expect(list.getByRole('heading', { level: 2, name: 'Coming due', exact: true })).toBeVisible();
+    await untilListed(page, aircraft);
 
-  const row = airframeOf(list, aircraft);
-  await expect(row).toHaveAttribute('data-passed', 'no');
-  await expect(row.getByRole('rowheader')).toContainText(aircraft);
-  await expect(row.getByRole('cell').nth(0)).toContainText(AIRFRAME_RULE);
-  // 20 days from now, counted on the organization's calendar, so a day either way as the day turns.
-  await expect(row.getByRole('cell').nth(1)).toHaveText(/^due \d{4}-\d{2}-\d{2}, in (19|20|21) days$/);
-  await expect(row.getByRole('cell').nth(2)).toContainText('60 h left: 100 h in service, due at 160 h');
-  // No flight is on file since the recorded total, and the row says the figure is as of that total.
-  await expect(row.getByRole('cell').nth(2)).toContainText(
-    'No later record is counted, so the figure is as of that total.',
-  );
-  const part = itemOf(list, propellers);
-  await expect(part.getByRole('rowheader')).toContainText(`component on ${aircraft}`);
-  await expect(part.getByRole('cell').nth(2)).toContainText('50 h left: 150 h, due at 200 h');
-  await expect(list.getByTestId('coming-due-basis')).toContainText(
-    'This is not a list of findings, and nothing here says whether an aircraft may fly.',
-  );
+    const row = airframeOf(list, aircraft);
+    await expect(row).toHaveAttribute('data-passed', 'no');
+    await expect(row.getByRole('rowheader')).toContainText(aircraft);
+    await expect(row.getByRole('cell').nth(0)).toContainText(AIRFRAME_RULE);
+    // 20 days from now, counted on the organization's calendar, so a day either way as the day turns.
+    await expect(row.getByRole('cell').nth(1)).toHaveText(/^due \d{4}-\d{2}-\d{2}, in (19|20|21) days$/);
+    await expect(row.getByRole('cell').nth(2)).toContainText('60 h left: 100 h in service, due at 160 h');
+    // No flight is on file since the recorded total, and the row says the figure is as of that total.
+    await expect(row.getByRole('cell').nth(2)).toContainText(
+      'No later record is counted, so the figure is as of that total.',
+    );
+    const part = itemOf(list, propellers);
+    await expect(part.getByRole('rowheader')).toContainText(`component on ${aircraft}`);
+    await expect(part.getByRole('cell').nth(2)).toContainText('50 h left: 150 h, due at 200 h');
+    await expect(list.getByTestId('coming-due-basis')).toContainText(
+      'This is not a list of findings, and nothing here says whether an aircraft may fly.',
+    );
 
-  // Within five days: the aircraft, due in twenty, is left out, and the page says how many were.
-  await list.getByLabel('Due within days', { exact: true }).fill('5');
-  await list.getByRole('button', { name: 'Show', exact: true }).click();
-  await expect(page).toHaveURL(/\/records\/due\?days=5$/);
-  await expect(list.getByTestId('coming-due-filters')).toHaveText(
-    'Showing what is due within 5 days by date. What has passed is always listed.',
-  );
-  await expect(itemOf(list, aircraft)).toHaveCount(0);
-  await expect(list.getByTestId('coming-due-left-out')).toBeVisible();
-  // The address alone names the filtered list, opened afresh.
-  await openAs(page, '/records/due?days=5');
-  await expect(list.getByLabel('Due within days', { exact: true })).toHaveValue('5');
-  await expect(itemOf(list, aircraft)).toHaveCount(0);
-  await list.getByRole('link', { name: 'Show everything', exact: true }).click();
-  await expect(page).toHaveURL(/\/records\/due$/);
-  await expect(airframeOf(list, aircraft)).toHaveCount(1);
+    // Within five days: the aircraft, due in twenty, is left out, and the page says how many were.
+    await list.getByLabel('Due within days', { exact: true }).fill('5');
+    await list.getByRole('button', { name: 'Show', exact: true }).click();
+    await expect(page).toHaveURL(/\/records\/due\?days=5$/);
+    await expect(list.getByTestId('coming-due-filters')).toHaveText(
+      'Showing what is due within 5 days by date. What has passed is always listed.',
+    );
+    await expect(itemOf(list, aircraft)).toHaveCount(0);
+    await expect(list.getByTestId('coming-due-left-out')).toBeVisible();
+    // The address alone names the filtered list, opened afresh.
+    await openAs(page, '/records/due?days=5');
+    await expect(list.getByLabel('Due within days', { exact: true })).toHaveValue('5');
+    await expect(itemOf(list, aircraft)).toHaveCount(0);
+    await list.getByRole('link', { name: 'Show everything', exact: true }).click();
+    await expect(page).toHaveURL(/\/records\/due$/);
+    await expect(airframeOf(list, aircraft)).toHaveCount(1);
 
-  // On paper: the list without the screen's filter form.
-  await page.emulateMedia({ media: 'print' });
-  await expect(list.getByRole('form', { name: 'Narrow the list', exact: true })).toBeHidden();
-  await expect(airframeOf(list, aircraft)).toBeVisible();
-  await page.emulateMedia({ media: 'screen' });
-});
+    // On paper: the list without the screen's filter form.
+    await page.emulateMedia({ media: 'print' });
+    await expect(list.getByRole('form', { name: 'Narrow the list', exact: true })).toBeHidden();
+    await expect(airframeOf(list, aircraft)).toBeVisible();
+    await page.emulateMedia({ media: 'screen' });
+  });
 
-test('an aircraft’s file lists what comes due on it and on the parts read for it', async ({ page }) => {
-  await openAs(page, '/records');
-  await needsThePack(recordsArea(page));
-  await openAs(page, `/records/aircraft/${aircraft}`);
-  const file = page.getByTestId('subject-file');
-  const due = file.getByRole('region', { name: 'Coming due on this subject', exact: true });
-  await expect(due.getByRole('heading', { level: 3, name: 'Coming due', exact: true })).toBeVisible();
-  await expect(airframeOf(due, aircraft)).toHaveCount(1);
-  await expect(itemOf(due, propellers)).toHaveCount(1);
-  await expect(airframeOf(due, aircraft).getByRole('cell').nth(2)).toContainText('60 h left');
-  await expect(itemOf(due, propellers).getByRole('cell').nth(2)).toContainText('50 h left');
-  await due.getByRole('link', { name: 'Everything coming due', exact: true }).click();
-  await expect(page).toHaveURL(/\/records\/due$/);
-});
+  test('an aircraft’s file lists what comes due on it and on the parts read for it', async ({ page }) => {
+    await openAs(page, '/records');
+    await needsThePack(recordsArea(page));
+    await openAs(page, `/records/aircraft/${aircraft}`);
+    const file = page.getByTestId('subject-file');
+    const due = file.getByRole('region', { name: 'Coming due on this subject', exact: true });
+    await expect(due.getByRole('heading', { level: 3, name: 'Coming due', exact: true })).toBeVisible();
+    await expect(airframeOf(due, aircraft)).toHaveCount(1);
+    await expect(itemOf(due, propellers)).toHaveCount(1);
+    await expect(airframeOf(due, aircraft).getByRole('cell').nth(2)).toContainText('60 h left');
+    await expect(itemOf(due, propellers).getByRole('cell').nth(2)).toContainText('50 h left');
+    await due.getByRole('link', { name: 'Everything coming due', exact: true }).click();
+    await expect(page).toHaveURL(/\/records\/due$/);
+  });
 
-test('on a phone each item is a block with its labels, and nothing runs past the screen', async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  await openAs(page, '/records/due');
-  const list = page.getByTestId('coming-due-page');
-  await expect(list.getByRole('heading', { level: 2, name: 'Coming due', exact: true })).toBeVisible();
-  // The list is read first: what it rests on is said under it once it is, or that no adopted rule states a due date.
-  await expect(list.getByTestId('coming-due-basis').or(list.getByTestId('coming-due-no-rule')).first()).toBeVisible();
-  const rows = airframeOf(list, aircraft);
-  test.skip((await rows.count()) === 0, 'Needs examples/maintenance-program loaded and adopted');
-  const header = (await rows.getByRole('rowheader').boundingBox())!;
-  const byDate = (await rows.getByRole('cell').nth(1).boundingBox())!;
-  // Stacked: the date stands under the aircraft, not beside it.
-  expect(byDate.y).toBeGreaterThanOrEqual(header.y + header.height - 1);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
-  // The table's caption is a line of its own, not a column as narrow as a cell.
-  expect((await list.locator('caption').first().boundingBox())!.width).toBeGreaterThan(300);
+  test('on a phone each item is a block with its labels, and nothing runs past the screen', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await openAs(page, '/records/due');
+    const list = page.getByTestId('coming-due-page');
+    await expect(list.getByRole('heading', { level: 2, name: 'Coming due', exact: true })).toBeVisible();
+    // The list is read first: what it rests on is said under it once it is, or that no adopted rule states a due date.
+    await expect(list.getByTestId('coming-due-basis').or(list.getByTestId('coming-due-no-rule')).first()).toBeVisible();
+    const rows = airframeOf(list, aircraft);
+    test.skip((await rows.count()) === 0, 'Needs examples/maintenance-program loaded and adopted');
+    const header = (await rows.getByRole('rowheader').boundingBox())!;
+    const byDate = (await rows.getByRole('cell').nth(1).boundingBox())!;
+    // Stacked: the date stands under the aircraft, not beside it.
+    expect(byDate.y).toBeGreaterThanOrEqual(header.y + header.height - 1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+    // The table's caption is a line of its own, not a column as narrow as a cell.
+    expect((await list.locator('caption').first().boundingBox())!.width).toBeGreaterThan(300);
+  });
 });
 
 test('the Records home of an organization with no order source shows the soonest and leads to the list', async ({

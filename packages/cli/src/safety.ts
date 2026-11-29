@@ -444,7 +444,9 @@ function draftWords(item: DraftItem): string {
     const from = draft.body.questionList
       ? `run from ${draft.body.questionList.title}, version ${draft.body.questionList.version}, with ${answered} of ${questions.length} questions answered and ${questionsNotLookedAt(draft.body).length} not looked at, `
       : '';
-    return `a draft safety assurance record ${from}with ${causes ? `${causes} causes or contributing factors, ` : ''}${draft.body.findings.length} findings and ${draft.body.actions.length} actions, to be signed by a person`;
+    // A count reads with its noun in the number it has: "1 finding", never "1 findings".
+    const count = (number: number, one: string, many: string) => `${number} ${number === 1 ? one : many}`;
+    return `a draft safety assurance record ${from}with ${causes ? `${count(causes, 'cause or contributing factor', 'causes or contributing factors')}, ` : ''}${count(draft.body.findings.length, 'finding', 'findings')} and ${count(draft.body.actions.length, 'action', 'actions')}, to be signed by a person`;
   }
   return 'a received safety report';
 }
