@@ -94,7 +94,16 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('Control windows on Postgre
     window: { maxMilliseconds: 24 * 60 * 60 * 1000 },
     completeness: { exposureMustExceed: '0', populationDeclaredComplete: true, coverageWithoutGaps: true },
     unit: { per: 100, label: 'per 100 flights', fractionDigits: 2 },
-    limit: { rate: '50', label: 'Alert level' },
+  });
+  // The same count, for which the definition says a lower rate is worse.
+  const lowerIsWorse = defineIndicator({
+    ...(({ digest: _digest, format: _format, exposure, ...rest }) => ({
+      ...rest,
+      exposure: { kind: exposure.kind, version: exposure.version, params: exposure.params },
+    }))(lowReserveRate),
+    id: `test.lower-is-worse-${prefix.slice(-12)}`,
+    title: 'A fictional rate for which lower is worse',
+    worse: 'lower',
   });
   const expectedObservations = [
     { type: 'battery.state', versions: [1] },
@@ -387,6 +396,7 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('Control windows on Postgre
 
   beforeAll(async () => {
     registerIndicatorDefinition(lowReserveRate);
+    registerIndicatorDefinition(lowerIsWorse);
     app = await createApp({ pool, env: 'test', objectStore: new MemoryObjectStore() });
     await app.ready();
     await createOrganization();
@@ -600,11 +610,13 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('Control windows on Postgre
       results: [{ digest: result.digest, wording: calculated.wording }],
       reviews: [{ record: { conclusion: 'effective' } }],
     });
-    // The indicator's results over time hold the same recorded result, with the level its definition sets.
+    // The indicator's results over time hold the same recorded result. No levels are set: it was compared with none.
     const history = await call(who.safety, 'GET', `/v1/reports/indicators/${lowReserveRate.id}/versions/1`);
     expect(history.statusCode, history.body).toBe(200);
     expect(history.json()).toMatchObject({
-      definition: { id: lowReserveRate.id, title: lowReserveRate.title, limit: { rate: '50', label: 'Alert level' } },
+      definition: { id: lowReserveRate.id, title: lowReserveRate.title, worse: 'higher' },
+      levels: [],
+      levelSpans: [],
       results: [
         {
           id: result.record.id,
@@ -617,6 +629,7 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('Control windows on Postgre
           rate: result.record.result.rate
             ? { decimal: result.record.result.rate.decimal, label: 'per 100 flights' }
             : null,
+          comparison: null,
         },
       ],
     });
@@ -709,5 +722,352 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('Control windows on Postgre
     await refused({ ...opening, control: { ...control, bodyDigest: '0'.repeat(64) } }, 404, 'control_not_accepted');
     const withoutCapability = await call(who.executive, 'POST', '/v1/control-windows', opening);
     expect(withoutCapability.statusCode, withoutCapability.body).toBe(403);
+  });
+  it('compares each recorded result once with the levels the organization set, and tells people at the alert level', async () => {
+    const control = await acceptOperatingLimit(await findingFor('tail-9'));
+    const levelsPath = (id: string) => `/v1/indicators/${encodeURIComponent(id)}/versions/1/levels`;
+    const today = new Date().toISOString().slice(0, 10);
+    const longAgo = '2020-01-01';
+    // The organization's webhook hears every notice, so a notice is written whether or not email is configured.
+    const webhook = await call(who.safety, 'PUT', '/v1/notices/webhook', { url: 'https://hooks.example.org/ledger' });
+    expect(webhook.statusCode, webhook.body).toBe(200);
+    const notices = async () =>
+      Number(
+        (
+          await admin.query(
+            "SELECT count(*) AS count FROM notices WHERE tenant_id=$1 AND kind='indicator_level' AND channel='webhook'",
+            [tenantId],
+          )
+        ).rows[0].count,
+      );
+    const atAlert = async () => {
+      const home = await call(who.safety, 'GET', '/v1/sms/home');
+      expect(home.statusCode, home.body).toBe(200);
+      const part = home.json().attention.indicatorsAtAlert as {
+        readable: true;
+        indicators: { definition: { id: string }; sentence: string; laterNotCompared: { reason: string } | null }[];
+      };
+      expect(part.readable).toBe(true);
+      return part.indicators;
+    };
+    let latest: string | null = null;
+    const setLevels = async (indicatorId: string, body: Record<string, unknown>, expected: string | null) => {
+      const response = await call(who.safety, 'POST', levelsPath(indicatorId), {
+        reason: 'Agreed at the fictional safety meeting.',
+        expectedLatest: expected,
+        ...body,
+      });
+      expect(response.statusCode, response.body).toBe(201);
+      return response.json().levels.id as string;
+    };
+    /** Opens a window over these aircraft and records the indicator's result for it. */
+    const record = async (
+      indicator: typeof lowReserveRate,
+      tails: string[],
+      span = period,
+      complete = true,
+      key: string = randomUUID(),
+    ) => {
+      const opened = await call(who.safety, 'POST', '/v1/control-windows', {
+        control,
+        period: span,
+        subjectKind: 'aircraft',
+        subjects: tails.map(tail),
+        complete,
+        expectedObservations,
+        indicators: [{ id: indicator.id, version: 1, digest: indicator.digest }],
+        note: 'A fictional window for the levels.',
+      });
+      expect(opened.statusCode, opened.body).toBe(201);
+      const window = opened.json().window as ControlWindow;
+      const send = () =>
+        call(
+          who.safety,
+          'POST',
+          `/v1/control-windows/${window.id}/indicator-results`,
+          {
+            definition: { id: indicator.id, version: 1, digest: indicator.digest },
+            expectedRevision: { number: window.revision.number, digest: window.revision.digest },
+          },
+          { 'idempotency-key': key },
+        );
+      return { window, send };
+    };
+    const recorded = async (...parameters: Parameters<typeof record>) => {
+      const response = await (await record(...parameters)).send();
+      expect(response.statusCode, response.body).toBe(201);
+      return response.json() as ControlIndicatorResultResponse;
+    };
+    const comparison = async (resultId: string) =>
+      (
+        await admin.query(
+          'SELECT levels_id,outcome,not_compared,target FROM indicator_level_comparisons WHERE tenant_id=$1 AND result_id=$2',
+          [tenantId, resultId],
+        )
+      ).rows[0] as
+        { levels_id: string; outcome: string; not_compared: string | null; target: string | null } | undefined;
+
+    // Who may set levels, and what is refused.
+    const body = { inForceFrom: longAgo, target: '50', alertLevel: '75', tell: [who.executive.id] };
+    const notConfiguring = await call(who.executive, 'POST', levelsPath(lowReserveRate.id), {
+      ...body,
+      reason: 'Not mine to set.',
+      expectedLatest: null,
+    });
+    expect(notConfiguring.statusCode, notConfiguring.body).toBe(403);
+    const refused = async (change: Record<string, unknown>, status: number, code: string) => {
+      const response = await call(who.safety, 'POST', levelsPath(lowReserveRate.id), {
+        ...body,
+        reason: 'A refused setting.',
+        expectedLatest: null,
+        ...change,
+      });
+      expect(response.statusCode, response.body).toBe(status);
+      expect(response.json().error.code).toBe(code);
+    };
+    await refused({ target: '80' }, 400, 'target_beyond_alert_level');
+    await refused({ tell: [who.source.id] }, 400, 'indicator_reader_required');
+    await refused({ expectedLatest: 'another-setting' }, 409, 'stale_basis');
+    const unknown = await call(who.safety, 'POST', levelsPath('test.unknown'), {
+      ...body,
+      reason: 'No such indicator.',
+      expectedLatest: null,
+    });
+    expect(unknown.statusCode, unknown.body).toBe(404);
+
+    latest = await setLevels(lowReserveRate.id, body, null);
+    const listed = await call(who.safety, 'GET', levelsPath(lowReserveRate.id));
+    expect(listed.json()).toMatchObject({
+      definition: { worse: 'higher', unitLabel: 'per 100 flights', exposureUnit: 'flights' },
+      levels: [
+        {
+          id: latest,
+          inForceFrom: longAgo,
+          target: '50',
+          alertLevel: '75',
+          leastExposure: null,
+          worse: 'higher',
+          unit: { per: 100, label: 'per 100 flights' },
+          tell: [{ id: who.executive.id, name: 'Fictional executive' }],
+          setBy: { id: who.safety.id },
+        },
+      ],
+      inForceToday: latest,
+      mayBeTold: expect.arrayContaining([{ id: who.executive.id, name: 'Fictional executive' }]),
+    });
+    // Setting levels compares nothing already recorded and tells nobody.
+    expect(await atAlert()).toEqual([]);
+    expect(await notices()).toBe(0);
+
+    // Within: one reading under the reserve in two flights is 50, at the target and on the better side of 75.
+    const within = await recorded(lowReserveRate, ['tail-7']);
+    expect(within.record.result.rate?.decimal).toBe('50.00');
+    expect(await comparison(within.record.id)).toEqual({
+      levels_id: latest,
+      outcome: 'within',
+      not_compared: null,
+      target: 'at',
+    });
+    expect(await atAlert()).toEqual([]);
+    expect(await notices()).toBe(0);
+
+    // At: three in four flights is exactly 75. The entry appears and one notice is written.
+    const key = randomUUID();
+    const at = await record(lowReserveRate, ['tail-7', 'tail-8', 'tail-9'], period, true, key);
+    const first = await at.send();
+    expect(first.statusCode, first.body).toBe(201);
+    const atResult = first.json() as ControlIndicatorResultResponse;
+    expect(atResult.record.result.rate?.decimal).toBe('75.00');
+    expect(await comparison(atResult.record.id)).toMatchObject({ outcome: 'at_or_beyond_alert', target: 'beyond' });
+    expect(await notices()).toBe(1);
+    // A retried recording writes nothing twice.
+    const retried = await at.send();
+    expect(retried.json().record.id).toBe(atResult.record.id);
+    expect(await notices()).toBe(1);
+    expect(
+      (await admin.query('SELECT count(*) AS count FROM indicator_level_comparisons WHERE tenant_id=$1', [tenantId]))
+        .rows[0].count,
+    ).toBe('2');
+    const entry = (await atAlert())[0]!;
+    expect(entry.definition.id).toBe(lowReserveRate.id);
+    expect(entry.sentence).toContain('75.00 per 100 flights for ');
+    expect(entry.sentence).toContain(
+      '(3 in 4 flights). The alert level is 75 per 100 flights, set by Fictional safety on ',
+    );
+    expect(entry.laterNotCompared).toBeNull();
+    const notice = (
+      await admin.query(
+        "SELECT recipient_id,key,content FROM notices WHERE tenant_id=$1 AND kind='indicator_level' AND channel='webhook'",
+        [tenantId],
+      )
+    ).rows[0];
+    expect(notice).toMatchObject({
+      recipient_id: who.executive.id,
+      key: `indicator.alert:${atResult.record.id}`,
+      content: {
+        event: 'indicator.alert',
+        by: 'Fictional safety',
+        record: { label: 'Indicator', reference: lowReserveRate.id, title: lowReserveRate.title },
+        indicator: {
+          rate: '75.00 per 100 flights',
+          counted: '3 in 4 flights',
+          alertLevel: '75 per 100 flights',
+          setBy: 'Fictional safety',
+        },
+      },
+    });
+    expect(notice.content.record.path).toBe(`/reports/indicators/${lowReserveRate.id}/1`);
+
+    // Beyond: the entry stays, and no second notice is written.
+    const beyond = await recorded(lowReserveRate, ['tail-8']);
+    expect(beyond.record.result.rate?.decimal).toBe('100.00');
+    expect(await comparison(beyond.record.id)).toMatchObject({ outcome: 'at_or_beyond_alert' });
+    expect(await atAlert()).toHaveLength(1);
+    expect(await notices()).toBe(1);
+
+    // Back within: no reading under the reserve in the first flight. The entry goes.
+    const early = { start: period.start, end: new Date(start.getTime() + 45 * 60_000).toISOString() };
+    const back = await recorded(lowReserveRate, ['tail-7'], early);
+    expect(back.record.result).toMatchObject({ status: 'supported', eventCount: 0 });
+    expect(await comparison(back.record.id)).toMatchObject({ outcome: 'within', target: 'better' });
+    expect(await atAlert()).toEqual([]);
+    expect(await notices()).toBe(1);
+
+    // Beyond again, recorded twice at once for two windows: the notice repeats once.
+    const [one, two] = await Promise.all([
+      record(lowReserveRate, ['tail-8', 'tail-9']),
+      record(lowReserveRate, ['tail-9']),
+    ]);
+    const both = await Promise.all([one.send(), two.send()]);
+    expect(both.map((response) => response.statusCode)).toEqual([201, 201]);
+    expect(await notices()).toBe(2);
+    expect(await atAlert()).toHaveLength(1);
+
+    // Insufficient: a population not declared complete states no rate and is never compared. The entry stays.
+    const insufficient = await recorded(lowReserveRate, ['tail-8'], period, false);
+    expect(insufficient.record.result).toMatchObject({ status: 'insufficient', rate: null });
+    expect(await comparison(insufficient.record.id)).toMatchObject({
+      outcome: 'not_compared',
+      not_compared: 'insufficient',
+      target: null,
+    });
+    expect(await notices()).toBe(2);
+    expect((await atAlert())[0]).toMatchObject({ laterNotCompared: { reason: 'insufficient' } });
+
+    // Below the least exposure the organization compares: shown, not compared, and nothing is raised or cleared.
+    const second = await setLevels(lowReserveRate.id, { ...body, inForceFrom: longAgo, leastExposure: '2' }, latest);
+    const few = await recorded(lowReserveRate, ['tail-7'], early);
+    expect(few.record.result).toMatchObject({ status: 'supported', exposure: { decimal: '1.00' } });
+    expect(await comparison(few.record.id)).toEqual({
+      levels_id: second,
+      outcome: 'not_compared',
+      not_compared: 'below_least_exposure',
+      target: null,
+    });
+    expect(await notices()).toBe(2);
+    expect((await atAlert())[0]).toMatchObject({ laterNotCompared: { reason: 'below_least_exposure' } });
+
+    // A setting made later for a past day changes no comparison already stored.
+    await setLevels(lowReserveRate.id, { inForceFrom: longAgo, target: '10', alertLevel: '20' }, second);
+    expect(await comparison(within.record.id)).toMatchObject({ levels_id: latest, outcome: 'within' });
+    // A setting with neither level ends the levels: a result recorded after it is compared with nothing.
+    const ended = (await call(who.safety, 'GET', levelsPath(lowReserveRate.id))).json().levels as { id: string }[];
+    const newest = (
+      await admin.query(
+        'SELECT id FROM indicator_levels WHERE tenant_id=$1 AND definition_id=$2 ORDER BY recorded_at DESC LIMIT 1',
+        [tenantId, lowReserveRate.id],
+      )
+    ).rows[0].id as string;
+    expect(ended).toHaveLength(3);
+    await setLevels(lowReserveRate.id, { inForceFrom: longAgo }, newest);
+    const uncompared = await recorded(lowReserveRate, ['tail-8']);
+    expect(await comparison(uncompared.record.id)).toBeUndefined();
+
+    // The history carries the settings, the time each was in force and each result's comparison.
+    const history = await call(who.safety, 'GET', `/v1/reports/indicators/${lowReserveRate.id}/versions/1`);
+    expect(history.statusCode, history.body).toBe(200);
+    const shown = history.json() as {
+      levels: unknown[];
+      levelSpans: { target: string | null; alertLevel: string | null; until: string | null }[];
+      results: { id: string; comparison: { outcome: string; levelsId: string } | null }[];
+    };
+    expect(shown.levels).toHaveLength(4);
+    // Four settings for one day: the one recorded last stands, and it sets neither level.
+    expect(shown.levelSpans).toEqual([expect.objectContaining({ target: null, alertLevel: null, until: null })]);
+    expect(shown.results.find((entry) => entry.id === atResult.record.id)!.comparison).toMatchObject({
+      outcome: 'at_or_beyond_alert',
+      levelsId: latest,
+    });
+    expect(shown.results.find((entry) => entry.id === uncompared.record.id)!.comparison).toBeNull();
+
+    // Where the definition says lower is worse, a rate at or under the alert level is at or beyond it.
+    await refused({ target: '50', alertLevel: '75' }, 409, 'stale_basis');
+    const lowerRefused = await call(who.safety, 'POST', levelsPath(lowerIsWorse.id), {
+      inForceFrom: today,
+      target: '50',
+      alertLevel: '75',
+      reason: 'The target is on the worse side.',
+      expectedLatest: null,
+    });
+    expect(lowerRefused.statusCode, lowerRefused.body).toBe(400);
+    expect(lowerRefused.json().error.code).toBe('target_beyond_alert_level');
+    await setLevels(lowerIsWorse.id, { inForceFrom: longAgo, target: '90', alertLevel: '60' }, null);
+    const high = await recorded(lowerIsWorse, ['tail-8']);
+    expect(await comparison(high.record.id)).toMatchObject({ outcome: 'within', target: 'better' });
+    const low = await recorded(lowerIsWorse, ['tail-7']);
+    expect(low.record.result.rate?.decimal).toBe('50.00');
+    expect(await comparison(low.record.id)).toMatchObject({ outcome: 'at_or_beyond_alert', target: 'beyond' });
+    expect((await atAlert()).map((entry) => entry.definition.id)).toContain(lowerIsWorse.id);
+
+    // A person who may not read indicator results is told the part is not theirs, never an empty list.
+    await admin.query('INSERT INTO principals(id,tenant_id,name,kind,capabilities) VALUES($1,$2,$3,$4,$5)', [
+      `${tenantId}:safety-reader`,
+      tenantId,
+      'Fictional safety reader',
+      'human',
+      ['sms:read'],
+    ]);
+    await admin.query('INSERT INTO api_credentials(token_hash,principal_id) VALUES($1,$2)', [
+      sha256(`ledger-dev-${tenantId}:safety-reader`),
+      `${tenantId}:safety-reader`,
+    ]);
+    const reader = { ...who.safety, id: `${tenantId}:safety-reader` };
+    const readerHome = await call(reader, 'GET', '/v1/sms/home');
+    expect(readerHome.json().attention.indicatorsAtAlert).toEqual({ readable: false, capability: 'evidence:read' });
+    expect((await call(reader, 'GET', levelsPath(lowReserveRate.id))).statusCode).toBe(403);
+
+    // Another organization reads none of it.
+    const other = `${prefix}:other`;
+    await admin.query('INSERT INTO tenants(id,name) VALUES($1,$2)', [other, 'Another fictional organization']);
+    await admin.query('INSERT INTO principals(id,tenant_id,name,kind,capabilities) VALUES($1,$2,$3,$4,$5)', [
+      `${other}:safety`,
+      other,
+      'Another fictional person',
+      'human',
+      ['sms:read', 'sms:configure', 'evidence:read'],
+    ]);
+    await admin.query('INSERT INTO api_credentials(token_hash,principal_id) VALUES($1,$2)', [
+      sha256(`ledger-dev-${other}:safety`),
+      `${other}:safety`,
+    ]);
+    const outsider = { ...who.safety, id: `${other}:safety`, tenantId: other };
+    expect((await call(outsider, 'GET', levelsPath(lowReserveRate.id))).json().levels).toEqual([]);
+    expect((await call(outsider, 'GET', '/v1/sms/home')).json().attention.indicatorsAtAlert).toEqual({
+      readable: true,
+      indicators: [],
+    });
+    const counts = await withScope(pool, { id: outsider.id, tenantId: other }, async (client) => ({
+      levels: (await client.query('SELECT count(*) AS count FROM indicator_levels')).rows[0].count as string,
+      comparisons: (await client.query('SELECT count(*) AS count FROM indicator_level_comparisons')).rows[0]
+        .count as string,
+    }));
+    expect(counts).toEqual({ levels: '0', comparisons: '0' });
+    // What was said at the time stays said: no setting or comparison can be changed or removed.
+    await expect(
+      admin.query('UPDATE indicator_levels SET reason=$1 WHERE tenant_id=$2', ['x', tenantId]),
+    ).rejects.toThrow();
+    await expect(
+      admin.query('DELETE FROM indicator_level_comparisons WHERE tenant_id=$1', [tenantId]),
+    ).rejects.toThrow();
   });
 });

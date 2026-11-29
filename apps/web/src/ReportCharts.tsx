@@ -2,8 +2,10 @@ import { useEffect, useId, useState } from 'react';
 import type { IndicatorHistory } from '@ledger/contracts';
 import { ctDay, time, timeRange, timeZoneLabel } from './format.js';
 import {
+  comparisonWords,
   indicatorFrame,
   indicatorGeometry,
+  type LevelSegment,
   indicatorSentence,
   monthLabel,
   monthLabelEvery,
@@ -43,7 +45,43 @@ export const resultStatusWords: Record<IndicatorHistory['results'][number]['stat
   conflicting: 'No rate: conflicting evidence',
 };
 
-/** An indicator's recorded results over time, with the limit its definition sets drawn and labelled. */
+/** A decimal as people write it: no trailing zeros after the point. */
+const plain = (decimal: string) => (decimal.includes('.') ? decimal.replace(/\.?0+$/, '') : decimal);
+
+/** A level over the time it was in force: a line for each stretch, named in words at the right end of the last. */
+function LevelLines({
+  segments,
+  name,
+  kind,
+  right,
+}: {
+  segments: LevelSegment[];
+  name: string;
+  kind: 'target' | 'alert';
+  right: number;
+}) {
+  const last = segments.at(-1);
+  if (!last) return null;
+  return (
+    <g className={`report-chart-level report-chart-level-${kind}`} data-testid={`indicator-${kind}-line`}>
+      {segments.map((segment, index) => (
+        <line key={index} x1={segment.startX} x2={segment.endX} y1={segment.y} y2={segment.y} />
+      ))}
+      {segments.slice(1).map((segment, index) => (
+        // The step where one value gave way to the next.
+        <line key={`step-${index}`} x1={segment.startX} x2={segment.startX} y1={segments[index]!.y} y2={segment.y} />
+      ))}
+      <text x={Math.min(last.endX, right)} y={last.y - 6} textAnchor="end">
+        {name} {last.value}
+      </text>
+    </g>
+  );
+}
+
+/**
+ * An indicator's recorded results over time, with the target and the alert level the organization set drawn over the
+ * time each was in force. The lines differ by their dashes and are named in words; no colour stands for a verdict.
+ */
 export function IndicatorChart({
   history,
   onOpenHazard,
@@ -53,8 +91,11 @@ export function IndicatorChart({
   onOpenHazard?: boolean;
 }) {
   const frame = useNarrow() ? narrowIndicatorFrame : indicatorFrame;
-  const geometry = indicatorGeometry(history.results, history.definition.limit?.rate ?? null, frame);
-  const sentence = indicatorSentence(history);
+  const geometry = indicatorGeometry(history.results, history.levelSpans, frame);
+  const sentence = indicatorSentence(history, (window) => timeRange(window.start, window.end));
+  const levelsById = new Map(history.levels.map((entry) => [entry.id, entry]));
+  const notCompared = (result: IndicatorHistory['results'][number]) =>
+    Boolean(result.rate && result.comparison?.outcome === 'not_compared');
   const unit = history.definition.unitLabel ?? '';
   const titleId = useId();
   const plotTop = frame.top;
@@ -105,14 +146,8 @@ export function IndicatorChart({
               </text>
             </g>
           ))}
-          {geometry.limit && history.definition.limit && (
-            <g className="report-chart-limit" data-testid="indicator-limit">
-              <line x1={frame.left} x2={frame.width - frame.right} y1={geometry.limit.y} y2={geometry.limit.y} />
-              <text x={frame.width - frame.right} y={geometry.limit.y - 6} textAnchor="end">
-                {history.definition.limit.label}: {history.definition.limit.rate} {unit}
-              </text>
-            </g>
-          )}
+          <LevelLines segments={geometry.target} name="Target" kind="target" right={frame.width - frame.right} />
+          <LevelLines segments={geometry.alert} name="Alert level" kind="alert" right={frame.width - frame.right} />
           <line
             className="report-chart-baseline"
             x1={frame.left}
@@ -124,7 +159,7 @@ export function IndicatorChart({
             const result = history.results[index]!;
             const words = `${timeRange(result.window.start, result.window.end)}: ${
               result.rate ? `${result.rate.decimal} ${result.rate.label}` : resultStatusWords[result.status]
-            }`;
+            }${notCompared(result) ? ', not compared with the levels' : ''}`;
             return (
               <a
                 key={point.id}
@@ -139,6 +174,15 @@ export function IndicatorChart({
                   <rect className="report-chart-none" x={point.x - 5} y={point.y - 5} width={10} height={10} />
                 ) : (
                   <circle className="report-chart-stated" cx={point.x} cy={point.y} r={5} />
+                )}
+                {notCompared(result) && (
+                  <circle
+                    className="report-chart-not-compared"
+                    cx={point.x}
+                    cy={point.y}
+                    r={9}
+                    data-testid="indicator-not-compared"
+                  />
                 )}
               </a>
             );
@@ -159,15 +203,30 @@ export function IndicatorChart({
             </svg>
             A result that states none, on the baseline
           </li>
-          {history.definition.limit ? (
-            <li>
-              <svg viewBox="0 0 14 14" aria-hidden="true">
-                <line className="report-chart-limit-line" x1="0" x2="14" y1="7" y2="7" />
-              </svg>
-              {history.definition.limit.label}, as the indicator’s definition sets it
-            </li>
+          {history.levels.length > 0 ? (
+            <>
+              <li>
+                <svg viewBox="0 0 14 14" aria-hidden="true">
+                  <line className="report-chart-level-target-line" x1="0" x2="14" y1="7" y2="7" />
+                </svg>
+                The target your organization set, over the time it was in force
+              </li>
+              <li>
+                <svg viewBox="0 0 14 14" aria-hidden="true">
+                  <line className="report-chart-level-alert-line" x1="0" x2="14" y1="7" y2="7" />
+                </svg>
+                The alert level your organization set, over the time it was in force
+              </li>
+              <li>
+                <svg viewBox="0 0 22 22" aria-hidden="true">
+                  <circle className="report-chart-stated" cx="11" cy="11" r="5" />
+                  <circle className="report-chart-not-compared" cx="11" cy="11" r="9" />
+                </svg>
+                A result with a ring was not compared with the levels
+              </li>
+            </>
           ) : (
-            <li>The indicator’s definition sets no limit.</li>
+            <li>Your organization has set no target or alert level for this indicator.</li>
           )}
         </ul>
       )}
@@ -182,6 +241,7 @@ export function IndicatorChart({
                 <th scope="col">Rate</th>
                 <th scope="col">Counted</th>
                 <th scope="col">Exposure</th>
+                <th scope="col">Compared with the levels</th>
                 <th scope="col">Recorded</th>
               </tr>
             </thead>
@@ -194,6 +254,12 @@ export function IndicatorChart({
                   <td>{result.eventCount}</td>
                   <td>
                     {result.exposure.decimal} {result.exposure.unit}
+                  </td>
+                  <td data-testid="indicator-result-comparison">
+                    {comparisonWords(result.comparison, levelsById.get(result.comparison?.levelsId ?? ''))}
+                    {result.comparison && levelsById.get(result.comparison.levelsId) && (
+                      <> (levels in force from {levelsById.get(result.comparison.levelsId)!.inForceFrom})</>
+                    )}
                   </td>
                   <td>
                     {time(result.recordedAt, true)} {timeZoneLabel()}
@@ -210,6 +276,48 @@ export function IndicatorChart({
               ))}
             </tbody>
           </table>
+        </details>
+      )}
+      {history.levels.length > 0 && (
+        <details className="report-table" data-testid="indicator-levels-history">
+          <summary>The levels and who set them</summary>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">In force from</th>
+                <th scope="col">Target</th>
+                <th scope="col">Alert level</th>
+                <th scope="col">Compared over at least</th>
+                <th scope="col">Told at the alert level</th>
+                <th scope="col">Set by</th>
+                <th scope="col">Why</th>
+              </tr>
+            </thead>
+            <tbody>
+              {history.levels.map((entry) => (
+                <tr key={entry.id} data-testid="indicator-levels-row">
+                  <td>{entry.inForceFrom}</td>
+                  <td>{entry.target === null ? 'None' : `${plain(entry.target)} ${entry.unit.label}`}</td>
+                  <td>{entry.alertLevel === null ? 'None' : `${plain(entry.alertLevel)} ${entry.unit.label}`}</td>
+                  <td>
+                    {entry.leastExposure === null
+                      ? 'Every result that states a rate'
+                      : `${plain(entry.leastExposure)} ${entry.exposureUnit}`}
+                  </td>
+                  <td>{entry.tell.length ? entry.tell.map((person) => person.name).join(', ') : 'Nobody'}</td>
+                  <td>
+                    {entry.setBy.name}, {time(entry.recordedAt, true)} {timeZoneLabel()}
+                  </td>
+                  <td>{entry.reason}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="records-note">
+            Every setting is listed, including one a later setting for the same day replaced. A result is compared once,
+            when it is recorded, with the levels in force on the last day of its window; a setting made later changes no
+            comparison.
+          </p>
         </details>
       )}
     </figure>

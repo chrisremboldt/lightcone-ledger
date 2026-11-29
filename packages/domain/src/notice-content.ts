@@ -40,7 +40,8 @@ export type NoticeEvent =
   | 'digest'
   | 'published-text.amended'
   | 'published-text.in-code'
-  | 'published-text.document';
+  | 'published-text.document'
+  | 'indicator.alert';
 
 /**
  * What a notice about published text says (docs/design/published-text-changes.md), fixed when it is written: the
@@ -52,6 +53,21 @@ export interface NoticePublishedText {
   sentence: string;
   addresses: string[];
   facts: Record<string, unknown>;
+}
+
+/** A recorded result at or beyond its alert level, in the words the notice uses. */
+export interface NoticeIndicator {
+  /** The result's window, as instants; the notice names its days in the organization's time zone. */
+  window: { start: string; end: string };
+  /** The rate with its unit, such as "4.55 per 100 flights". */
+  rate: string;
+  /** What was counted and what it was divided by, such as "2 in 44 flights". */
+  counted: string;
+  /** The alert level with its unit, such as "4 per 100 flights". */
+  alertLevel: string;
+  /** Who set the levels, and when. */
+  setBy: string;
+  setAt: string;
 }
 
 export interface NoticeDigest {
@@ -76,6 +92,7 @@ export interface NoticeContent extends Partial<NoticeItem> {
   by?: string;
   digest?: NoticeDigest;
   publishedText?: NoticePublishedText;
+  indicator?: NoticeIndicator;
 }
 
 const eventKinds: Record<NoticeEvent, NoticeKind> = {
@@ -88,6 +105,7 @@ const eventKinds: Record<NoticeEvent, NoticeKind> = {
   'published-text.amended': 'published_text',
   'published-text.in-code': 'published_text',
   'published-text.document': 'published_text',
+  'indicator.alert': 'indicator_level',
 };
 export const noticeKindOf = (event: NoticeEvent): NoticeKind => eventKinds[event];
 
@@ -126,6 +144,49 @@ export function noticeTime(at: string, timeZone: string): string {
       .formatToParts(date)
       .find((entry) => entry.type === 'timeZoneName')?.value ?? timeZone;
   return `${part('day')} ${part('month')} ${part('year')}, ${part('hour')}:${part('minute')} ${zone}`;
+}
+
+/** A day of the organization as 1 December 2026, without its weekday. */
+function plainDay(at: Date, timeZone: string): { day: string; month: string; year: string } {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).formatToParts(at);
+  const part = (type: string) => parts.find((entry) => entry.type === type)?.value ?? '';
+  return { day: part('day'), month: part('month'), year: part('year') };
+}
+
+/** An instant's day in the organization's time zone: 5 January 2026. */
+export function noticePlainDay(at: string, timeZone: string): string {
+  const date = new Date(at);
+  if (Number.isNaN(date.getTime())) return at;
+  const { day, month, year } = plainDay(date, timeZone);
+  return `${day} ${month} ${year}`;
+}
+
+/**
+ * The days a half-open window covers in the organization's time zone: "1 January to 31 March 2026". The last day is
+ * the day of the instant just before the window's end.
+ */
+export function noticeWindowDays(window: { start: string; end: string }, timeZone: string): string {
+  const start = new Date(window.start);
+  const end = new Date(new Date(window.end).getTime() - 1);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return `${window.start} to ${window.end}`;
+  const first = plainDay(start, timeZone);
+  const last = plainDay(end, timeZone);
+  if (first.year === last.year && first.month === last.month && first.day === last.day)
+    return `${last.day} ${last.month} ${last.year}`;
+  return `${first.day} ${first.month}${first.year === last.year ? '' : ` ${first.year}`} to ${last.day} ${last.month} ${last.year}`;
+}
+
+/** What an indicator's notice says after naming who recorded the result. */
+function indicatorWords(indicator: NoticeIndicator, timeZone: string): string {
+  return (
+    `${indicator.rate} for ${noticeWindowDays(indicator.window, timeZone)} (${indicator.counted}). ` +
+    `The alert level is ${indicator.alertLevel}, set by ${indicator.setBy} on ${noticePlainDay(indicator.setAt, timeZone)}.`
+  );
 }
 
 function dueWords(item: Partial<NoticeItem>, timeZone: string): string | null {
@@ -181,6 +242,10 @@ export function noticeSentence(
       return you
         ? `${by} issued a document for you to acknowledge${due ? ` by ${due}` : ''}.`
         : `${by} issued a document for ${person} to acknowledge${due ? ` by ${due}` : ''}.`;
+    case 'indicator.alert':
+      return content.indicator
+        ? `${by} recorded a result at or beyond its alert level: ${indicatorWords(content.indicator, content.organization.timeZone)}`
+        : `${by} recorded a result at or beyond its alert level.`;
     case 'digest': {
       const digest = content.digest!;
       return `What is yours in ${content.organization.name} ${digest.period === 'weekly' ? 'this week' : 'today'}, ${noticeDay(digest.day)}.`;
@@ -206,6 +271,7 @@ const subjects: Record<NoticeEvent, string> = {
   'published-text.amended': 'The published text a rule pack quotes was amended',
   'published-text.in-code': 'A proposed part a rule pack quotes is now in the Code of Federal Regulations',
   'published-text.document': 'A document was published in a rulemaking a rule pack quotes',
+  'indicator.alert': 'A result is at or beyond its alert level',
 };
 
 const choiceWords: Record<NoticeKind, string> = {
@@ -215,6 +281,7 @@ const choiceWords: Record<NoticeKind, string> = {
   acknowledgement: 'when a document waits for your acknowledgement',
   digest: 'a digest',
   published_text: 'when the published text a rule pack quotes changes',
+  indicator_level: 'when a result of an indicator you are named for is at or beyond its alert level',
 };
 
 function itemLines(items: NoticeItem[], timeZone: string, publicUrl: string | null, dueLabel: string): string[] {
@@ -307,6 +374,7 @@ export function noticeWebhookBody(
     ...(content.publishedText
       ? { publishedText: { ...content.publishedText.facts, addresses: content.publishedText.addresses } }
       : {}),
+    ...(content.indicator ? { indicator: { ...content.indicator } } : {}),
   };
 }
 

@@ -5,6 +5,8 @@ import {
   type FindingsByMonth,
   type FindingsByMonthQuery,
   type IndicatorHistory,
+  type IndicatorLevelComparison,
+  type IndicatorLevels,
   type PeriodSummary,
   type ReportIndicatorList,
   type ReportPeriodQuery,
@@ -13,6 +15,7 @@ import {
 import { canonicalDigest } from '@ledger/integrity';
 import { DomainError, type AuthContext, type PoolClient } from '@ledger/persistence';
 import { findIndicatorDefinition } from './indicators.js';
+import { indicatorComparisons, indicatorLevelsRows, indicatorWorse } from './indicator-levels.js';
 import { countedOpenByRule, readOpenFindingEntries, validDay } from './open-findings.js';
 import { operatorRecordObservationTypes, RECORD_TYPE_SQL } from './operator-record-reads.js';
 import { getRulePackVersion } from './rule-pack-registry.js';
@@ -538,6 +541,47 @@ export async function listReportIndicators(client: PoolClient, principal: AuthCo
   };
 }
 
+function comparisonOf(comparison: IndicatorLevelComparison | undefined) {
+  if (!comparison) return null;
+  const { levelsId, outcome, notCompared, target } = comparison;
+  return { levelsId, outcome, notCompared, target };
+}
+
+/**
+ * The levels in force over time, oldest first: each day a setting starts is the start of that day in the
+ * organization's time zone, and of two settings for one day the one recorded later stands.
+ */
+async function levelSpans(
+  client: PoolClient,
+  tenantId: string,
+  levels: IndicatorLevels[],
+): Promise<IndicatorHistory['levelSpans']> {
+  const standing = new Map<string, IndicatorLevels>();
+  for (const entry of [...levels].sort(
+    (left, right) => left.recordedAt.localeCompare(right.recordedAt) || left.id.localeCompare(right.id),
+  ))
+    standing.set(entry.inForceFrom, entry);
+  const days = [...standing.keys()].sort();
+  if (!days.length) return [];
+  const starts = await client.query<{ day: string; start: Date }>(
+    `SELECT d.day,(d.day::date::timestamp AT TIME ZONE COALESCE(t.time_zone,'UTC')) AS start
+     FROM unnest($2::text[]) AS d(day),tenants t WHERE t.id=$1`,
+    [tenantId, days],
+  );
+  const startOf = new Map(starts.rows.map((row) => [row.day, row.start.toISOString()]));
+  return days.map((day, index) => {
+    const entry = standing.get(day)!;
+    const next = days[index + 1];
+    return {
+      levelsId: entry.id,
+      from: startOf.get(day)!,
+      until: next ? startOf.get(next)! : null,
+      target: entry.target,
+      alertLevel: entry.alertLevel,
+    };
+  });
+}
+
 /** GET /v1/reports/indicators/:indicatorId/versions/:version: every recorded result, by window. */
 export async function getIndicatorHistory(
   client: PoolClient,
@@ -563,6 +607,12 @@ export async function getIndicatorHistory(
       'indicator_not_found',
       'No indicator with this id and version is registered or recorded',
     );
+  const levels = await indicatorLevelsRows(client, principal.tenantId, indicatorId, version);
+  const comparisons = await indicatorComparisons(
+    client,
+    principal.tenantId,
+    listed.map((row) => row.record.id),
+  );
   return {
     definition: {
       id: indicatorId,
@@ -570,8 +620,10 @@ export async function getIndicatorHistory(
       title: definition?.title ?? null,
       description: definition?.description ?? null,
       unitLabel: definition?.unit.label ?? null,
-      limit: definition?.limit ? { rate: definition.limit.rate, label: definition.limit.label } : null,
+      worse: definition ? indicatorWorse(definition) : null,
     },
+    levels,
+    levelSpans: await levelSpans(client, principal.tenantId, levels),
     results: listed
       .map(({ record, record_digest: digest }) => ({
         id: record.id,
@@ -585,6 +637,7 @@ export async function getIndicatorHistory(
         eventCount: record.result.eventCount,
         exposure: { decimal: record.result.exposure.decimal, unit: record.result.exposure.unit },
         rate: record.result.rate ? { decimal: record.result.rate.decimal, label: record.result.rate.label } : null,
+        comparison: comparisonOf(comparisons.get(record.id)),
       }))
       .sort(
         (left, right) =>

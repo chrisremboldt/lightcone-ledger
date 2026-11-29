@@ -111,6 +111,9 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('A reader looks and changes
     '/v1/reports/findings-by-month': '/v1/reports/findings-by-month',
     '/v1/reports/indicators': '/v1/reports/indicators',
     '/v1/reports/indicators/:indicatorId/versions/:version': 'indicator-history',
+    // The levels an organization set for an indicator are drawn on its results, so whoever reads the results reads
+    // them. Setting them needs sms:configure, and a reader changes nothing.
+    '/v1/indicators/:indicatorId/versions/:version/levels': 'indicator-levels',
     // A month's flight time by aircraft and its occurrences count operator records, which a reader reads. Neither
     // reads a safety report (see month-reports.integration.test.ts).
     '/v1/reports/flight-time': '/v1/reports/flight-time?month=2026-01',
@@ -131,6 +134,7 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('A reader looks and changes
       'production-links': fill(key, { id: ids.production! }),
       'production-proof': fill(key, { id: ids.production! }),
       'indicator-history': fill(key, { indicatorId: 'example-airspace.excursions-per-flight-hour', version: '1' }),
+      'indicator-levels': fill(key, { indicatorId: 'example-airspace.excursions-per-flight-hour', version: '1' }),
     })[value] ?? value;
 
   /**

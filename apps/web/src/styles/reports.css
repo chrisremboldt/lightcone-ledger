@@ -252,15 +252,29 @@
 .report-chart-gap text {
   fill: var(--muted);
 }
-.report-chart-limit line,
-.report-chart-limit-line {
-  stroke: var(--alert);
+/* The organization's levels: told apart by their dashes and named in words, in the ink's own colour. */
+.report-chart-level line,
+.report-chart-level-target-line,
+.report-chart-level-alert-line {
+  stroke: var(--ink-2);
   stroke-width: 1.5;
-  stroke-dasharray: 6 4;
 }
-.report-chart-limit text {
-  fill: var(--alert);
+.report-chart-level-target line,
+.report-chart-level-target-line {
+  stroke-dasharray: 2 4;
+}
+.report-chart-level-alert line,
+.report-chart-level-alert-line {
+  stroke-dasharray: 9 4;
+}
+.report-chart-level text {
+  fill: var(--ink);
   font-weight: 600;
+}
+.report-chart-not-compared {
+  fill: none;
+  stroke: var(--ink-2);
+  stroke-width: 1.5;
 }
 .report-chart-window {
   stroke: var(--plan);

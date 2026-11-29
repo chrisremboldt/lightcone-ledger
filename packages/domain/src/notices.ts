@@ -24,6 +24,7 @@ import {
   recordLine,
   type NoticeContent,
   type NoticeEvent,
+  type NoticeIndicator,
   type NoticeRecord,
 } from './notice-content.js';
 import { privateAddressLiteral } from './program-operators.js';
@@ -237,6 +238,8 @@ export interface NoticeDraft {
   by?: string;
   digest?: NoticeContent['digest'];
   publishedText?: NoticeContent['publishedText'];
+  /** For a result at or beyond its alert level: what was measured and the level. */
+  indicator?: NoticeIndicator;
   /** The person did it themselves: the organization's webhook hears of it, the person gets no email. */
   ownDoing?: boolean;
 }
@@ -249,6 +252,7 @@ interface RecipientRow {
   overdue: boolean | null;
   acknowledgement: boolean | null;
   published_text: boolean | null;
+  indicator_level: boolean | null;
   digest: string | null;
 }
 
@@ -264,7 +268,7 @@ export async function queueNotices(client: PoolClient, tenantId: string, drafts:
   const people = new Map(
     (
       await client.query<RecipientRow>(
-        `SELECT p.id,s.email,s.assigned,s.due,s.overdue,s.acknowledgement,s.published_text,s.digest FROM principals p
+        `SELECT p.id,s.email,s.assigned,s.due,s.overdue,s.acknowledgement,s.published_text,s.indicator_level,s.digest FROM principals p
          LEFT JOIN notice_settings s ON s.tenant_id=p.tenant_id AND s.principal_id=p.id
          WHERE p.tenant_id=$1 AND p.id=ANY($2::text[]) AND p.active AND p.kind='human'`,
         [tenantId, [...new Set(drafts.map((draft) => draft.recipientId))]],
@@ -290,6 +294,7 @@ export async function queueNotices(client: PoolClient, tenantId: string, drafts:
       ...(draft.dueAt ? { dueAt: draft.dueAt } : {}),
       ...(draft.digest ? { digest: draft.digest } : {}),
       ...(draft.publishedText ? { publishedText: draft.publishedText } : {}),
+      ...(draft.indicator ? { indicator: draft.indicator } : {}),
     };
     const wants = kind === 'digest' ? person.digest !== null && person.digest !== 'none' : (person[kind] ?? true);
     if (emailNotices && person.email && wants && !draft.ownDoing)
@@ -332,7 +337,14 @@ async function insertNotice(
 
 const defaultSettings: NoticeSettings = {
   email: null,
-  choices: { assigned: true, due: true, overdue: true, acknowledgement: true, published_text: true },
+  choices: {
+    assigned: true,
+    due: true,
+    overdue: true,
+    acknowledgement: true,
+    published_text: true,
+    indicator_level: true,
+  },
   digest: 'none',
 };
 
@@ -343,6 +355,7 @@ interface SettingsRow {
   overdue: boolean;
   acknowledgement: boolean;
   published_text: boolean;
+  indicator_level: boolean;
   digest: NoticeSettings['digest'];
 }
 function settingsOf(row: SettingsRow | undefined): NoticeSettings {
@@ -355,6 +368,7 @@ function settingsOf(row: SettingsRow | undefined): NoticeSettings {
       overdue: row.overdue,
       acknowledgement: row.acknowledgement,
       published_text: row.published_text,
+      indicator_level: row.indicator_level,
     },
     digest: row.digest,
   };
@@ -364,7 +378,7 @@ async function readSettings(client: PoolClient, tenantId: string, principalId: s
   return settingsOf(
     (
       await client.query<SettingsRow>(
-        'SELECT email,assigned,due,overdue,acknowledgement,published_text,digest FROM notice_settings WHERE tenant_id=$1 AND principal_id=$2',
+        'SELECT email,assigned,due,overdue,acknowledgement,published_text,indicator_level,digest FROM notice_settings WHERE tenant_id=$1 AND principal_id=$2',
         [tenantId, principalId],
       )
     ).rows[0],
@@ -410,7 +424,7 @@ export async function updateNoticeSettings(
   const email = normalizedEmail(update.email);
   const current = (
     await client.query<SettingsRow>(
-      `SELECT email,assigned,due,overdue,acknowledgement,published_text,digest FROM notice_settings
+      `SELECT email,assigned,due,overdue,acknowledgement,published_text,indicator_level,digest FROM notice_settings
        WHERE tenant_id=$1 AND principal_id=$2 FOR UPDATE`,
       [actor.tenantId, principalId],
     )
@@ -434,11 +448,13 @@ export async function updateNoticeSettings(
     },
   });
   await client.query(
-    `INSERT INTO notice_settings(tenant_id,principal_id,email,assigned,due,overdue,acknowledgement,digest,updated_at,updated_by,published_text)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+    `INSERT INTO notice_settings(tenant_id,principal_id,email,assigned,due,overdue,acknowledgement,digest,updated_at,
+       updated_by,published_text,indicator_level)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
      ON CONFLICT(tenant_id,principal_id) DO UPDATE SET email=EXCLUDED.email,assigned=EXCLUDED.assigned,
        due=EXCLUDED.due,overdue=EXCLUDED.overdue,acknowledgement=EXCLUDED.acknowledgement,digest=EXCLUDED.digest,
-       updated_at=EXCLUDED.updated_at,updated_by=EXCLUDED.updated_by,published_text=EXCLUDED.published_text`,
+       updated_at=EXCLUDED.updated_at,updated_by=EXCLUDED.updated_by,published_text=EXCLUDED.published_text,
+       indicator_level=EXCLUDED.indicator_level`,
     [
       actor.tenantId,
       principalId,
@@ -451,6 +467,7 @@ export async function updateNoticeSettings(
       event.received_at,
       actor.id,
       settings.choices.published_text,
+      settings.choices.indicator_level,
     ],
   );
   await client.query(

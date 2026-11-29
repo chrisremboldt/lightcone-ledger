@@ -754,6 +754,7 @@ export * from './record-production-links.js';
 export * from './program-view.js';
 export * from './journal-checkpoints.js';
 export * from './indicators.js';
+export * from './indicator-levels.js';
 export * from './control-windows.js';
 export * from './control-indicator-results.js';
 export * from './reports.js';

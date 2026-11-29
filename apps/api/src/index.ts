@@ -212,6 +212,7 @@ import { registerRecordProductionRoutes, SHARED_RECORDS_PATHS } from './record-p
 import { PROGRAM_VIEW_PATHS, registerProgramViewRoutes } from './program-view-routes.js';
 import { registerComingDueRoutes } from './coming-due-routes.js';
 import { registerReportRoutes } from './report-routes.js';
+import { registerIndicatorLevelRoutes } from './indicator-levels.js';
 import { JOURNAL_PUBLIC_PATHS, registerJournalRoutes } from './journal-routes.js';
 import { registerControlWindowRoutes } from './control-windows.js';
 import { registerPeopleRoutes } from './people-routes.js';
@@ -673,6 +674,7 @@ export async function createApp(options: AppOptions = {}) {
   registerControlWindowRoutes(app, { pool, principal, key });
   registerReportRoutes(app, { pool, principal });
   registerComingDueRoutes(app, { pool, principal });
+  registerIndicatorLevelRoutes(app, { pool, principal, key });
   registerJournalRoutes(app, { pool, principal });
   registerPeopleRoutes(app, { pool, env, principal });
   registerNoticeRoutes(app, { pool, env, principal });

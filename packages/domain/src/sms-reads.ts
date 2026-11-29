@@ -35,6 +35,7 @@ import { readsOnly } from '@ledger/contracts';
 import { canonicalDigest } from '@ledger/integrity';
 import { DomainError, type AuthContext, type JournalEvent, type PoolClient } from '@ledger/persistence';
 import { reportLinksInForce } from './safety-report-submission.js';
+import { indicatorsAtAlert } from './indicator-levels.js';
 import {
   adoptedMatrix,
   adoptionContext,
@@ -492,8 +493,12 @@ export async function getSmsHome(client: PoolClient, principal: AuthContext): Pr
         ? {
             findingsWithoutOwner: findingAttention((await readOpenFindingEntries(client, principal.tenantId)).entries)
               .unowned,
+            indicatorsAtAlert: {
+              readable: true as const,
+              indicators: await indicatorsAtAlert(client, principal.tenantId),
+            },
           }
-        : {}),
+        : { indicatorsAtAlert: { readable: false as const, capability: 'evidence:read' } }),
     },
     assuranceActions: assuranceWork.actions,
     assuranceChecks: assuranceWork.checks,

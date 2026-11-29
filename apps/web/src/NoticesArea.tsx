@@ -34,6 +34,7 @@ const kindLabels: Record<NoticeKind, string> = {
   acknowledgement: 'To acknowledge',
   digest: 'Digest',
   published_text: 'Published text',
+  indicator_level: 'Alert level',
 };
 
 /** The administrator's screens for notices: every notice with its state, and the organization's webhook. */

@@ -26,6 +26,7 @@ import { calendarDay, goTo, type Place, type ReportView } from './place.js';
 import { FlightTimePage, OccurrencesPage } from './MonthReports.js';
 import { ProgramGrantsPage, ProgramOperatorsPage } from './ProgramView.js';
 import { IndicatorChart, MonthlyChart } from './ReportCharts.js';
+import { IndicatorLevelsForm } from './IndicatorLevelsForm.js';
 import { CountLink, NotYours, PrintButton, Shown, useRead } from './ReportParts.js';
 import { monthLabel } from './report-charts.js';
 import { hoursAndMinutes, periodChoices, readingNeeds } from './report-periods.js';
@@ -200,7 +201,9 @@ function ReportsHome({ client, principal }: { client: LedgerClient; principal: P
           </section>
           <section className="report-card" aria-label="Indicators over time">
             <h3>Indicators over time</h3>
-            <p className="records-note">Each indicator’s recorded results, with the limit its definition sets.</p>
+            <p className="records-note">
+              Each indicator’s recorded results, with the target and alert level your organization set.
+            </p>
             <PlaceLink className="button button--secondary" place={reports({ report: 'indicators' })}>
               The indicators with recorded results
             </PlaceLink>
@@ -750,7 +753,8 @@ function IndicatorPage({
   id: string;
   version: number;
 }) {
-  const loaded = useRead<IndicatorHistory>(() => client.indicatorHistory(id, version), `${id}@${version}`);
+  const [round, setRound] = useState(0);
+  const loaded = useRead<IndicatorHistory>(() => client.indicatorHistory(id, version), `${id}@${version}#${round}`);
   return (
     <>
       <p className="thread-crumbs">
@@ -769,6 +773,14 @@ function IndicatorPage({
             </p>
             {history.definition.description && <p className="overview-purpose">{history.definition.description}</p>}
             <IndicatorChart history={history} onOpenHazard={may(principal, 'sms:read')} />
+            {may(principal, 'sms:configure') && (
+              <IndicatorLevelsForm
+                client={client}
+                id={id}
+                version={version}
+                onSet={() => setRound((value) => value + 1)}
+              />
+            )}
           </>
         )}
       </Shown>

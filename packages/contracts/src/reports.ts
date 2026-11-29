@@ -1,5 +1,12 @@
 import { Type, type Static, type TObject, type TProperties } from '@sinclair/typebox';
 import { indicatorStatusValues, IndicatorDecimalPattern } from './indicators.js';
+import {
+  IndicatorLevelsSchema,
+  indicatorComparisonOutcomeValues,
+  indicatorNotComparedValues,
+  indicatorTargetStandingValues,
+  indicatorWorseValues,
+} from './indicator-levels.js';
 
 /**
  * Reports a person reads, prints or saves: a summary of a period, findings opened and closed per month by rule, one
@@ -269,11 +276,33 @@ export const IndicatorHistorySchema = Type.Object(
         title: Type.Union([Type.String(), Type.Null()]),
         description: Type.Union([Type.String(), Type.Null()]),
         unitLabel: Type.Union([Type.String(), Type.Null()]),
-        limit: Type.Union([Type.Object({ rate: Decimal, label: Type.String() }, Closed), Type.Null()], {
-          description: 'The level the definition sets for a person to compare a rate with, or null when it sets none.',
+        worse: Type.Union([...indicatorWorseValues.map((value) => Type.Literal(value)), Type.Null()], {
+          description: 'Which way a rate is worse; higher unless the definition states lower.',
         }),
       },
       { ...Closed, description: 'As the registered definition states it; null where no registered one does.' },
+    ),
+    levels: Type.Array(IndicatorLevelsSchema, {
+      description:
+        'Every setting of the organization’s levels for this indicator, newest first, including those a later one replaced.',
+    }),
+    levelSpans: Type.Array(
+      Type.Object(
+        {
+          levelsId: Id,
+          from: Type.String({
+            ...Time,
+            description: 'The start of the day the setting is in force from, in the organization’s time zone.',
+          }),
+          until: Type.Union([Time, Type.Null()], {
+            description: 'When the next setting takes over; null for the last.',
+          }),
+          target: Type.Union([Decimal, Type.Null()]),
+          alertLevel: Type.Union([Decimal, Type.Null()]),
+        },
+        Closed,
+      ),
+      { description: 'The levels in force over time, oldest first, as the settings on file now give them.' },
     ),
     results: Type.Array(
       Type.Object(
@@ -291,6 +320,30 @@ export const IndicatorHistorySchema = Type.Object(
           rate: Type.Union([Type.Object({ decimal: Type.String(), label: Type.String() }, Closed), Type.Null()], {
             description: 'The rate the result states, or null when the evidence supported none.',
           }),
+          comparison: Type.Union(
+            [
+              Type.Object(
+                {
+                  levelsId: Id,
+                  outcome: Type.Union(indicatorComparisonOutcomeValues.map((value) => Type.Literal(value))),
+                  notCompared: Type.Union([
+                    ...indicatorNotComparedValues.map((value) => Type.Literal(value)),
+                    Type.Null(),
+                  ]),
+                  target: Type.Union([
+                    ...indicatorTargetStandingValues.map((value) => Type.Literal(value)),
+                    Type.Null(),
+                  ]),
+                },
+                Closed,
+              ),
+              Type.Null(),
+            ],
+            {
+              description:
+                'What the result was compared with when it was recorded, and the outcome; null when no levels were in force for its window then.',
+            },
+          ),
         },
         Closed,
       ),

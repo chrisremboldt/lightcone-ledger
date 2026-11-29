@@ -77,19 +77,36 @@ export interface IndicatorGap {
   endX: number;
 }
 
+/** One stretch of a level as it was in force: a horizontal line from one time to another at its value. */
+export interface LevelSegment {
+  levelsId: string;
+  value: number;
+  startX: number;
+  endX: number;
+  y: number;
+}
+
 export interface IndicatorGeometry {
   points: IndicatorPoint[];
   yTicks: { value: number; y: number }[];
   xTicks: { at: string; x: number }[];
-  limit: { value: number; y: number } | null;
+  /** The target and the alert level, each as the stretches it was in force within the chart's time. */
+  target: LevelSegment[];
+  alert: LevelSegment[];
   gaps: IndicatorGap[];
   baseline: number;
 }
 
-/** Each recorded result as a point at the middle of its window, the limit as a level, and the gaps between windows. */
+type LevelSpans = IndicatorHistory['levelSpans'];
+
+/**
+ * Each recorded result as a point at the middle of its window, the organization's target and alert level as lines over
+ * the time each value was in force, and the gaps between windows. A level is never drawn outside the time it was in
+ * force, so a chart of last year shows last year's levels.
+ */
 export function indicatorGeometry(
   results: IndicatorHistory['results'],
-  limit: string | null,
+  spans: LevelSpans = [],
   frame: ChartFrame = indicatorFrame,
 ): IndicatorGeometry {
   const baseline = frame.height - frame.bottom;
@@ -103,11 +120,32 @@ export function indicatorGeometry(
   }
   const x = (at: number) => round(frame.left + ((at - first) / (last - first)) * plotWidth(frame));
   const rates = results.map((result) => (result.rate ? Number(result.rate.decimal) : null));
-  const limitValue = limit === null ? null : Number(limit);
-  const largest = Math.max(0, ...rates.filter((rate): rate is number => rate !== null), limitValue ?? 0);
-  // A tenth more than the largest, so the highest point and the limit's label are not drawn on the top edge.
+  // The stretches of each level that fall inside the chart's time.
+  const inChart = (level: 'target' | 'alertLevel') =>
+    spans.flatMap((span) => {
+      const text = span[level];
+      const from = Math.max(first, Date.parse(span.from));
+      const until = Math.min(last, span.until === null ? last : Date.parse(span.until));
+      return text === null || until <= from ? [] : [{ levelsId: span.levelsId, value: Number(text), from, until }];
+    });
+  const targets = inChart('target');
+  const alerts = inChart('alertLevel');
+  const largest = Math.max(
+    0,
+    ...rates.filter((rate): rate is number => rate !== null),
+    ...[...targets, ...alerts].map((segment) => segment.value),
+  );
+  // A tenth more than the largest, so the highest point and a level's label are not drawn on the top edge.
   const scale = zeroScale(largest * 1.1);
   const y = (value: number) => round(baseline - (value / scale.max) * plotHeight(frame));
+  const drawn = (segments: typeof targets): LevelSegment[] =>
+    segments.map((segment) => ({
+      levelsId: segment.levelsId,
+      value: segment.value,
+      startX: x(segment.from),
+      endX: x(segment.until),
+      y: y(segment.value),
+    }));
   const points = results.map((result, index): IndicatorPoint => {
     const start = starts[index]!;
     const end = ends[index]!;
@@ -126,7 +164,8 @@ export function indicatorGeometry(
     points,
     yTicks: scale.ticks.map((value) => ({ value, y: y(value) })),
     xTicks: timeTicks(first, last, timeTickCount(frame)).map((at) => ({ at: new Date(at).toISOString(), x: x(at) })),
-    limit: limitValue === null ? null : { value: limitValue, y: y(limitValue) },
+    target: drawn(targets),
+    alert: drawn(alerts),
     gaps: windowGaps(results).map((gap) => ({
       ...gap,
       startX: x(Date.parse(gap.from)),
@@ -247,8 +286,46 @@ export function monthlySentence(
   }`;
 }
 
-/** The sentence an indicator chart is told in: how many results, which stated a rate, and how they stand to its limit. */
-export function indicatorSentence(history: IndicatorHistory): string {
+/** A decimal as people write it: no trailing zeros after the point. */
+const plainDecimal = (decimal: string) => (decimal.includes('.') ? decimal.replace(/\.?0+$/, '') : decimal);
+
+type Comparison = NonNullable<IndicatorHistory['results'][number]['comparison']>;
+type Levels = IndicatorHistory['levels'][number];
+
+const notComparedWords = (reason: NonNullable<Comparison['notCompared']>, levels: Levels | undefined): string =>
+  ({
+    insufficient: 'it states no rate',
+    conflicting: 'its evidence conflicts',
+    below_least_exposure: levels?.leastExposure
+      ? `results are compared over at least ${plainDecimal(levels.leastExposure)} ${levels.exposureUnit}`
+      : 'it covers less than the organization compares',
+    no_alert_level: 'no alert level was in force for it',
+  })[reason];
+
+/** Where one result stood to the levels it was compared with when it was recorded, in words. */
+export function comparisonWords(comparison: Comparison | null, levels: Levels | undefined): string {
+  if (!comparison) return 'No levels in force';
+  const target =
+    comparison.target && levels?.target
+      ? `${{ better: 'within', at: 'at', beyond: 'beyond' }[comparison.target]} the target of ${plainDecimal(levels.target)}`
+      : null;
+  if (comparison.outcome === 'not_compared') {
+    const reason = `Not compared with the alert level: ${notComparedWords(comparison.notCompared!, levels)}`;
+    return target ? `${target[0]!.toUpperCase()}${target.slice(1)}. ${reason}` : reason;
+  }
+  const alert = `${comparison.outcome === 'within' ? 'within' : 'at or beyond'} the alert level of ${plainDecimal(levels?.alertLevel ?? '')}`;
+  const words = target ? `${target} and ${alert}` : alert;
+  return `${words[0]!.toUpperCase()}${words.slice(1)}`;
+}
+
+/**
+ * The sentence an indicator chart is told in: how many results, which stated a rate, what the last result was and how
+ * it stood to the levels the organization set, and how many compared results were at or beyond the alert level.
+ */
+export function indicatorSentence(
+  history: IndicatorHistory,
+  windowWords: (window: { start: string; end: string }) => string = (window) => `${window.start} to ${window.end}`,
+): string {
   const results = history.results;
   if (!results.length) return 'No result of this indicator is recorded yet.';
   const unit = history.definition.unitLabel ?? '';
@@ -268,10 +345,25 @@ export function indicatorSentence(history: IndicatorHistory): string {
     const high = stated[values.indexOf(Math.max(...values))]!.rate!.decimal;
     text += low === high ? ` The stated rate is ${low} ${unit}.` : ` Stated rates run from ${low} to ${high} ${unit}.`;
   }
-  const limit = history.definition.limit;
-  if (limit && values.length) {
-    const above = values.filter((value) => value > Number(limit.rate)).length;
-    text += ` ${above} of the stated rates ${above === 1 ? 'is' : 'are'} above the ${limit.label.toLowerCase()} of ${limit.rate} ${unit}.`;
+  const last = results.at(-1)!;
+  const lastWords = `The last result, ${last.rate ? `${last.rate.decimal} ${last.rate.label} ` : ''}for ${windowWords(last.window)}`;
+  if (!history.levels.length) text += ' The organization has set no target or alert level for this indicator.';
+  else if (!last.comparison)
+    text += ` ${lastWords}, was not compared: no levels were in force for it when it was recorded.`;
+  else {
+    const levels = history.levels.find((entry) => entry.id === last.comparison!.levelsId);
+    const words = comparisonWords(last.comparison, levels);
+    text +=
+      last.comparison.outcome === 'not_compared' && !last.comparison.target
+        ? ` ${lastWords}, was not compared with the levels: ${notComparedWords(last.comparison.notCompared!, levels)}.`
+        : ` ${lastWords}, is ${words[0]!.toLowerCase()}${words.slice(1)}.`;
+  }
+  const compared = results.filter((result) => result.comparison && result.comparison.outcome !== 'not_compared');
+  if (compared.length) {
+    const beyond = compared.filter((result) => result.comparison!.outcome === 'at_or_beyond_alert').length;
+    text += ` ${beyond} of the ${compared.length} compared result${compared.length === 1 ? '' : 's'} ${
+      beyond === 1 ? 'was' : 'were'
+    } at or beyond the alert level.`;
   }
   const gaps = windowGaps(results).length;
   if (gaps)

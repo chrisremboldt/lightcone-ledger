@@ -14,6 +14,7 @@ import {
 } from './sms-assurance.js';
 export * from './sms-assurance.js';
 import { SafetyReportLinkInForceSchema, type SafetyReportLinkInForce } from './safety-report-submission.js';
+import { IndicatorAtAlertSchema, type IndicatorAtAlert } from './indicator-levels.js';
 
 const Id = Type.String({ minLength: 1, maxLength: 200 });
 const Revision = Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER });
@@ -1371,6 +1372,8 @@ export interface SmsHomeResponse {
     overdue: SmsRecordSummary[];
     /** Counted open findings about any subject that nobody owns, for people who read evidence. */
     findingsWithoutOwner?: number;
+    /** Indicators whose most recently recorded compared result is at or beyond the alert level the organization set. */
+    indicatorsAtAlert?: { readable: true; indicators: IndicatorAtAlert[] } | { readable: false; capability: string };
   };
   reading?: SmsDocumentAssignment[];
   /** In-force and scheduled issues with readers still to acknowledge, for people who control documents. */
@@ -1687,6 +1690,18 @@ export const SmsHomeResponseSchema = strict({
     documentsToIssue: Type.Array(SmsRecordSummarySchema),
     overdue: Type.Array(SmsRecordSummarySchema),
     findingsWithoutOwner: Type.Optional(Type.Integer({ minimum: 0 })),
+    indicatorsAtAlert: Type.Optional(
+      Type.Union(
+        [
+          strict({ readable: Type.Literal(true), indicators: Type.Array(IndicatorAtAlertSchema) }),
+          strict({ readable: Type.Literal(false), capability: Type.String() }),
+        ],
+        {
+          description:
+            'Indicators whose most recently recorded compared result is at or beyond the alert level the organization set. A reader without evidence:read is told the part is not theirs to read, never an empty list.',
+        },
+      ),
+    ),
   }),
   reading: Type.Optional(Type.Array(SmsDocumentAssignmentSchema)),
   readingProgress: Type.Optional(Type.Array(SmsDocumentReadingProgressSchema)),

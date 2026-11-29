@@ -23,9 +23,11 @@ Charts are hand-drawn SVG with no dependency, in the theme's own colours (`apps/
 
 Nothing is interpolated. An indicator's result is drawn at the middle of its window with a line over the window; two results are never joined. Time between windows that no result covers is a shaded gap labelled "No result", and the sentence counts the gaps. Each point is a link, reachable by keyboard, to its row in the table.
 
-## An indicator's limit
+## An indicator's levels
 
-An indicator definition may set `limit: { rate, label }`, a level in the rate's own unit that the chart draws and names, such as "Alert level". It belongs to the definition because the definition is what states the unit and how the rate is made, and because a new problem type is added by its indicator definitions. It is part of the definition's digest. It changes no result and is not a verdict: a rate above it says no more than its number. No shipped indicator sets one, since adding it would move a shipped definition's digest; setting one is a new version of a definition. A limit kept per organization or per control window, which an organization could set itself, was considered and left out: it would change the window's shape.
+An organization sets a target and an alert level for an indicator itself (`indicator-levels.md`): settings in force from a day, kept with who set them and why, and never changed. The chart draws each level as a line with steps over the days it was in force, so a chart of last year shows last year's levels; the two lines differ by their dashes and are named in words, and neither has a colour that stands for a verdict. A result is compared with the levels once, when it is recorded, and the comparison is kept: the table under the chart gives, for each result, the levels it was compared with and the outcome in words, and a second table lists every setting. A result that was not compared (it states no rate, or covers less than the organization compares) is drawn with a ring. The sentence under the chart says what the last result was and how it stood to the levels.
+
+An indicator definition no longer carries a `limit` of its own. No shipped definition set one, and a line an author draws for every organization beside one an organization sets for itself would be two things with one name. A definition states only which way is worse (`worse`, higher when it does not say), which the levels need.
 
 ## Addresses
 

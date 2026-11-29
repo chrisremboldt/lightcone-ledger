@@ -438,6 +438,16 @@ export {
 export { coveredFlightHoursV1, type CoveredFlightHoursParams } from './indicator-exposure-kinds.js';
 export { type ExposureKindWording, type PluralWords } from './indicator-exposure-kinds.js';
 export { indicatorReasonSentences } from './indicators.js';
+export {
+  compareWithLevels,
+  exposureUnitWords,
+  indicatorWorse,
+  indicatorsAtAlert,
+  levelsInForceOn,
+  listIndicatorLevels,
+  setIndicatorLevels,
+  type LevelStanding,
+} from './indicator-levels.js';
 export { indicatorResultWording, indicatorTitles, populationWording } from './indicator-wording.js';
 export {
   calculateControlWindowIndicator,

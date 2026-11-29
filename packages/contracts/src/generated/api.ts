@@ -1728,11 +1728,35 @@ export interface paths {
         };
         /**
          * Read one indicator’s recorded results over time
-         * @description Returns every recorded result of one indicator definition version, across its control windows, ordered by window: the rate each states or that it states none, its counts, and the limit the definition sets, if any. Needs `evidence:read`.
+         * @description Returns every recorded result of one indicator definition version, across its control windows, ordered by window: the rate each states or that it states none, its counts, the levels the organization set with the time each was in force, and what each result was compared with when it was recorded. Needs `evidence:read`.
          */
         get: operations["indicatorHistory"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/indicators/{indicatorId}/versions/{version}/levels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the levels an organization set for an indicator
+         * @description Returns every setting of the target, the alert level and the least exposure for one indicator definition version, newest first, with who set each and why, including settings a later one replaced. Needs `evidence:read` or `sms:configure`.
+         */
+        get: operations["indicatorLevels"];
+        put?: never;
+        /**
+         * Set a target and an alert level for an indicator
+         * @description Records the levels of one indicator definition version from a day, with a reason. Nothing is changed: a correction is another setting for the same day. Results already recorded are not compared again and no notice is sent. A result recorded later, whose window ends on or after that day, is compared once when it is recorded. Needs `sms:configure`, by a person.
+         */
+        post: operations["setIndicatorLevels"];
         delete?: never;
         options?: never;
         head?: never;
@@ -15494,6 +15518,8 @@ export interface operations {
                                 acknowledgement: boolean;
                                 /** @description The published text a rule pack quotes changed, or a document was published in the rulemaking it quotes. Sent to people who may adopt packs. */
                                 published_text: boolean;
+                                /** @description A result of an indicator they are named for is at or beyond its alert level. */
+                                indicator_level: boolean;
                             };
                             digest: "none" | "daily" | "weekly";
                         };
@@ -15641,6 +15667,8 @@ export interface operations {
                                 acknowledgement: boolean;
                                 /** @description The published text a rule pack quotes changed, or a document was published in the rulemaking it quotes. Sent to people who may adopt packs. */
                                 published_text: boolean;
+                                /** @description A result of an indicator they are named for is at or beyond its alert level. */
+                                indicator_level: boolean;
                             };
                             digest: "none" | "daily" | "weekly";
                         };
@@ -15781,6 +15809,8 @@ export interface operations {
                         acknowledgement?: boolean;
                         /** @description The published text a rule pack quotes changed, or a document was published in the rulemaking it quotes. Sent to people who may adopt packs. */
                         published_text?: boolean;
+                        /** @description A result of an indicator they are named for is at or beyond its alert level. */
+                        indicator_level?: boolean;
                     };
                     digest?: "none" | "daily" | "weekly";
                 };
@@ -15808,6 +15838,8 @@ export interface operations {
                                 acknowledgement: boolean;
                                 /** @description The published text a rule pack quotes changed, or a document was published in the rulemaking it quotes. Sent to people who may adopt packs. */
                                 published_text: boolean;
+                                /** @description A result of an indicator they are named for is at or beyond its alert level. */
+                                indicator_level: boolean;
                             };
                             digest: "none" | "daily" | "weekly";
                         };
@@ -15950,7 +15982,7 @@ export interface operations {
                             id: string;
                             /** Format: date-time */
                             createdAt: string;
-                            kind: "assigned" | "due" | "overdue" | "acknowledgement" | "digest" | "published_text";
+                            kind: "assigned" | "due" | "overdue" | "acknowledgement" | "digest" | "published_text" | "indicator_level";
                             channel: "email" | "webhook";
                             recipient: {
                                 id: string;
@@ -35434,12 +35466,52 @@ export interface operations {
                             title: string | null;
                             description: string | null;
                             unitLabel: string | null;
-                            /** @description The level the definition sets for a person to compare a rate with, or null when it sets none. */
-                            limit: {
-                                rate: string;
-                                label: string;
-                            } | null;
+                            /** @description Which way a rate is worse; higher unless the definition states lower. */
+                            worse: "higher" | "lower" | null;
                         };
+                        /** @description Every setting of the organization’s levels for this indicator, newest first, including those a later one replaced. */
+                        levels: {
+                            id: string;
+                            definition: {
+                                id: string;
+                                version: number;
+                            };
+                            inForceFrom: string;
+                            target: string | null;
+                            alertLevel: string | null;
+                            leastExposure: string | null;
+                            worse: "higher" | "lower";
+                            unit: {
+                                per: number;
+                                label: string;
+                            };
+                            /** @description What the exposure is counted in, in words, such as flights. */
+                            exposureUnit: string;
+                            tell: {
+                                id: string;
+                                name: string;
+                            }[];
+                            reason: string;
+                            setBy: {
+                                id: string;
+                                name: string;
+                            };
+                            /** Format: date-time */
+                            recordedAt: string;
+                        }[];
+                        /** @description The levels in force over time, oldest first, as the settings on file now give them. */
+                        levelSpans: {
+                            levelsId: string;
+                            /**
+                             * Format: date-time
+                             * @description The start of the day the setting is in force from, in the organization’s time zone.
+                             */
+                            from: string;
+                            /** @description When the next setting takes over; null for the last. */
+                            until: string | null;
+                            target: string | null;
+                            alertLevel: string | null;
+                        }[];
                         results: {
                             id: string;
                             digest: string;
@@ -35466,11 +35538,408 @@ export interface operations {
                                 decimal: string;
                                 label: string;
                             } | null;
+                            /** @description What the result was compared with when it was recorded, and the outcome; null when no levels were in force for its window then. */
+                            comparison: {
+                                levelsId: string;
+                                outcome: "within" | "at_or_beyond_alert" | "not_compared";
+                                notCompared: "insufficient" | "conflicting" | "below_least_exposure" | "no_alert_level" | null;
+                                target: "better" | "at" | "beyond" | null;
+                            } | null;
                         }[];
                         /** @description More results are recorded than are listed: the newest are listed. */
                         truncated: boolean;
                         /** Format: date-time */
                         computedAt: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Missing capability */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Scoped object unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Stale basis or conflicting idempotency content */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Bounded intake exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+        };
+    };
+    indicatorLevels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                indicatorId: string;
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description As the registered definition states it; null where no registered one does. */
+                        definition: {
+                            id: string;
+                            version: number;
+                            title: string | null;
+                            worse: ("higher" | "lower") | null;
+                            unitLabel: string | null;
+                            exposureUnit: string | null;
+                        };
+                        levels: {
+                            id: string;
+                            definition: {
+                                id: string;
+                                version: number;
+                            };
+                            inForceFrom: string;
+                            target: string | null;
+                            alertLevel: string | null;
+                            leastExposure: string | null;
+                            worse: "higher" | "lower";
+                            unit: {
+                                per: number;
+                                label: string;
+                            };
+                            /** @description What the exposure is counted in, in words, such as flights. */
+                            exposureUnit: string;
+                            tell: {
+                                id: string;
+                                name: string;
+                            }[];
+                            reason: string;
+                            setBy: {
+                                id: string;
+                                name: string;
+                            };
+                            /** Format: date-time */
+                            recordedAt: string;
+                        }[];
+                        /** @description The id of the levels in force today in the organization’s time zone, or null when none are. */
+                        inForceToday: string | null;
+                        /** @description The active people who may read indicator results, by name: those who can be named to be told. Listed only for a reader who may set the levels. */
+                        mayBeTold: {
+                            id: string;
+                            name: string;
+                        }[];
+                        /** @description When this version has no levels: the newest levels of the nearest earlier version of the indicator, to start from. */
+                        earlierVersion: {
+                            id: string;
+                            definition: {
+                                id: string;
+                                version: number;
+                            };
+                            inForceFrom: string;
+                            target: string | null;
+                            alertLevel: string | null;
+                            leastExposure: string | null;
+                            worse: "higher" | "lower";
+                            unit: {
+                                per: number;
+                                label: string;
+                            };
+                            /** @description What the exposure is counted in, in words, such as flights. */
+                            exposureUnit: string;
+                            tell: {
+                                id: string;
+                                name: string;
+                            }[];
+                            reason: string;
+                            setBy: {
+                                id: string;
+                                name: string;
+                            };
+                            /** Format: date-time */
+                            recordedAt: string;
+                        } | null;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Missing capability */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Scoped object unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Stale basis or conflicting idempotency content */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Bounded intake exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+        };
+    };
+    setIndicatorLevels: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                indicatorId: string;
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The day the levels are in force from, in the organization’s time zone. */
+                    inForceFrom: string;
+                    /** @description The target, in the rate’s own unit. Left out or null: no target. */
+                    target?: string | null;
+                    /** @description The level at or beyond which people are told, in the rate’s own unit. Left out or null: none. */
+                    alertLevel?: string | null;
+                    /** @description The least exposure, in the exposure kind’s unit, below which a result is shown and not compared. Left out or null: every supported result is compared. */
+                    leastExposure?: string | null;
+                    /** @description The people told when a result is at or beyond the alert level. Each must read indicator results. */
+                    tell?: string[];
+                    reason: string;
+                    /** @description The id of the newest levels the person was shown for this indicator, or null when shown none. If others were set meanwhile the command conflicts. */
+                    expectedLatest: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description One setting of an indicator’s levels, as recorded. The direction and units are copied from the definition when it is written. */
+                        levels: {
+                            id: string;
+                            definition: {
+                                id: string;
+                                version: number;
+                            };
+                            inForceFrom: string;
+                            target: string | null;
+                            alertLevel: string | null;
+                            leastExposure: string | null;
+                            worse: "higher" | "lower";
+                            unit: {
+                                per: number;
+                                label: string;
+                            };
+                            /** @description What the exposure is counted in, in words, such as flights. */
+                            exposureUnit: string;
+                            tell: {
+                                id: string;
+                                name: string;
+                            }[];
+                            reason: string;
+                            setBy: {
+                                id: string;
+                                name: string;
+                            };
+                            /** Format: date-time */
+                            recordedAt: string;
+                        };
+                        commandId: string;
                     };
                 };
             };
@@ -40474,6 +40943,56 @@ export interface operations {
                                 };
                             }[];
                             findingsWithoutOwner?: number;
+                            /** @description Indicators whose most recently recorded compared result is at or beyond the alert level the organization set. A reader without evidence:read is told the part is not theirs to read, never an empty list. */
+                            indicatorsAtAlert?: {
+                                /** @constant */
+                                readable: true;
+                                indicators: {
+                                    definition: {
+                                        id: string;
+                                        version: number;
+                                        title: string | null;
+                                    };
+                                    resultId: string;
+                                    window: {
+                                        /** Format: date-time */
+                                        start: string;
+                                        /** Format: date-time */
+                                        end: string;
+                                    };
+                                    rate: {
+                                        decimal: string;
+                                        label: string;
+                                    };
+                                    eventCount: number;
+                                    exposure: {
+                                        decimal: string;
+                                        unit: string;
+                                    };
+                                    alertLevel: string;
+                                    levelsId: string;
+                                    setBy: {
+                                        id: string;
+                                        name: string;
+                                    };
+                                    /** Format: date-time */
+                                    setAt: string;
+                                    /** Format: date-time */
+                                    recordedAt: string;
+                                    /** @description The newest result recorded after it that was not compared, and why; null when there is none. */
+                                    laterNotCompared: {
+                                        /** Format: date-time */
+                                        recordedAt: string;
+                                        reason: "insufficient" | "conflicting" | "below_least_exposure" | "no_alert_level";
+                                    } | null;
+                                    /** @description The entry in plain words. */
+                                    sentence: string;
+                                }[];
+                            } | {
+                                /** @constant */
+                                readable: false;
+                                capability: string;
+                            };
                         };
                         reading?: {
                             recordId: string;

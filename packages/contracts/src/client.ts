@@ -27,6 +27,7 @@ import type {
   ControlIndicatorReview,
   ControlIndicatorReviewResponse,
 } from './control-indicator-results.js';
+import type { IndicatorLevelsList, IndicatorLevelsSet, IndicatorLevelsSetResponse } from './indicator-levels.js';
 import type {
   ControlWindowIndicatorResponse,
   ControlWindowListResponse,
@@ -729,6 +730,18 @@ export class LedgerClient {
     return this.request<IndicatorHistory>(
       `/v1/reports/indicators/${encodeURIComponent(indicatorId)}/versions/${version}`,
       { cache: 'no-store' },
+    );
+  }
+  indicatorLevels(indicatorId: string, version: number) {
+    return this.request<IndicatorLevelsList>(
+      `/v1/indicators/${encodeURIComponent(indicatorId)}/versions/${version}/levels`,
+      { cache: 'no-store' },
+    );
+  }
+  setIndicatorLevels(indicatorId: string, version: number, body: IndicatorLevelsSet, key: string) {
+    return this.request<IndicatorLevelsSetResponse>(
+      `/v1/indicators/${encodeURIComponent(indicatorId)}/versions/${version}/levels`,
+      { method: 'POST', body: JSON.stringify(body), headers: { 'idempotency-key': key } },
     );
   }
   /** Flight time by aircraft for one calendar month; the last whole month when none is given. */

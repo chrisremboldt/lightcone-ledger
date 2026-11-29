@@ -460,7 +460,17 @@ export const routeDescriptions: Record<string, { summary: string; description: s
   indicatorHistory: {
     summary: 'Read one indicator’s recorded results over time',
     description:
-      'Returns every recorded result of one indicator definition version, across its control windows, ordered by window: the rate each states or that it states none, its counts, and the limit the definition sets, if any. Needs `evidence:read`.',
+      'Returns every recorded result of one indicator definition version, across its control windows, ordered by window: the rate each states or that it states none, its counts, the levels the organization set with the time each was in force, and what each result was compared with when it was recorded. Needs `evidence:read`.',
+  },
+  indicatorLevels: {
+    summary: 'Read the levels an organization set for an indicator',
+    description:
+      'Returns every setting of the target, the alert level and the least exposure for one indicator definition version, newest first, with who set each and why, including settings a later one replaced. Needs `evidence:read` or `sms:configure`.',
+  },
+  setIndicatorLevels: {
+    summary: 'Set a target and an alert level for an indicator',
+    description:
+      'Records the levels of one indicator definition version from a day, with a reason. Nothing is changed: a correction is another setting for the same day. Results already recorded are not compared again and no notice is sent. A result recorded later, whose window ends on or after that day, is compared once when it is recorded. Needs `sms:configure`, by a person.',
   },
   flightTimeByAircraft: {
     summary: 'Count flight time by aircraft for one month',

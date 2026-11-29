@@ -22,6 +22,7 @@ import { DocumentLibrary } from './SmsDocumentLibrary.js';
 import { RegisterMore } from './SmsRegisterTools.js';
 import { FindingHazard, HazardRegister, RecordRow } from './SmsHazards.js';
 import { FirstSteps } from './FirstSteps.js';
+import { IndicatorsAtAlert } from './IndicatorAlerts.js';
 import { firstStepPlace, type FirstStepTarget } from './first-steps.js';
 import { RiskMatrixForm } from './RiskMatrixForm.js';
 import { mayRecordReports, ReportsRegister } from './SmsReports.js';
@@ -739,6 +740,7 @@ function SafetyHome({
             onOpen={(recordId) => onOpen({ id: recordId, kind: 'assurance' })}
           />
         )}
+        <IndicatorsAtAlert part={home.attention.indicatorsAtAlert} />
         <AttentionGroup
           title="Signatures waiting on you"
           description="Risk acceptances within your authority, and documents and safety assurance records waiting for your signature."

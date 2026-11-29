@@ -84,6 +84,8 @@ const flightsInScope = {
 };
 ```
 
+A definition also says which way is worse, for the target and alert level an organization sets itself (below): add `worse: 'lower'` when the indicator counts something wanted, such as completed checks per 100 flights. Left out, a higher rate is worse, as for every indicator that counts events nobody wants. A definition sets no level of its own.
+
 A result is `supported`, `insufficient` or `conflicting`. It states a rate only when it is supported: the exposure exceeds the stated amount, the person who declared the population said it was complete, the exposure has no gaps, and no evaluation for the population is still due. Otherwise the result says why, in plain sentences, and states no rate.
 
 ## 4. Define and register it
@@ -109,6 +111,10 @@ An indicator is calculated for an accepted control over a **control window**: th
 3. A person with the authority reviews a recorded result with **Record review** (`POST /v1/control-indicator-reviews`), choosing a conclusion and writing a note. A supported, current result allows any conclusion. An insufficient or conflicting one allows only "inconclusive". A result whose inputs changed since it was recorded allows none; record a new one.
 
 The review is the person's judgement, bound to the digest of the exact result they read. Ledger records it and never draws the conclusion itself.
+
+## 6. A target and an alert level are the organization's
+
+No indicator ships with a level. A person who may configure safety records sets a target, an alert level and, if they wish, the least exposure a result must cover to be compared, on the indicator's page under **Reports**, **Indicators over time** (`POST /v1/indicators/{id}/versions/{version}/levels`). A setting is in force from a day and is never changed; a correction is another setting. A result is compared once, when it is recorded, with the levels in force on the last day of its window. A result at or beyond the alert level is listed on the Safety home with the measured rate, the level and who set it, and the people the setting names are told once; it is not a finding. An `insufficient` or `conflicting` result is never compared. [The design note](../design/indicator-levels.md) has the rest.
 
 The simulated operation exercises this end to end: `pnpm scenario:control:calculate` and `pnpm scenario:control:review`.
 

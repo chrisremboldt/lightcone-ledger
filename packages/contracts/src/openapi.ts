@@ -98,6 +98,11 @@ import {
 import { ComingDueQuerySchema, ComingDueSchema } from './coming-due.js';
 import { routeDescriptions } from './route-descriptions.js';
 import {
+  IndicatorLevelsListSchema,
+  IndicatorLevelsSetResponseSchema,
+  IndicatorLevelsSetSchema,
+} from './indicator-levels.js';
+import {
   FindingsByMonthQuerySchema,
   FindingsByMonthSchema,
   FlightTimeByAircraftSchema,
@@ -1760,6 +1765,17 @@ export const openApiDocument = {
       get: operation('indicatorHistory', IndicatorHistorySchema, 200, undefined, [
         identifier('indicatorId'),
         identifier('version'),
+      ]),
+    },
+    '/v1/indicators/{indicatorId}/versions/{version}/levels': {
+      get: operation('indicatorLevels', IndicatorLevelsListSchema, 200, undefined, [
+        identifier('indicatorId'),
+        identifier('version'),
+      ]),
+      post: operation('setIndicatorLevels', IndicatorLevelsSetResponseSchema, 201, IndicatorLevelsSetSchema, [
+        identifier('indicatorId'),
+        identifier('version'),
+        idempotency,
       ]),
     },
     '/v1/reports/flight-time': {

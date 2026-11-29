@@ -279,7 +279,9 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('Reports of what is on file
       '/v1/reports/indicators/example-airspace.excursions-per-flight-hour/versions/1',
     );
     expect(history).toMatchObject({
-      definition: { id: 'example-airspace.excursions-per-flight-hour', version: 1, limit: null },
+      definition: { id: 'example-airspace.excursions-per-flight-hour', version: 1, worse: 'higher' },
+      levels: [],
+      levelSpans: [],
       results: [],
       truncated: false,
     });

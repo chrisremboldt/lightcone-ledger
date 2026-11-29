@@ -15,6 +15,7 @@ Assigning a finding recorded the assignment and told nobody. The only signals we
 | `overdue` | Such an action is past its due day | By the periodic worker, once per action and due day |
 | `acknowledgement` | A document is issued or distributed to the person to acknowledge | In the transaction that records the issue or the distribution |
 | `published_text` | The publisher lists a later version of a section a pack the organization adopted quotes, a document was published in the rulemaking a pack quotes, or the Code now holds a part a pack quotes as a proposal ([published-text-changes.md](published-text-changes.md)); sent to every person who may adopt packs | By the periodic worker, once per amendment and once per document, and only after an answered read of the publisher is on file |
+| `indicator_level` | A recorded result of an indicator is at or beyond the alert level the organization set, and the result compared before it was not (`indicator-levels.md`) | In the transaction that records the result, for each person the levels name |
 | `digest` | Daily, or weekly on Mondays, for a person who asks: what is assigned to them, what is due within seven days and overdue, what waits for their acknowledgement | By the periodic worker, once per person and day, from 06:00 in the organization's time zone |
 
 No notice repeats by itself; the digest is the repeat. A digest with nothing in it is not written. A person who assigns something to themselves, or signs an action they own, gets no email about it; the webhook still hears of it.
@@ -27,6 +28,7 @@ No notice repeats by itself; the digest is the repeat. A digest with nothing in 
 - `action.assigned:<record>:<action>:<signature decision>`.
 - `document.acknowledgement:<issue>`: one per reader of that issue.
 - `action.due:<item>:<due day>` and `action.overdue:<item>:<due day>`, where the item is `finding:<id>` or `assurance:<record>:<action>`: a second pass, a second worker or a restart writes nothing; a new due day is a new notice.
+- `indicator.alert:<result>`: the result is a journal event, so a retried recording writes nothing new.
 - `digest:<daily|weekly>:<day>`.
 - `published-text.amended:<title>:<part>:<effective day>:<issue day>`, `published-text.in-code:` with the same parts, and `published-text.document:<document number>`. Such a notice carries its subject, its sentence and the publisher's addresses in `publishedText`, fixed when it is written; migration 0097 added the kind and a person's choice for it.
 
@@ -57,6 +59,7 @@ The administrator's list reads a notice's state from its latest attempt: none is
 - **Changing notice settings**: 0 caller → 6 the `notice_settings` row (upsert) → 6 stream `notices:<person>`.
 - **Setting the webhook**: 0 caller → 2 advisory `notice-webhook|<tenant>` → 6 stream `notices:webhook` → the `notice_webhooks` row.
 - **Writing a notice inside a command** (`finding.treat`, a flight's decision treating a finding, `finding.treat-many`, a safety-record decision): reads only, then inserts new rows into `notices` and `notice_deliveries` with `ON CONFLICT DO NOTHING`, like a queue row (group 8). For a finding on a flight the flight's hook (group 7) runs after it; that cannot close a cycle, because no other transaction waits for a notice row this one inserts: the only one that could write the same key is a retry of the same command, which the idempotency key already holds back. The insert takes `FOR KEY SHARE` on the recipient's principals row; as with the other late principals locks, the only writer of that row takes no later group.
+- **Recording an indicator result** (`recordControlWindowIndicator`): after its group 2 keys and its stream, reads and then inserts the notice rows (group 8), as the commands above do.
 - **Sending** (`sendLeasedNotice`): 8 own `notice_deliveries` row → insert into `notice_attempts`.
 - **The periodic pass** (`processNoticeSchedule`): 8 own `notice_schedules` row → reads → 8 inserts.
 

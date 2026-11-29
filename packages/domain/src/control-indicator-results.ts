@@ -20,6 +20,7 @@ import {
 } from '@ledger/persistence';
 import { controlWindowIndicatorRequest, getControlWindow } from './control-windows.js';
 import { gatherIndicatorInputs } from './indicator-gathering.js';
+import { compareRecordedResult, lockIndicatorLevels } from './indicator-levels.js';
 import { calculateIndicator, findIndicatorDefinition } from './indicators.js';
 import { indicatorResultWording, principalNames } from './indicator-wording.js';
 
@@ -99,6 +100,8 @@ export async function recordControlWindowIndicator(
         `SELECT pg_advisory_xact_lock(hashtextextended(jsonb_build_array('control-window-revision',$1::text,$2::text)::text,0))`,
         [principal.tenantId, windowId],
       );
+      // After the window's key and before the stream: results of one indicator agree on which was recorded before.
+      await lockIndicatorLevels(client, principal.tenantId, input.definition.id, input.definition.version);
       const window = await getControlWindow(client, principal, windowId);
       const cited = window.indicators.find(
         (entry) => entry.id === input.definition.id && entry.version === input.definition.version,
@@ -170,6 +173,7 @@ export async function recordControlWindowIndicator(
           canonicalDigest(record),
         ],
       );
+      await compareRecordedResult(client, principal, record);
       return { id: record.id, value: record.id };
     },
     async (id) => id,

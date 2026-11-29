@@ -17,6 +17,7 @@ export const noticeChoiceLabels: Record<NoticeEmailChoice, string> = {
   overdue: 'An action of mine is overdue',
   acknowledgement: 'A document is waiting for my acknowledgement',
   published_text: 'The published text a rule pack quotes changed (sent to people who may adopt packs)',
+  indicator_level: 'A result of an indicator I am named for is at or beyond its alert level',
 };
 export const noticeDigestLabels: Record<NoticeDigest, string> = {
   none: 'No digest',

@@ -59943,7 +59943,8 @@
                             "due",
                             "overdue",
                             "acknowledgement",
-                            "published_text"
+                            "published_text",
+                            "indicator_level"
                           ],
                           "properties": {
                             "assigned": {
@@ -59964,6 +59965,10 @@
                             },
                             "published_text": {
                               "description": "The published text a rule pack quotes changed, or a document was published in the rulemaking it quotes. Sent to people who may adopt packs.",
+                              "type": "boolean"
+                            },
+                            "indicator_level": {
+                              "description": "A result of an indicator they are named for is at or beyond its alert level.",
                               "type": "boolean"
                             }
                           }
@@ -60293,7 +60298,8 @@
                             "due",
                             "overdue",
                             "acknowledgement",
-                            "published_text"
+                            "published_text",
+                            "indicator_level"
                           ],
                           "properties": {
                             "assigned": {
@@ -60314,6 +60320,10 @@
                             },
                             "published_text": {
                               "description": "The published text a rule pack quotes changed, or a document was published in the rulemaking it quotes. Sent to people who may adopt packs.",
+                              "type": "boolean"
+                            },
+                            "indicator_level": {
+                              "description": "A result of an indicator they are named for is at or beyond its alert level.",
                               "type": "boolean"
                             }
                           }
@@ -60641,6 +60651,10 @@
                       "published_text": {
                         "description": "The published text a rule pack quotes changed, or a document was published in the rulemaking it quotes. Sent to people who may adopt packs.",
                         "type": "boolean"
+                      },
+                      "indicator_level": {
+                        "description": "A result of an indicator they are named for is at or beyond its alert level.",
+                        "type": "boolean"
                       }
                     }
                   },
@@ -60710,7 +60724,8 @@
                             "due",
                             "overdue",
                             "acknowledgement",
-                            "published_text"
+                            "published_text",
+                            "indicator_level"
                           ],
                           "properties": {
                             "assigned": {
@@ -60731,6 +60746,10 @@
                             },
                             "published_text": {
                               "description": "The published text a rule pack quotes changed, or a document was published in the rulemaking it quotes. Sent to people who may adopt packs.",
+                              "type": "boolean"
+                            },
+                            "indicator_level": {
+                              "description": "A result of an indicator they are named for is at or beyond its alert level.",
                               "type": "boolean"
                             }
                           }
@@ -61127,6 +61146,10 @@
                               },
                               {
                                 "const": "published_text",
+                                "type": "string"
+                              },
+                              {
+                                "const": "indicator_level",
                                 "type": "string"
                               }
                             ]
@@ -133371,7 +133394,7 @@
       "get": {
         "operationId": "indicatorHistory",
         "summary": "Read one indicator’s recorded results over time",
-        "description": "Returns every recorded result of one indicator definition version, across its control windows, ordered by window: the rate each states or that it states none, its counts, and the limit the definition sets, if any. Needs `evidence:read`.",
+        "description": "Returns every recorded result of one indicator definition version, across its control windows, ordered by window: the rate each states or that it states none, its counts, the levels the organization set with the time each was in force, and what each result was compared with when it was recorded. Needs `evidence:read`.",
         "security": [
           {
             "bearerAuth": []
@@ -133406,6 +133429,8 @@
                   "type": "object",
                   "required": [
                     "definition",
+                    "levels",
+                    "levelSpans",
                     "results",
                     "truncated",
                     "computedAt"
@@ -133421,7 +133446,7 @@
                         "title",
                         "description",
                         "unitLabel",
-                        "limit"
+                        "worse"
                       ],
                       "properties": {
                         "id": {
@@ -133463,30 +133488,248 @@
                             }
                           ]
                         },
-                        "limit": {
-                          "description": "The level the definition sets for a person to compare a rate with, or null when it sets none.",
+                        "worse": {
+                          "description": "Which way a rate is worse; higher unless the definition states lower.",
                           "anyOf": [
                             {
-                              "additionalProperties": false,
-                              "type": "object",
-                              "required": [
-                                "rate",
-                                "label"
-                              ],
-                              "properties": {
-                                "rate": {
-                                  "pattern": "^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,12})?$",
-                                  "type": "string"
-                                },
-                                "label": {
-                                  "type": "string"
-                                }
-                              }
+                              "const": "higher",
+                              "type": "string"
+                            },
+                            {
+                              "const": "lower",
+                              "type": "string"
                             },
                             {
                               "type": "null"
                             }
                           ]
+                        }
+                      }
+                    },
+                    "levels": {
+                      "description": "Every setting of the organization’s levels for this indicator, newest first, including those a later one replaced.",
+                      "type": "array",
+                      "items": {
+                        "additionalProperties": false,
+                        "description": "One setting of an indicator’s levels, as recorded. The direction and units are copied from the definition when it is written.",
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "definition",
+                          "inForceFrom",
+                          "target",
+                          "alertLevel",
+                          "leastExposure",
+                          "worse",
+                          "unit",
+                          "exposureUnit",
+                          "tell",
+                          "reason",
+                          "setBy",
+                          "recordedAt"
+                        ],
+                        "properties": {
+                          "id": {
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "type": "string"
+                          },
+                          "definition": {
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "version"
+                            ],
+                            "properties": {
+                              "id": {
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "type": "string"
+                              },
+                              "version": {
+                                "minimum": 1,
+                                "type": "integer"
+                              }
+                            }
+                          },
+                          "inForceFrom": {
+                            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                            "type": "string"
+                          },
+                          "target": {
+                            "anyOf": [
+                              {
+                                "pattern": "^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,12})?$",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "alertLevel": {
+                            "anyOf": [
+                              {
+                                "pattern": "^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,12})?$",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "leastExposure": {
+                            "anyOf": [
+                              {
+                                "pattern": "^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,12})?$",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "worse": {
+                            "anyOf": [
+                              {
+                                "const": "higher",
+                                "type": "string"
+                              },
+                              {
+                                "const": "lower",
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "unit": {
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "per",
+                              "label"
+                            ],
+                            "properties": {
+                              "per": {
+                                "minimum": 1,
+                                "type": "integer"
+                              },
+                              "label": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "exposureUnit": {
+                            "description": "What the exposure is counted in, in words, such as flights.",
+                            "type": "string"
+                          },
+                          "tell": {
+                            "type": "array",
+                            "items": {
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "id",
+                                "name"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "minLength": 1,
+                                  "maxLength": 200,
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "setBy": {
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "properties": {
+                              "id": {
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "recordedAt": {
+                            "format": "date-time",
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "levelSpans": {
+                      "description": "The levels in force over time, oldest first, as the settings on file now give them.",
+                      "type": "array",
+                      "items": {
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "levelsId",
+                          "from",
+                          "until",
+                          "target",
+                          "alertLevel"
+                        ],
+                        "properties": {
+                          "levelsId": {
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "type": "string"
+                          },
+                          "from": {
+                            "format": "date-time",
+                            "type": "string",
+                            "description": "The start of the day the setting is in force from, in the organization’s time zone."
+                          },
+                          "until": {
+                            "description": "When the next setting takes over; null for the last.",
+                            "anyOf": [
+                              {
+                                "format": "date-time",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "target": {
+                            "anyOf": [
+                              {
+                                "pattern": "^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,12})?$",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "alertLevel": {
+                            "anyOf": [
+                              {
+                                "pattern": "^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,12})?$",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
                         }
                       }
                     },
@@ -133507,7 +133750,8 @@
                           "status",
                           "eventCount",
                           "exposure",
-                          "rate"
+                          "rate",
+                          "comparison"
                         ],
                         "properties": {
                           "id": {
@@ -133615,6 +133859,89 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "comparison": {
+                            "description": "What the result was compared with when it was recorded, and the outcome; null when no levels were in force for its window then.",
+                            "anyOf": [
+                              {
+                                "additionalProperties": false,
+                                "type": "object",
+                                "required": [
+                                  "levelsId",
+                                  "outcome",
+                                  "notCompared",
+                                  "target"
+                                ],
+                                "properties": {
+                                  "levelsId": {
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "type": "string"
+                                  },
+                                  "outcome": {
+                                    "anyOf": [
+                                      {
+                                        "const": "within",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "const": "at_or_beyond_alert",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "const": "not_compared",
+                                        "type": "string"
+                                      }
+                                    ]
+                                  },
+                                  "notCompared": {
+                                    "anyOf": [
+                                      {
+                                        "const": "insufficient",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "const": "conflicting",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "const": "below_least_exposure",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "const": "no_alert_level",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "target": {
+                                    "anyOf": [
+                                      {
+                                        "const": "better",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "const": "at",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "const": "beyond",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                }
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         }
                       }
@@ -133625,6 +133952,1296 @@
                     },
                     "computedAt": {
                       "format": "date-time",
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing capability",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Scoped object unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale basis or conflicting idempotency content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Bounded intake exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/indicators/{indicatorId}/versions/{version}/levels": {
+      "get": {
+        "operationId": "indicatorLevels",
+        "summary": "Read the levels an organization set for an indicator",
+        "description": "Returns every setting of the target, the alert level and the least exposure for one indicator definition version, newest first, with who set each and why, including settings a later one replaced. Needs `evidence:read` or `sms:configure`.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "indicatorId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "description": "Every setting of one indicator’s levels, newest first, including those a later one replaced. Needs evidence:read or sms:configure.",
+                  "type": "object",
+                  "required": [
+                    "definition",
+                    "levels",
+                    "inForceToday",
+                    "mayBeTold",
+                    "earlierVersion"
+                  ],
+                  "properties": {
+                    "definition": {
+                      "additionalProperties": false,
+                      "description": "As the registered definition states it; null where no registered one does.",
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "version",
+                        "title",
+                        "worse",
+                        "unitLabel",
+                        "exposureUnit"
+                      ],
+                      "properties": {
+                        "id": {
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "type": "string"
+                        },
+                        "version": {
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "title": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "worse": {
+                          "anyOf": [
+                            {
+                              "anyOf": [
+                                {
+                                  "const": "higher",
+                                  "type": "string"
+                                },
+                                {
+                                  "const": "lower",
+                                  "type": "string"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "unitLabel": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "exposureUnit": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "levels": {
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "additionalProperties": false,
+                        "description": "One setting of an indicator’s levels, as recorded. The direction and units are copied from the definition when it is written.",
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "definition",
+                          "inForceFrom",
+                          "target",
+                          "alertLevel",
+                          "leastExposure",
+                          "worse",
+                          "unit",
+                          "exposureUnit",
+                          "tell",
+                          "reason",
+                          "setBy",
+                          "recordedAt"
+                        ],
+                        "properties": {
+                          "id": {
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "type": "string"
+                          },
+                          "definition": {
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "version"
+                            ],
+                            "properties": {
+                              "id": {
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "type": "string"
+                              },
+                              "version": {
+                                "minimum": 1,
+                                "type": "integer"
+                              }
+                            }
+                          },
+                          "inForceFrom": {
+                            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                            "type": "string"
+                          },
+                          "target": {
+                            "anyOf": [
+                              {
+                                "pattern": "^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,12})?$",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "alertLevel": {
+                            "anyOf": [
+                              {
+                                "pattern": "^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,12})?$",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "leastExposure": {
+                            "anyOf": [
+                              {
+                                "pattern": "^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,12})?$",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "worse": {
+                            "anyOf": [
+                              {
+                                "const": "higher",
+                                "type": "string"
+                              },
+                              {
+                                "const": "lower",
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "unit": {
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "per",
+                              "label"
+                            ],
+                            "properties": {
+                              "per": {
+                                "minimum": 1,
+                                "type": "integer"
+                              },
+                              "label": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "exposureUnit": {
+                            "description": "What the exposure is counted in, in words, such as flights.",
+                            "type": "string"
+                          },
+                          "tell": {
+                            "type": "array",
+                            "items": {
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "id",
+                                "name"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "minLength": 1,
+                                  "maxLength": 200,
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "setBy": {
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "properties": {
+                              "id": {
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "recordedAt": {
+                            "format": "date-time",
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "inForceToday": {
+                      "description": "The id of the levels in force today in the organization’s time zone, or null when none are.",
+                      "anyOf": [
+                        {
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "mayBeTold": {
+                      "description": "The active people who may read indicator results, by name: those who can be named to be told. Listed only for a reader who may set the levels.",
+                      "type": "array",
+                      "items": {
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "properties": {
+                          "id": {
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "earlierVersion": {
+                      "description": "When this version has no levels: the newest levels of the nearest earlier version of the indicator, to start from.",
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "description": "One setting of an indicator’s levels, as recorded. The direction and units are copied from the definition when it is written.",
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "definition",
+                            "inForceFrom",
+                            "target",
+                            "alertLevel",
+                            "leastExposure",
+                            "worse",
+                            "unit",
+                            "exposureUnit",
+                            "tell",
+                            "reason",
+                            "setBy",
+                            "recordedAt"
+                          ],
+                          "properties": {
+                            "id": {
+                              "minLength": 1,
+                              "maxLength": 200,
+                              "type": "string"
+                            },
+                            "definition": {
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "id",
+                                "version"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "minLength": 1,
+                                  "maxLength": 200,
+                                  "type": "string"
+                                },
+                                "version": {
+                                  "minimum": 1,
+                                  "type": "integer"
+                                }
+                              }
+                            },
+                            "inForceFrom": {
+                              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                              "type": "string"
+                            },
+                            "target": {
+                              "anyOf": [
+                                {
+                                  "pattern": "^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,12})?$",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "alertLevel": {
+                              "anyOf": [
+                                {
+                                  "pattern": "^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,12})?$",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "leastExposure": {
+                              "anyOf": [
+                                {
+                                  "pattern": "^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,12})?$",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "worse": {
+                              "anyOf": [
+                                {
+                                  "const": "higher",
+                                  "type": "string"
+                                },
+                                {
+                                  "const": "lower",
+                                  "type": "string"
+                                }
+                              ]
+                            },
+                            "unit": {
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "per",
+                                "label"
+                              ],
+                              "properties": {
+                                "per": {
+                                  "minimum": 1,
+                                  "type": "integer"
+                                },
+                                "label": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "exposureUnit": {
+                              "description": "What the exposure is counted in, in words, such as flights.",
+                              "type": "string"
+                            },
+                            "tell": {
+                              "type": "array",
+                              "items": {
+                                "additionalProperties": false,
+                                "type": "object",
+                                "required": [
+                                  "id",
+                                  "name"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            },
+                            "reason": {
+                              "type": "string"
+                            },
+                            "setBy": {
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "id",
+                                "name"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "minLength": 1,
+                                  "maxLength": 200,
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "recordedAt": {
+                              "format": "date-time",
+                              "type": "string"
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing capability",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Scoped object unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale basis or conflicting idempotency content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Bounded intake exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "setIndicatorLevels",
+        "summary": "Set a target and an alert level for an indicator",
+        "description": "Records the levels of one indicator definition version from a day, with a reason. Nothing is changed: a correction is another setting for the same day. Results already recorded are not compared again and no notice is sent. A result recorded later, whose window ends on or after that day, is compared once when it is recorded. Needs `sms:configure`, by a person.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "indicatorId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "description": "Sets the levels of one indicator definition version from a day. With neither a target nor an alert level, the levels end from that day. Nothing already recorded is compared again. Needs sms:configure, by a person.",
+                "type": "object",
+                "required": [
+                  "inForceFrom",
+                  "reason",
+                  "expectedLatest"
+                ],
+                "properties": {
+                  "inForceFrom": {
+                    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                    "type": "string",
+                    "description": "The day the levels are in force from, in the organization’s time zone."
+                  },
+                  "target": {
+                    "description": "The target, in the rate’s own unit. Left out or null: no target.",
+                    "anyOf": [
+                      {
+                        "pattern": "^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,12})?$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "alertLevel": {
+                    "description": "The level at or beyond which people are told, in the rate’s own unit. Left out or null: none.",
+                    "anyOf": [
+                      {
+                        "pattern": "^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,12})?$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "leastExposure": {
+                    "description": "The least exposure, in the exposure kind’s unit, below which a result is shown and not compared. Left out or null: every supported result is compared.",
+                    "anyOf": [
+                      {
+                        "pattern": "^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,12})?$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "tell": {
+                    "maxItems": 20,
+                    "uniqueItems": true,
+                    "description": "The people told when a result is at or beyond the alert level. Each must read indicator results.",
+                    "type": "array",
+                    "items": {
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "type": "string"
+                    }
+                  },
+                  "reason": {
+                    "minLength": 1,
+                    "maxLength": 1000,
+                    "pattern": "\\S",
+                    "type": "string"
+                  },
+                  "expectedLatest": {
+                    "description": "The id of the newest levels the person was shown for this indicator, or null when shown none. If others were set meanwhile the command conflicts.",
+                    "anyOf": [
+                      {
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "levels",
+                    "commandId"
+                  ],
+                  "properties": {
+                    "levels": {
+                      "additionalProperties": false,
+                      "description": "One setting of an indicator’s levels, as recorded. The direction and units are copied from the definition when it is written.",
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "definition",
+                        "inForceFrom",
+                        "target",
+                        "alertLevel",
+                        "leastExposure",
+                        "worse",
+                        "unit",
+                        "exposureUnit",
+                        "tell",
+                        "reason",
+                        "setBy",
+                        "recordedAt"
+                      ],
+                      "properties": {
+                        "id": {
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "type": "string"
+                        },
+                        "definition": {
+                          "additionalProperties": false,
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "version"
+                          ],
+                          "properties": {
+                            "id": {
+                              "minLength": 1,
+                              "maxLength": 200,
+                              "type": "string"
+                            },
+                            "version": {
+                              "minimum": 1,
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        "inForceFrom": {
+                          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                          "type": "string"
+                        },
+                        "target": {
+                          "anyOf": [
+                            {
+                              "pattern": "^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,12})?$",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "alertLevel": {
+                          "anyOf": [
+                            {
+                              "pattern": "^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,12})?$",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "leastExposure": {
+                          "anyOf": [
+                            {
+                              "pattern": "^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,12})?$",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "worse": {
+                          "anyOf": [
+                            {
+                              "const": "higher",
+                              "type": "string"
+                            },
+                            {
+                              "const": "lower",
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "unit": {
+                          "additionalProperties": false,
+                          "type": "object",
+                          "required": [
+                            "per",
+                            "label"
+                          ],
+                          "properties": {
+                            "per": {
+                              "minimum": 1,
+                              "type": "integer"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "exposureUnit": {
+                          "description": "What the exposure is counted in, in words, such as flights.",
+                          "type": "string"
+                        },
+                        "tell": {
+                          "type": "array",
+                          "items": {
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "properties": {
+                              "id": {
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        },
+                        "reason": {
+                          "type": "string"
+                        },
+                        "setBy": {
+                          "additionalProperties": false,
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "name"
+                          ],
+                          "properties": {
+                            "id": {
+                              "minLength": 1,
+                              "maxLength": 200,
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "recordedAt": {
+                          "format": "date-time",
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "commandId": {
+                      "minLength": 1,
+                      "maxLength": 200,
                       "type": "string"
                     }
                   }
@@ -154137,6 +155754,236 @@
                         "findingsWithoutOwner": {
                           "minimum": 0,
                           "type": "integer"
+                        },
+                        "indicatorsAtAlert": {
+                          "description": "Indicators whose most recently recorded compared result is at or beyond the alert level the organization set. A reader without evidence:read is told the part is not theirs to read, never an empty list.",
+                          "anyOf": [
+                            {
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "readable",
+                                "indicators"
+                              ],
+                              "properties": {
+                                "readable": {
+                                  "const": true,
+                                  "type": "boolean"
+                                },
+                                "indicators": {
+                                  "type": "array",
+                                  "items": {
+                                    "additionalProperties": false,
+                                    "type": "object",
+                                    "required": [
+                                      "definition",
+                                      "resultId",
+                                      "window",
+                                      "rate",
+                                      "eventCount",
+                                      "exposure",
+                                      "alertLevel",
+                                      "levelsId",
+                                      "setBy",
+                                      "setAt",
+                                      "recordedAt",
+                                      "laterNotCompared",
+                                      "sentence"
+                                    ],
+                                    "properties": {
+                                      "definition": {
+                                        "additionalProperties": false,
+                                        "type": "object",
+                                        "required": [
+                                          "id",
+                                          "version",
+                                          "title"
+                                        ],
+                                        "properties": {
+                                          "id": {
+                                            "minLength": 1,
+                                            "maxLength": 200,
+                                            "type": "string"
+                                          },
+                                          "version": {
+                                            "minimum": 1,
+                                            "type": "integer"
+                                          },
+                                          "title": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      "resultId": {
+                                        "minLength": 1,
+                                        "maxLength": 200,
+                                        "type": "string"
+                                      },
+                                      "window": {
+                                        "additionalProperties": false,
+                                        "type": "object",
+                                        "required": [
+                                          "start",
+                                          "end"
+                                        ],
+                                        "properties": {
+                                          "start": {
+                                            "format": "date-time",
+                                            "type": "string"
+                                          },
+                                          "end": {
+                                            "format": "date-time",
+                                            "type": "string"
+                                          }
+                                        }
+                                      },
+                                      "rate": {
+                                        "additionalProperties": false,
+                                        "type": "object",
+                                        "required": [
+                                          "decimal",
+                                          "label"
+                                        ],
+                                        "properties": {
+                                          "decimal": {
+                                            "type": "string"
+                                          },
+                                          "label": {
+                                            "type": "string"
+                                          }
+                                        }
+                                      },
+                                      "eventCount": {
+                                        "minimum": 0,
+                                        "type": "integer"
+                                      },
+                                      "exposure": {
+                                        "additionalProperties": false,
+                                        "type": "object",
+                                        "required": [
+                                          "decimal",
+                                          "unit"
+                                        ],
+                                        "properties": {
+                                          "decimal": {
+                                            "type": "string"
+                                          },
+                                          "unit": {
+                                            "type": "string"
+                                          }
+                                        }
+                                      },
+                                      "alertLevel": {
+                                        "pattern": "^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,12})?$",
+                                        "type": "string"
+                                      },
+                                      "levelsId": {
+                                        "minLength": 1,
+                                        "maxLength": 200,
+                                        "type": "string"
+                                      },
+                                      "setBy": {
+                                        "additionalProperties": false,
+                                        "type": "object",
+                                        "required": [
+                                          "id",
+                                          "name"
+                                        ],
+                                        "properties": {
+                                          "id": {
+                                            "minLength": 1,
+                                            "maxLength": 200,
+                                            "type": "string"
+                                          },
+                                          "name": {
+                                            "type": "string"
+                                          }
+                                        }
+                                      },
+                                      "setAt": {
+                                        "format": "date-time",
+                                        "type": "string"
+                                      },
+                                      "recordedAt": {
+                                        "format": "date-time",
+                                        "type": "string"
+                                      },
+                                      "laterNotCompared": {
+                                        "description": "The newest result recorded after it that was not compared, and why; null when there is none.",
+                                        "anyOf": [
+                                          {
+                                            "additionalProperties": false,
+                                            "type": "object",
+                                            "required": [
+                                              "recordedAt",
+                                              "reason"
+                                            ],
+                                            "properties": {
+                                              "recordedAt": {
+                                                "format": "date-time",
+                                                "type": "string"
+                                              },
+                                              "reason": {
+                                                "anyOf": [
+                                                  {
+                                                    "const": "insufficient",
+                                                    "type": "string"
+                                                  },
+                                                  {
+                                                    "const": "conflicting",
+                                                    "type": "string"
+                                                  },
+                                                  {
+                                                    "const": "below_least_exposure",
+                                                    "type": "string"
+                                                  },
+                                                  {
+                                                    "const": "no_alert_level",
+                                                    "type": "string"
+                                                  }
+                                                ]
+                                              }
+                                            }
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "sentence": {
+                                        "description": "The entry in plain words.",
+                                        "type": "string"
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            {
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "readable",
+                                "capability"
+                              ],
+                              "properties": {
+                                "readable": {
+                                  "const": false,
+                                  "type": "boolean"
+                                },
+                                "capability": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          ]
                         }
                       }
                     },
