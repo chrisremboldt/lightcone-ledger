@@ -125,6 +125,10 @@ export const NoticeWebhookResponseSchema = Type.Object(
   {
     webhook: Type.Union([NoticeWebhookSchema, Type.Null()]),
     httpAllowed: Type.Boolean({ description: 'Whether an http:// address is accepted; only on a local Ledger.' }),
+    privateAllowed: Type.Boolean({
+      description:
+        'Whether an address on the server itself or a private network is accepted: on a local Ledger, or where whoever runs the server allows it.',
+    }),
   },
   {
     additionalProperties: false,

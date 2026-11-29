@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { isIP } from 'node:net';
 import {
   PROGRAM_READ_LATE_SECONDS,
   PROGRAM_VIEW_PATH,
@@ -13,6 +12,7 @@ import {
 } from '@ledger/contracts';
 import { isProgramViewDocument } from '@ledger/contracts/program-view-check';
 import { appendEvent, DomainError, type AuthContext, type PoolClient } from '@ledger/persistence';
+import { privateHostName, type OutgoingAddressRules } from './outgoing-addresses.js';
 
 /**
  * The operators a program owner follows (docs/design/program-owner-view.md): added and removed by whoever manages
@@ -32,53 +32,11 @@ function requireRead(principal: AuthContext): void {
     throw new DomainError(403, 'capability_required', 'Reading the operators you follow requires evidence:read');
 }
 
-function inRange(parts: number[], base: number[], bits: number): boolean {
-  let left = bits;
-  for (let index = 0; index < base.length && left > 0; index++, left -= 8) {
-    const mask = left >= 8 ? 0xff : (0xff << (8 - left)) & 0xff;
-    if (((parts[index] ?? 0) & mask) !== (base[index]! & mask)) return false;
-  }
-  return true;
-}
-
-const PRIVATE_V4: [number[], number][] = [
-  [[0], 8],
-  [[10], 8],
-  [[100, 64], 10],
-  [[127], 8],
-  [[169, 254], 16],
-  [[172, 16], 12],
-  [[192, 168], 16],
-];
-
-/** Whether an address literal is loopback, private, link-local or unspecified. */
-export function privateAddressLiteral(host: string): boolean {
-  const bare = host.replace(/^\[|\]$/g, '').toLowerCase();
-  const kind = isIP(bare);
-  if (kind === 4) {
-    const parts = bare.split('.').map(Number);
-    return PRIVATE_V4.some(([base, bits]) => inRange(parts, base, bits));
-  }
-  if (kind === 6) {
-    if (bare === '::' || bare === '::1') return true;
-    const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(bare);
-    if (mapped) return privateAddressLiteral(mapped[1]!);
-    // An address parser writes a mapped IPv4 address in hexadecimal: ::ffff:a00:1 is 10.0.0.1.
-    const hex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(bare);
-    if (hex) {
-      const [high, low] = [parseInt(hex[1]!, 16), parseInt(hex[2]!, 16)];
-      return privateAddressLiteral(`${high >> 8}.${high & 0xff}.${low >> 8}.${low & 0xff}`);
-    }
-    return /^f[cd]/.test(bare) || /^fe[89ab]/.test(bare);
-  }
-  return false;
-}
-
 /**
- * Whether an operator's address may be read: https, or http on a local Ledger. Outside a local Ledger it may not name
- * this computer or a private network by its address.
+ * Whether an operator's address may be read: https, or http on a local Ledger. It may not name this computer or a
+ * private network by its address unless the rules allow private addresses.
  */
-export function programAddressProblem(address: string, httpAllowed: boolean): string | undefined {
+export function programAddressProblem(address: string, rules: OutgoingAddressRules): string | undefined {
   let parsed: URL;
   try {
     parsed = new URL(address);
@@ -87,15 +45,12 @@ export function programAddressProblem(address: string, httpAllowed: boolean): st
   }
   if (parsed.username || parsed.password) return 'An address with a name or password in it is not read';
   if (parsed.search || parsed.hash) return 'Give the address of the operator’s Ledger without ? or #';
-  if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && httpAllowed))
-    return httpAllowed
+  if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && rules.http))
+    return rules.http
       ? 'The address starts with https:// or, on a local Ledger, http://'
       : 'The address must start with https://; only a local Ledger reads an http:// address';
-  if (!httpAllowed) {
-    const host = parsed.hostname.toLowerCase();
-    if (host === 'localhost' || host.endsWith('.localhost') || privateAddressLiteral(host))
-      return 'Only a local Ledger reads an address on this computer or a private network';
-  }
+  if (!rules.privateAddresses && privateHostName(parsed.hostname))
+    return 'This Ledger does not read an address on its own server or a private network; whoever runs the server can allow it';
   return undefined;
 }
 
@@ -222,7 +177,7 @@ async function readOperators(client: PoolClient, tenantId: string, id?: string):
 export async function listProgramOperators(
   client: PoolClient,
   principal: AuthContext,
-  httpAllowed: boolean,
+  rules: OutgoingAddressRules,
 ): Promise<ProgramOperatorList> {
   requireRead(principal);
   const operators = await readOperators(client, principal.tenantId);
@@ -250,7 +205,8 @@ export async function listProgramOperators(
       removedBy: { id: row.removed_by, name: row.removed_by_name },
       reason: row.remove_reason,
     })),
-    httpAllowed,
+    httpAllowed: rules.http,
+    privateAllowed: rules.privateAddresses,
   };
 }
 
@@ -259,12 +215,12 @@ export async function addProgramOperator(
   client: PoolClient,
   principal: AuthContext,
   input: ProgramOperatorAdd,
-  httpAllowed: boolean,
+  rules: OutgoingAddressRules,
 ): Promise<{ operator: ProgramOperator }> {
   requireAuthority(principal);
   const name = input.name.trim();
   const address = input.address.trim();
-  const problem = programAddressProblem(address, httpAllowed);
+  const problem = programAddressProblem(address, rules);
   if (problem) throw new DomainError(400, 'invalid_operator_address', problem);
   const taken = await client.query(
     'SELECT 1 FROM program_operators WHERE tenant_id=$1 AND lower(name)=lower($2) AND removed_at IS NULL',

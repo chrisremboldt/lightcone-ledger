@@ -22,14 +22,13 @@ import {
   listProgramOperatorAnswers,
   listProgramOperators,
   removeProgramOperator,
+  type OutgoingAddressRules,
 } from '@ledger/domain';
 import { createProgramGrant, listProgramGrants, readProgramView, revokeProgramGrant } from '@ledger/evidence';
 import { DomainError, idempotent, withScope, type AuthContext, type Pool } from '@ledger/persistence';
 
 /** A route schema with the summary and description the API reference shows. */
 const documented = (schema: FastifySchema & { summary: string; description: string }): FastifySchema => schema;
-
-type Environment = 'local' | 'test' | 'staging';
 
 /** The route an operator's Ledger answers a grant on, without signing in. Its secret is in the body. */
 export const PROGRAM_VIEW_PATHS: readonly string[] = [PROGRAM_VIEW_PATH];
@@ -57,15 +56,13 @@ export function registerProgramViewRoutes(
   app: FastifyInstance,
   dependencies: {
     pool: Pool;
-    env: Environment;
+    addresses: OutgoingAddressRules;
     principal: (request: FastifyRequest) => AuthContext;
     key: (request: FastifyRequest) => string;
     boundedOperation?: <T>(operation: () => Promise<T>) => Promise<T>;
   },
 ): void {
-  const { pool, env, principal, key, boundedOperation = (operation) => operation() } = dependencies;
-  // Only a local Ledger reads an operator at an http:// address.
-  const httpAllowed = env === 'local';
+  const { pool, addresses, principal, key, boundedOperation = (operation) => operation() } = dependencies;
   const privately = (reply: FastifyReply) => reply.header('Cache-Control', 'private, no-store');
 
   app.post<{ Body: ProgramGrantCreate }>(
@@ -178,7 +175,7 @@ export function registerProgramViewRoutes(
       return withScope(
         pool,
         principal(request),
-        (client, who) => listProgramOperators(client, who, httpAllowed),
+        (client, who) => listProgramOperators(client, who, addresses),
         'evidence:read',
         true,
       );
@@ -198,7 +195,7 @@ export function registerProgramViewRoutes(
       const added = await withScope(
         pool,
         principal(request),
-        (client, who) => addProgramOperator(client, who, request.body, httpAllowed),
+        (client, who) => addProgramOperator(client, who, request.body, addresses),
         'authority:write',
       );
       return privately(reply).code(201).send(added);

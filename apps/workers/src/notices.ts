@@ -10,6 +10,7 @@ import {
   WEBHOOK_TIMESTAMP_HEADER,
   type NoticeContent,
   type NoticeDeployment,
+  type OutgoingAddressRules,
 } from '@ledger/domain';
 import { DomainError, isDatabaseUnavailable, withScope, type Pool } from '@ledger/persistence';
 import { resolvedAddressProblem, type AddressLookup } from './outbound.js';
@@ -48,8 +49,8 @@ export interface NoticeTransport {
 
 export interface NoticeWorkerOptions {
   deployment: NoticeDeployment;
-  /** Whether an http:// webhook is posted to: only on a local Ledger. */
-  httpWebhooks: boolean;
+  /** Whether an http:// webhook is posted to, and one on this computer or a private network. */
+  addresses: OutgoingAddressRules;
   transport?: Partial<NoticeTransport>;
   owner?: string;
   limit?: number;
@@ -89,8 +90,8 @@ function smtpTransport(deployment: NoticeDeployment): NoticeTransport['email'] {
   };
 }
 
-async function postWebhook(call: OutgoingCall, httpAllowed: boolean, lookup?: AddressLookup): Promise<void> {
-  const problem = await resolvedAddressProblem(call.url, httpAllowed, lookup);
+async function postWebhook(call: OutgoingCall, rules: OutgoingAddressRules, lookup?: AddressLookup): Promise<void> {
+  const problem = await resolvedAddressProblem(call.url, rules, lookup);
   if (problem) throw new Error(problem);
   const response = await fetch(call.url, {
     method: 'POST',
@@ -244,7 +245,7 @@ export async function sendLeasedNotice(pool: Pool, lease: NoticeLease, options: 
 function unsendableReason(prepared: Prepared, options: NoticeWorkerOptions): string | null {
   if (prepared.channel === 'email') return options.deployment.smtp ? null : 'This Ledger no longer sends email';
   if (!prepared.webhook) return 'The organization has no webhook now';
-  return webhookAddressProblem(prepared.webhook.url, options.httpWebhooks) ?? null;
+  return webhookAddressProblem(prepared.webhook.url, options.addresses) ?? null;
 }
 
 async function send(lease: NoticeLease, prepared: Prepared, options: NoticeWorkerOptions): Promise<void> {
@@ -259,7 +260,7 @@ async function send(lease: NoticeLease, prepared: Prepared, options: NoticeWorke
     noticeWebhookBody({ id: lease.notice_id, createdAt: prepared.createdAt }, prepared.content, deployment.publicUrl),
   );
   const timestamp = String(Math.floor(Date.now() / 1000));
-  await (options.transport?.webhook ?? ((call: OutgoingCall) => postWebhook(call, options.httpWebhooks)))({
+  await (options.transport?.webhook ?? ((call: OutgoingCall) => postWebhook(call, options.addresses)))({
     url: prepared.webhook!.url,
     body,
     headers: {

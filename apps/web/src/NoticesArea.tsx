@@ -318,7 +318,9 @@ function NoticeWebhook({ client }: { client: LedgerClient }) {
           <p className="records-note">
             {read.httpAllowed
               ? 'An https:// address; this local Ledger also posts to http://, such as the emulators’ receiver.'
-              : 'An https:// address. Each call waits at most 10 seconds for an answer.'}
+              : read.privateAllowed
+                ? 'An https:// address; this Ledger also posts to one on its own server or a private network. Each call waits at most 10 seconds for an answer.'
+                : 'An https:// address. Each call waits at most 10 seconds for an answer.'}
           </p>
           {failure && (
             <Notice tone="alert" title="Nothing was changed">

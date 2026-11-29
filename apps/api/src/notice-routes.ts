@@ -17,10 +17,9 @@ import {
   listNotices,
   setNoticeWebhook,
   updateNoticeSettings,
+  type OutgoingAddressRules,
 } from '@ledger/domain';
 import { DomainError, withScope, type AuthContext, type Pool } from '@ledger/persistence';
-
-type Environment = 'local' | 'test' | 'staging';
 
 function requirePerson(principal: AuthContext): void {
   if (principal.kind !== 'human')
@@ -33,11 +32,13 @@ function requirePerson(principal: AuthContext): void {
  */
 export function registerNoticeRoutes(
   app: FastifyInstance,
-  dependencies: { pool: Pool; env: Environment; principal: (request: FastifyRequest) => AuthContext },
+  dependencies: {
+    pool: Pool;
+    addresses: OutgoingAddressRules;
+    principal: (request: FastifyRequest) => AuthContext;
+  },
 ): void {
-  const { pool, env, principal } = dependencies;
-  // Only a local Ledger posts to an http:// webhook, such as the emulators' receiver.
-  const httpAllowed = env === 'local';
+  const { pool, addresses, principal } = dependencies;
   app.get('/v1/notices/settings', async (request, reply) => {
     reply.header('Cache-Control', 'private, no-store');
     return withScope(pool, principal(request), (client, who) => getNoticeSettings(client, who), undefined, true);
@@ -85,7 +86,7 @@ export function registerNoticeRoutes(
     return withScope(
       pool,
       principal(request),
-      (client, who) => getNoticeWebhook(client, who, httpAllowed),
+      (client, who) => getNoticeWebhook(client, who, addresses),
       'authority:write',
       true,
     );
@@ -98,8 +99,7 @@ export function registerNoticeRoutes(
       return withScope(
         pool,
         principal(request),
-        (client, who) =>
-          setNoticeWebhook(client, who, request.body.url, httpAllowed, request.body.checkpoints ?? false),
+        (client, who) => setNoticeWebhook(client, who, request.body.url, addresses, request.body.checkpoints ?? false),
         'authority:write',
       );
     },

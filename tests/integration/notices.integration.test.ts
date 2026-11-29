@@ -57,6 +57,7 @@ describe('notices of what is someone’s or due', () => {
   let colleague: AuthContext;
   let people: Record<'avery' | 'blake', string>;
   let app: Awaited<ReturnType<typeof createApp>>;
+  let allowing: Awaited<ReturnType<typeof createApp>>;
   const pool = createPool();
   const workers = createPool(process.env.WORKER_DATABASE_URL);
   const inbox = new NoticeInbox();
@@ -200,6 +201,15 @@ describe('notices of what is someone’s or due', () => {
     await tenant.adopt(getRulePackVersion('ledger.part107', 2)!, 'active');
     await tenant.settle();
 
+    // A Ledger outside a local one whose server allows addresses on a private network.
+    allowing = await createApp({
+      pool,
+      env: 'test',
+      noticeEmail: true,
+      objectStore: new MemoryObjectStore(),
+      outgoingAddresses: { http: false, privateAddresses: true },
+    });
+    await allowing.ready();
     // Created after the organizations' own apps, so this one decides that email notices are written.
     app = await createApp({ pool, env: 'local', noticeEmail: true, objectStore: new MemoryObjectStore() });
     await app.ready();
@@ -222,7 +232,7 @@ describe('notices of what is someone’s or due', () => {
         },
         publicUrl: PUBLIC_URL,
       },
-      httpWebhooks: true,
+      addresses: { http: true, privateAddresses: true },
       retryDelays: [0, 0, 0, 0],
     };
   });
@@ -235,6 +245,7 @@ describe('notices of what is someone’s or due', () => {
       );
     if (tenant) await settleOwnedWork([tenant.prefix, ...(other ? [other.prefix] : [])]);
     await app?.close();
+    await allowing?.close();
     await new Promise((resolve) => (emulator ? emulator.close(resolve) : resolve(undefined)));
     await new Promise((resolve) => (smtp ? smtp.close(resolve) : resolve(undefined)));
     await tenant?.close();
@@ -292,6 +303,26 @@ describe('notices of what is someone’s or due', () => {
     const plain = await tenant.call(tenant.actor, 'PUT', '/v1/notices/webhook', { url: webhookBase });
     expect(plain.statusCode, plain.body).toBe(400);
     expect(plain.json().error.code).toBe('invalid_webhook_address');
+    // So is an address on a private network, unless whoever runs the server allows it; http:// stays refused there.
+    const inside = 'https://10.0.0.7/ledger';
+    const refused = await tenant.call(tenant.actor, 'PUT', '/v1/notices/webhook', { url: inside });
+    expect(refused.statusCode, refused.body).toBe(400);
+    expect(refused.json().error.message).toMatch(/private network; whoever runs the server can allow it/);
+    const allowed = (method: 'GET' | 'PUT', payload?: Record<string, unknown>) =>
+      allowing.inject({
+        method,
+        url: '/v1/notices/webhook',
+        headers: { authorization: `Bearer ledger-dev-${tenant.actor.id}`, 'idempotency-key': randomUUID() },
+        ...(payload ? { payload } : {}),
+      });
+    const accepted = await allowed('PUT', { url: inside });
+    expect(accepted.statusCode, accepted.body).toBe(200);
+    expect((await allowed('GET')).json()).toMatchObject({
+      webhook: { url: inside },
+      httpAllowed: false,
+      privateAllowed: true,
+    });
+    expect((await allowed('PUT', { url: webhookBase })).statusCode).toBe(400);
     const set = await local(tenant.actor, 'PUT', '/v1/notices/webhook', { url: webhookBase });
     expect(set.statusCode, set.body).toBe(200);
     const issued = set.json() as NoticeWebhookSetResponse;

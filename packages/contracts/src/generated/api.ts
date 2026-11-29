@@ -16244,6 +16244,8 @@ export interface operations {
                         } | null;
                         /** @description Whether an http:// address is accepted; only on a local Ledger. */
                         httpAllowed: boolean;
+                        /** @description Whether an address on the server itself or a private network is accepted: on a local Ledger, or where whoever runs the server allows it. */
+                        privateAllowed: boolean;
                     };
                 };
             };
@@ -32086,6 +32088,8 @@ export interface operations {
                         }[];
                         /** @description Whether this Ledger reads an http:// address: only a local one. */
                         httpAllowed: boolean;
+                        /** @description Whether this Ledger reads an address on its own server or a private network: a local one, or where whoever runs the server allows it. */
+                        privateAllowed: boolean;
                     };
                 };
             };

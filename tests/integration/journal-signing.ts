@@ -49,7 +49,7 @@ export async function withJournalSigning<T>(
             { tenant_id: tenantId, generation: leased.rows[0]!.generation, lease_owner: owner, worker_id: worker },
             {
               signing: { ...keys, signers: [signer], intervalSeconds: 3600, timestampUrl: null },
-              httpAddresses: true,
+              addresses: { http: true, privateAddresses: true },
               askedSeconds: 0,
             },
           );

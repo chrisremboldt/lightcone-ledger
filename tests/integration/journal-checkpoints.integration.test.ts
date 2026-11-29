@@ -236,7 +236,7 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('signed checkpoints of the 
     await app.ready();
     options = {
       signing: { ...keys, signers: [signer], intervalSeconds: 3600, timestampUrl: authority.url },
-      httpAddresses: true,
+      addresses: { http: true, privateAddresses: true },
       askedSeconds: 0,
     };
     await a.importRecords('person.training', trainingRecords(['JOURNAL-P-1', 'JOURNAL-P-2', 'JOURNAL-P-3']));

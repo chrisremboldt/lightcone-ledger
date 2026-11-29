@@ -14,6 +14,7 @@ import {
   webhookSignature,
   type NoticeContent,
 } from '../../packages/domain/src/notice-content.js';
+import { outgoingAddressRules } from '../../packages/domain/src/outgoing-addresses.js';
 import {
   noticeDeployment,
   noticePath,
@@ -173,32 +174,84 @@ describe('a webhook call', () => {
     expect(signature).toBe(`sha256=${createHmac('sha256', 'a-secret').update(`1764028800.${body}`).digest('hex')}`);
   });
 
-  it('is sent to https only, and to http or private addresses only on a local Ledger', async () => {
-    expect(webhookAddressProblem('https://hooks.example.org/ledger', false)).toBeUndefined();
-    expect(webhookAddressProblem('http://127.0.0.1:4002/_notices/webhook', true)).toBeUndefined();
-    expect(webhookAddressProblem('http://hooks.example.org/ledger', false)).toMatch(/https:\/\//);
-    expect(webhookAddressProblem('ftp://hooks.example.org', true)).toBeDefined();
-    expect(webhookAddressProblem('https://user:pass@hooks.example.org/ledger', false)).toMatch(/name or password/);
-    for (const address of [
-      'https://localhost/hook',
-      'https://hooks.localhost/hook',
-      'https://127.0.0.1/hook',
-      'https://10.0.0.1/hook',
-      'https://169.254.169.254/latest/meta-data',
-      'https://[::1]/hook',
-      'https://[fd00::1]/hook',
-    ])
-      expect(webhookAddressProblem(address, false), address).toMatch(/private network/);
+  const local = { http: true, privateAddresses: true };
+  const refusing = { http: false, privateAddresses: false };
+  const allowing = { http: false, privateAddresses: true };
+  const privateAddresses = [
+    'https://localhost/hook',
+    'https://hooks.localhost/hook',
+    'https://127.0.0.1/hook',
+    'https://10.0.0.1/hook',
+    'https://169.254.169.254/latest/meta-data',
+    'https://[::1]/hook',
+    'https://[fd00::1]/hook',
+  ];
+
+  it('is sent to https only, and to http only on a local Ledger', () => {
+    expect(webhookAddressProblem('https://hooks.example.org/ledger', refusing)).toBeUndefined();
+    expect(webhookAddressProblem('http://127.0.0.1:4002/_notices/webhook', local)).toBeUndefined();
+    expect(webhookAddressProblem('http://hooks.example.org/ledger', refusing)).toMatch(/https:\/\//);
+    expect(webhookAddressProblem('ftp://hooks.example.org', local)).toBeDefined();
+    expect(webhookAddressProblem('https://user:pass@hooks.example.org/ledger', refusing)).toMatch(/name or password/);
+  });
+
+  it('is not sent to the server itself or a private network unless whoever runs the server allows it', async () => {
+    for (const address of privateAddresses)
+      expect(webhookAddressProblem(address, refusing), address).toMatch(/private network; whoever runs the server/);
     expect(
-      await resolvedAddressProblem('https://hooks.example.org/ledger', false, async () => [
+      await resolvedAddressProblem('https://hooks.example.org/ledger', refusing, async () => [
         { address: '169.254.169.254', family: 4 },
       ]),
-    ).toMatch(/private network/);
+    ).toMatch(/private network; whoever runs the server/);
+    expect(await resolvedAddressProblem('https://10.0.0.1/hook', refusing)).toMatch(/private network/);
     expect(
-      await resolvedAddressProblem('https://hooks.example.org/ledger', false, async () => [
+      await resolvedAddressProblem('https://hooks.example.org/ledger', refusing, async () => [
         { address: '93.184.216.34', family: 4 },
       ]),
     ).toBeUndefined();
+  });
+
+  it('is sent to a private network where that is allowed, by its address and by what its name resolves to', async () => {
+    for (const address of privateAddresses) {
+      expect(webhookAddressProblem(address, allowing), address).toBeUndefined();
+      expect(await resolvedAddressProblem(address, allowing), address).toBeUndefined();
+    }
+    expect(
+      await resolvedAddressProblem('https://hooks.example.org/ledger', allowing, async () => [
+        { address: '10.0.0.1', family: 4 },
+      ]),
+    ).toBeUndefined();
+    // Allowing private addresses does not allow http://.
+    expect(webhookAddressProblem('http://10.0.0.1/hook', allowing)).toMatch(/must start with https/);
+    expect(webhookAddressProblem('https://user:pass@10.0.0.1/hook', allowing)).toMatch(/name or password/);
+  });
+});
+
+describe('the rules for an address Ledger calls', () => {
+  it('refuse a private address outside a local Ledger unless LEDGER_PRIVATE_ADDRESSES=allow', () => {
+    expect(outgoingAddressRules({}, 'local')).toEqual({ http: true, privateAddresses: true });
+    expect(outgoingAddressRules({}, 'staging')).toEqual({ http: false, privateAddresses: false });
+    expect(outgoingAddressRules({}, 'test')).toEqual({ http: false, privateAddresses: false });
+    expect(outgoingAddressRules({ LEDGER_PRIVATE_ADDRESSES: 'refuse' }, 'staging').privateAddresses).toBe(false);
+    expect(outgoingAddressRules({ LEDGER_PRIVATE_ADDRESSES: '' }, 'staging').privateAddresses).toBe(false);
+  });
+
+  it('accept one with the setting, and never http:// because of it', () => {
+    expect(outgoingAddressRules({ LEDGER_PRIVATE_ADDRESSES: 'allow' }, 'staging')).toEqual({
+      http: false,
+      privateAddresses: true,
+    });
+    expect(outgoingAddressRules({ LEDGER_PRIVATE_ADDRESSES: ' Allow ' }, 'test')).toEqual({
+      http: false,
+      privateAddresses: true,
+    });
+  });
+
+  it('stop the start at a value that is neither', () => {
+    expect(() => outgoingAddressRules({ LEDGER_PRIVATE_ADDRESSES: '1' }, 'staging')).toThrow(
+      'LEDGER_PRIVATE_ADDRESSES must be allow or refuse; it is 1',
+    );
+    expect(() => outgoingAddressRules({ LEDGER_PRIVATE_ADDRESSES: 'yes' }, 'local')).toThrow(/allow or refuse/);
   });
 });
 

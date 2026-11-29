@@ -27,7 +27,7 @@ import {
   type NoticeIndicator,
   type NoticeRecord,
 } from './notice-content.js';
-import { privateAddressLiteral } from './program-operators.js';
+import { privateHostName, type OutgoingAddressRules } from './outgoing-addresses.js';
 import { subjectNames } from './subject-names.js';
 
 /**
@@ -504,7 +504,7 @@ function requireAdministrator(actor: AuthContext): void {
 export async function getNoticeWebhook(
   client: PoolClient,
   actor: AuthContext,
-  httpAllowed: boolean,
+  rules: OutgoingAddressRules,
 ): Promise<NoticeWebhookResponse> {
   requireAdministrator(actor);
   const row = (
@@ -523,12 +523,13 @@ export async function getNoticeWebhook(
           setBy: { id: row.set_by, name: row.name },
         }
       : null,
-    httpAllowed,
+    httpAllowed: rules.http,
+    privateAllowed: rules.privateAddresses,
   };
 }
 
-/** Whether a webhook address may be used: https, or http on a local Ledger; never private networks outside local. */
-export function webhookAddressProblem(url: string, httpAllowed: boolean): string | undefined {
+/** Whether a webhook address may be used: https, or http on a local Ledger; a private network only where allowed. */
+export function webhookAddressProblem(url: string, rules: OutgoingAddressRules): string | undefined {
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -536,15 +537,12 @@ export function webhookAddressProblem(url: string, httpAllowed: boolean): string
     return 'Give the webhook’s full address, such as https://hooks.example.org/ledger';
   }
   if (parsed.username || parsed.password) return 'A webhook address with a name or password in it is not used';
-  if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && httpAllowed))
-    return httpAllowed
+  if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && rules.http))
+    return rules.http
       ? 'A webhook address starts with https:// or, on a local Ledger, http://'
       : 'A webhook address must start with https://; only a local Ledger posts to http://';
-  if (!httpAllowed) {
-    const host = parsed.hostname.toLowerCase();
-    if (host === 'localhost' || host.endsWith('.localhost') || privateAddressLiteral(host))
-      return 'Only a local Ledger posts a webhook to this computer or a private network';
-  }
+  if (!rules.privateAddresses && privateHostName(parsed.hostname))
+    return 'This Ledger does not post a webhook to its own server or a private network; whoever runs the server can allow it';
   return undefined;
 }
 
@@ -556,13 +554,13 @@ export async function setNoticeWebhook(
   client: PoolClient,
   actor: AuthContext,
   url: string | null,
-  httpAllowed: boolean,
+  rules: OutgoingAddressRules,
   checkpoints = false,
 ): Promise<NoticeWebhookSetResponse> {
   requireAdministrator(actor);
   const address = url?.trim() ?? null;
   if (address !== null) {
-    const problem = webhookAddressProblem(address, httpAllowed);
+    const problem = webhookAddressProblem(address, rules);
     if (problem) throw new DomainError(400, 'invalid_webhook_address', problem);
   }
   await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [`notice-webhook|${actor.tenantId}`]);

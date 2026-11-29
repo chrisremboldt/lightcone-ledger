@@ -13,6 +13,7 @@ import {
   configureJournalCheckpoints,
   configureNoticeChannels,
   noticeDeployment,
+  outgoingAddressRules,
 } from '@ledger/domain';
 import { registerPoolMetrics, type MetricsRegistry } from '@ledger/metrics';
 import { examplePacksEnabled, registerPackFolder, registerStandardPacks } from '@ledger/standard-packs';
@@ -48,14 +49,14 @@ export function startWorkers(options: WorkerRuntimeOptions = {}): WorkerRuntime 
   const ledgerEnv = env.LEDGER_ENV || (env.NODE_ENV === 'production' ? 'staging' : 'local');
   if (ledgerEnv !== 'local' && ledgerEnv !== 'test' && ledgerEnv !== 'staging')
     throw new Error(`LEDGER_ENV must be local, test or staging, not ${ledgerEnv}`);
-  const notices = { deployment, httpWebhooks: ledgerEnv === 'local' };
-  const programReads = { httpAddresses: ledgerEnv === 'local' };
+  // Read once: an unknown LEDGER_PRIVATE_ADDRESSES refuses the start.
+  const addresses = outgoingAddressRules(env, ledgerEnv);
+  const notices = { deployment, addresses };
+  const programReads = { addresses };
   // A deployment with no signing key makes no checkpoints; a key without its origin refuses the start.
   const checkpoints = checkpointSettings(env);
   configureJournalCheckpoints(checkpoints);
-  const journal = checkpoints?.signing
-    ? { signing: checkpoints.signing, httpAddresses: ledgerEnv === 'local' }
-    : undefined;
+  const journal = checkpoints?.signing ? { signing: checkpoints.signing, addresses } : undefined;
   // The same choice the API makes, so both hold the same packs.
   registerStandardPacks({ examples: examplePacksEnabled(env) });
   // The same folder the API reads, so both hold the same packs.

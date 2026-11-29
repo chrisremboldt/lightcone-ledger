@@ -8,6 +8,7 @@ import {
   WEBHOOK_TIMESTAMP_HEADER,
   type CheckpointSigning,
   type JournalPassResult,
+  type OutgoingAddressRules,
 } from '@ledger/domain';
 import { DomainError, withScope, type Pool } from '@ledger/persistence';
 import { failureReason, NOTICE_RETRY_DELAYS, type OutgoingCall } from './notices.js';
@@ -26,8 +27,8 @@ const CALL_TIMEOUT_MS = 10_000;
 
 export interface JournalWorkerOptions {
   signing: CheckpointSigning;
-  /** Whether an http:// authority or webhook is called: only on a local Ledger. */
-  httpAddresses: boolean;
+  /** Whether an http:// authority or webhook is called, and a webhook on this computer or a private network. */
+  addresses: OutgoingAddressRules;
   /** How the authority is asked; a test replaces it. */
   fetch?: typeof fetch;
   /** How a checkpoint is posted to a webhook; a test replaces it. */
@@ -158,8 +159,8 @@ export function checkpointWebhookBody(checkpoint: Omit<PreparedDelivery, 'attemp
   };
 }
 
-async function postCheckpoint(call: OutgoingCall, httpAllowed: boolean): Promise<void> {
-  const problem = await resolvedAddressProblem(call.url, httpAllowed);
+async function postCheckpoint(call: OutgoingCall, rules: OutgoingAddressRules): Promise<void> {
+  const problem = await resolvedAddressProblem(call.url, rules);
   if (problem) throw new Error(problem);
   const response = await fetch(call.url, {
     method: 'POST',
@@ -245,7 +246,7 @@ export async function sendLeasedCheckpoint(
       reason = 'This Ledger no longer names a time-stamp authority';
     } else {
       const call = await requestTimestamp(authority, prepared.note, {
-        httpAllowed: options.httpAddresses,
+        httpAllowed: options.addresses.http,
         fetch: options.fetch,
       });
       if (call.outcome === 'kept') {
@@ -259,7 +260,7 @@ export async function sendLeasedCheckpoint(
   } else {
     const unsendable = !prepared.webhook
       ? 'The organization’s webhook no longer takes checkpoints'
-      : webhookAddressProblem(prepared.webhook.url, options.httpAddresses);
+      : webhookAddressProblem(prepared.webhook.url, options.addresses);
     if (unsendable) {
       outcome = 'given_up';
       reason = unsendable;
@@ -268,7 +269,7 @@ export async function sendLeasedCheckpoint(
         const { attempts: _attempts, webhook: _webhook, ...checkpoint } = prepared;
         const body = JSON.stringify(checkpointWebhookBody(checkpoint));
         const timestamp = String(Math.floor(Date.now() / 1000));
-        await (options.webhook ?? ((call: OutgoingCall) => postCheckpoint(call, options.httpAddresses)))({
+        await (options.webhook ?? ((call: OutgoingCall) => postCheckpoint(call, options.addresses)))({
           url: prepared.webhook!.url,
           body,
           headers: {

@@ -883,7 +883,9 @@ function FollowForm({
         <p className="records-help">
           {list.httpAllowed
             ? 'https://, or http:// on this local Ledger.'
-            : 'It starts with https://, and is not an address on this computer or a private network.'}
+            : list.privateAllowed
+              ? 'It starts with https://. This Ledger also reads an address on its own server or a private network.'
+              : 'It starts with https://, and is not an address on the Ledger server itself or a private network.'}
         </p>
         <label htmlFor="program-operator-secret">Secret</label>
         <input

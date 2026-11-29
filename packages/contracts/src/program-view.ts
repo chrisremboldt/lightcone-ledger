@@ -310,6 +310,10 @@ export const ProgramOperatorListSchema = Type.Object(
       { description: 'Operators no longer followed, most recently removed first, at most 50.' },
     ),
     httpAllowed: Type.Boolean({ description: 'Whether this Ledger reads an http:// address: only a local one.' }),
+    privateAllowed: Type.Boolean({
+      description:
+        'Whether this Ledger reads an address on its own server or a private network: a local one, or where whoever runs the server allows it.',
+    }),
   },
   Closed,
 );

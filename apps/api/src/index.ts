@@ -173,6 +173,8 @@ import {
   configureNoticeChannels,
   noticeDeployment,
   type CheckpointKeys,
+  outgoingAddressRules,
+  type OutgoingAddressRules,
 } from '@ledger/domain';
 import { sha256 } from '@ledger/integrity';
 import { examplePacksEnabled, packOffered, registerPackFolder, registerStandardPacks } from '@ledger/standard-packs';
@@ -261,6 +263,8 @@ export interface AppOptions {
   metrics?: MetricsRegistry;
   /** The request limit per credential; defaults to the LEDGER_REQUEST_* variables. */
   requestLimit?: RequestLimitSettings;
+  /** What an address Ledger calls may be; defaults to LEDGER_ENV and LEDGER_PRIVATE_ADDRESSES. */
+  outgoingAddresses?: OutgoingAddressRules;
 }
 /** What a credential's bucket is kept under: a digest of the token, or of the account a sign-in token names. */
 function credentialKey(bearer: string, identity: RequestIdentity): string {
@@ -489,6 +493,8 @@ export async function createApp(options: AppOptions = {}) {
   }
   const apiMetrics = options.metrics ? instrumentRequests(app, options.metrics, pool) : undefined;
   const limits = options.requestLimit ?? requestLimitSettings(process.env, env);
+  // Read once: an unknown LEDGER_PRIVATE_ADDRESSES refuses the start.
+  const addresses = options.outgoingAddresses ?? outgoingAddressRules(process.env, env);
   const limiter = limits.enabled ? new RequestLimiter(limits) : undefined;
   // The API starts while its database is still starting or restarting, and answers 503 until it is back.
   app.addHook('onReady', async () =>
@@ -677,8 +683,8 @@ export async function createApp(options: AppOptions = {}) {
   registerIndicatorLevelRoutes(app, { pool, principal, key });
   registerJournalRoutes(app, { pool, principal });
   registerPeopleRoutes(app, { pool, env, principal });
-  registerNoticeRoutes(app, { pool, env, principal });
-  registerProgramViewRoutes(app, { pool, env, principal, key, boundedOperation: boundedPublicRead });
+  registerNoticeRoutes(app, { pool, addresses, principal });
+  registerProgramViewRoutes(app, { pool, addresses, principal, key, boundedOperation: boundedPublicRead });
   registerSafetyReportRoutes(app, { pool, store, principal, key });
   registerFlightPredepartureRoutes(app, { pool, principal, config: flightPredeparture });
   registerSimulationAvoidanceDemoRoutes(app, { pool, principal, config: simulationAvoidanceDemo });

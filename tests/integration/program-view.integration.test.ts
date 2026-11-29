@@ -19,6 +19,9 @@ import { settleOwnedWork } from './worker-queue.js';
 
 const PACK = 'ledger.part107';
 const SECRET = /^ledger-program-[A-Za-z0-9_-]{43}$/;
+const local = { http: true, privateAddresses: true };
+const refusing = { http: false, privateAddresses: false };
+const allowing = { http: false, privateAddresses: true };
 
 /**
  * A program owner follows an operator through a grant, on one deployment: one app serves both organizations, and the
@@ -303,16 +306,31 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('A program owner’s view o
     });
     await expect(pool.query('SELECT secret FROM program_operators LIMIT 1')).rejects.toThrow(/permission denied/);
     // Outside a local Ledger an http:// address, or one on a private network, is refused.
-    expect(await callProgramOperator(address, made.secret, { httpAddresses: false })).toMatchObject({
+    expect(await callProgramOperator(address, made.secret, { addresses: refusing })).toMatchObject({
       outcome: 'failed',
       reason: expect.stringMatching(/https:\/\//),
     });
-    expect(await callProgramOperator('https://10.0.0.7', made.secret, { httpAddresses: false })).toMatchObject({
+    expect(await callProgramOperator('https://10.0.0.7', made.secret, { addresses: refusing })).toMatchObject({
       outcome: 'failed',
-      reason: expect.stringMatching(/private network/),
+      reason: expect.stringMatching(/private network; whoever runs the server/),
+    });
+    // Where whoever runs the server allows private addresses, that one is called; an http:// address still is not.
+    let called = false;
+    const allowed = await callProgramOperator('https://10.0.0.7', made.secret, {
+      addresses: allowing,
+      fetch: (async () => {
+        called = true;
+        return new Response('{}');
+      }) as typeof fetch,
+    });
+    expect(called).toBe(true);
+    expect(JSON.stringify(allowed)).not.toMatch(/private network/);
+    expect(await callProgramOperator(address, made.secret, { addresses: allowing })).toMatchObject({
+      outcome: 'failed',
+      reason: expect.stringMatching(/https:\/\//),
     });
 
-    expect(await readLeasedProgramOperator(workers, await leaseFor(owner, followedId), { httpAddresses: true })).toBe(
+    expect(await readLeasedProgramOperator(workers, await leaseFor(owner, followedId), { addresses: local })).toBe(
       true,
     );
     const after = (await listed()).operators.find((row) => row.id === followedId)!;
@@ -328,7 +346,7 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('A program owner’s view o
     ]);
     // A worker that lost its lease keeps nothing.
     const lost = { ...(await leaseFor(owner, followedId)), generation: '0' };
-    expect(await readLeasedProgramOperator(workers, lost, { httpAddresses: true })).toBe(false);
+    expect(await readLeasedProgramOperator(workers, lost, { addresses: local })).toBe(false);
     // A fresh read falls due now.
     const asked = await call(owner.actor, 'POST', `/v1/program-operators/${followedId}/read`);
     expect(asked.statusCode, asked.body).toBe(202);
@@ -344,7 +362,7 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('A program owner’s view o
   });
 
   it('records a slow, failing, oversized or redirecting operator as a failure in its own words', async () => {
-    const options = { httpAddresses: true, timeoutMs: 500 };
+    const options = { addresses: local, timeoutMs: 500 };
     const outcomes = {
       slow: await callProgramOperator(`${standInAddress}/slow`, made.secret, options),
       big: await callProgramOperator(`${standInAddress}/big`, made.secret, options),
@@ -361,9 +379,7 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('A program owner’s view o
     });
     // Through the worker: the failure is kept, and the row says so with the last answer.
     const failingId = await follow('Alpha Dispatch crews', `${standInAddress}/failing`, made.secret);
-    expect(await readLeasedProgramOperator(workers, await leaseFor(owner, failingId), { httpAddresses: true })).toBe(
-      true,
-    );
+    expect(await readLeasedProgramOperator(workers, await leaseFor(owner, failingId), { addresses: local })).toBe(true);
     const row = (await listed()).operators.find((entry) => entry.id === failingId)!;
     expect(row).toMatchObject({
       state: 'failed',
@@ -421,7 +437,7 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('A program owner’s view o
       "UPDATE program_operator_schedules SET available_at=clock_timestamp()-interval '1 second' WHERE operator_id=$1",
       [followedId],
     );
-    expect(await readLeasedProgramOperator(workers, await leaseFor(owner, followedId), { httpAddresses: true })).toBe(
+    expect(await readLeasedProgramOperator(workers, await leaseFor(owner, followedId), { addresses: local })).toBe(
       true,
     );
     const row = (await listed()).operators.find((entry) => entry.id === followedId)!;

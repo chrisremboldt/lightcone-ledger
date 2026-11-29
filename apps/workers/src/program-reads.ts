@@ -1,5 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { programAddressProblem, programAnswerDocument, programViewUrl } from '@ledger/domain';
+import {
+  programAddressProblem,
+  programAnswerDocument,
+  programViewUrl,
+  type OutgoingAddressRules,
+} from '@ledger/domain';
 import { DomainError, withScope, type Pool } from '@ledger/persistence';
 import { resolvedAddressProblem, type AddressLookup } from './outbound.js';
 import { runLeases, type WorkObserver } from './work-metrics.js';
@@ -17,8 +22,8 @@ export const PROGRAM_READ_MAX_BYTES = 1_048_576;
 export const PROGRAM_READ_INTERVAL_SECONDS = 3600;
 
 export interface ProgramReadOptions {
-  /** Whether an http:// address is read: only on a local Ledger. */
-  httpAddresses: boolean;
+  /** Whether an http:// address is read, and one on this computer or a private network. */
+  addresses: OutgoingAddressRules;
   /** How the call is made; a test replaces it. */
   fetch?: typeof fetch;
   /** How a hostname is resolved before calling; a test replaces it. */
@@ -101,12 +106,12 @@ export function programCallFailure(error: unknown, timeoutMs: number): string {
 export async function callProgramOperator(
   address: string,
   secret: string,
-  options: Pick<ProgramReadOptions, 'httpAddresses' | 'fetch' | 'lookup' | 'timeoutMs' | 'maxBytes'>,
+  options: Pick<ProgramReadOptions, 'addresses' | 'fetch' | 'lookup' | 'timeoutMs' | 'maxBytes'>,
 ): Promise<ProgramCall> {
-  const problem = programAddressProblem(address, options.httpAddresses);
+  const problem = programAddressProblem(address, options.addresses);
   if (problem) return { outcome: 'failed', reason: problem };
   if (!options.fetch || options.lookup) {
-    const resolvedProblem = await resolvedAddressProblem(address, options.httpAddresses, options.lookup);
+    const resolvedProblem = await resolvedAddressProblem(address, options.addresses, options.lookup);
     if (resolvedProblem) return { outcome: 'failed', reason: resolvedProblem };
   }
   const timeoutMs = options.timeoutMs ?? PROGRAM_READ_TIMEOUT_MS;

@@ -1493,11 +1493,16 @@ export {
   recordFieldText,
 } from './month-reports.js';
 export {
+  outgoingAddressRules,
+  privateAddressLiteral,
+  privateHostName,
+  type OutgoingAddressRules,
+} from './outgoing-addresses.js';
+export {
   addProgramOperator,
   askProgramRead,
   listProgramOperatorAnswers,
   listProgramOperators,
-  privateAddressLiteral,
   programAddressProblem,
   programAnswerDocument,
   programOperatorState,
