@@ -66,10 +66,13 @@ async function importFile(area: Locator, recordTypeTitle: string, name: string, 
 const itemOf = (within: Locator | Page, subject: string) =>
   within.locator(`[data-testid="coming-due-item"][data-subject="${subject}"]`);
 
-/** The rules are evaluated by the worker after the import, so the list is read again until it holds the item. */
+/**
+ * The rules are evaluated by the worker after the import, so the list is read again until it holds the item. A page
+ * loaded again is signed out on the seeded stack, so each reading opens the list's address as the person again.
+ */
 async function untilListed(page: Page, subject: string) {
   await expect(async () => {
-    await page.reload();
+    await openAs(page, '/records/due');
     await expect(itemOf(page, subject)).toHaveCount(1, { timeout: 2_000 });
   }).toPass({ timeout: 60_000 });
 }
@@ -88,6 +91,8 @@ test('an aircraft and its propeller set are recorded through the import form', a
 test('the list opens from Records at its own address, with the days and hours left, and narrows by days', async ({
   page,
 }) => {
+  // The worker evaluates the rules after the import; the list is read until it holds the aircraft.
+  test.setTimeout(120_000);
   await openAs(page, '/records');
   const area = recordsArea(page);
   await needsThePack(area);
@@ -130,8 +135,8 @@ test('the list opens from Records at its own address, with the days and hours le
   );
   await expect(itemOf(list, aircraft)).toHaveCount(0);
   await expect(list.getByTestId('coming-due-left-out')).toBeVisible();
-  // The address alone names the filtered list.
-  await page.reload();
+  // The address alone names the filtered list, opened afresh.
+  await openAs(page, '/records/due?days=5');
   await expect(list.getByLabel('Due within days', { exact: true })).toHaveValue('5');
   await expect(itemOf(list, aircraft)).toHaveCount(0);
   await list.getByRole('link', { name: 'Show everything', exact: true }).click();
@@ -148,7 +153,7 @@ test('the list opens from Records at its own address, with the days and hours le
 test('an aircraft’s file lists what comes due on it and on the parts read for it', async ({ page }) => {
   await openAs(page, '/records');
   await needsThePack(recordsArea(page));
-  await page.goto(`/records/aircraft/${aircraft}`);
+  await openAs(page, `/records/aircraft/${aircraft}`);
   const file = page.getByTestId('subject-file');
   const due = file.getByRole('region', { name: 'Coming due on this subject', exact: true });
   await expect(due.getByRole('heading', { level: 3, name: 'Coming due', exact: true })).toBeVisible();
@@ -161,8 +166,7 @@ test('an aircraft’s file lists what comes due on it and on the parts read for 
 
 test('on a phone each item is a block with its labels, and nothing runs past the screen', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  await openAs(page, '/records');
-  await page.goto('/records/due');
+  await openAs(page, '/records/due');
   const list = page.getByTestId('coming-due-page');
   await expect(list.getByRole('heading', { level: 2, name: 'Coming due', exact: true })).toBeVisible();
   const rows = itemOf(list, aircraft);

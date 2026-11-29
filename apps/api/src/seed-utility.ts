@@ -28,6 +28,8 @@ const people: { role: string; name: string; capabilities: Capability[]; keepsOpe
       'input:write',
       'risk:accept:low',
       'risk:accept:medium',
+      // Adopts a pack that states question lists, so an audit of this organization can be run from one.
+      'pack:adopt',
     ],
   },
   {

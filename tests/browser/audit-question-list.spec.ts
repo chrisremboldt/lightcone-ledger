@@ -8,7 +8,8 @@ import { randomUUID } from 'node:crypto';
 //   pnpm pack:build examples/audit-question-list --out .local/packs
 //   set LEDGER_PACKS_DIR to the full path of .local/packs, then start pnpm dev
 //   pnpm ledger packs adopt example-ridge-audits --mode active --from <today> --until <a year on> --reason "Browser test"
-//     with a development token of Fictional Valley Power as LEDGER_TOKEN
+//     with the development token of its safety manager, ledger-dev-utility-safety, as LEDGER_TOKEN: the one person
+//     of the seeded Fictional Valley Power who may adopt a pack
 // Without it, the list is not offered and the test skips.
 const LIST = 'Operations audit question list (an invented example), version 1';
 
@@ -51,10 +52,11 @@ test('an audit is run from the example question list, signed, and printed with w
   await form.getByLabel('What it covered', { exact: true }).fill('The inspection operation, the last six months.');
   await form.getByLabel('What it looked at', { exact: true }).fill('Ten flight records and the battery log.');
   await lists.selectOption({ label: LIST });
+  // A label that wraps its select is matched by the select's name: the label's own text runs on into the options.
   const questions = form.getByTestId('assurance-questions-form');
   await expect(questions.getByRole('heading', { name: 'Before the flight', exact: true })).toBeVisible();
-  await questions.getByLabel('Answer to Q1', { exact: true }).selectOption({ label: 'Looked at, nothing found' });
-  await questions.getByLabel('Answer to Q3', { exact: true }).selectOption({ label: 'Looked at, something found' });
+  await questions.getByRole('combobox', { name: 'Answer to Q1', exact: true }).selectOption({ label: 'Looked at, nothing found' });
+  await questions.getByRole('combobox', { name: 'Answer to Q3', exact: true }).selectOption({ label: 'Looked at, something found' });
   await questions.getByLabel('Note on Q3 (optional)', { exact: true }).fill('Two batteries are not in the log.');
   // Saved part way: four questions have no answer yet.
   await form.getByRole('button', { name: 'Record as a draft', exact: true }).click();
@@ -77,16 +79,16 @@ test('an audit is run from the example question list, signed, and printed with w
   const revise = page.getByRole('form', { name: 'Revise the safety assurance record', exact: true });
   await expect(revise.getByLabel(/^Question list \(optional\)/)).toHaveCount(0);
   const again = revise.getByTestId('assurance-questions-form');
-  await again.getByLabel('Answer to Q2', { exact: true }).selectOption({ label: 'Looked at, nothing found' });
-  await again.getByLabel('Answer to Q4', { exact: true }).selectOption({ label: 'Not looked at' });
+  await again.getByRole('combobox', { name: 'Answer to Q2', exact: true }).selectOption({ label: 'Looked at, nothing found' });
+  await again.getByRole('combobox', { name: 'Answer to Q4', exact: true }).selectOption({ label: 'Not looked at' });
   await again
     .getByLabel('Note on Q4 (optional)', { exact: true })
     .fill('The inspection records were at the other site.');
-  await again.getByLabel('Answer to Q5', { exact: true }).selectOption({ label: 'Looked at, nothing found' });
-  await again.getByLabel('Answer to Q6', { exact: true }).selectOption({ label: 'Does not apply here' });
+  await again.getByRole('combobox', { name: 'Answer to Q5', exact: true }).selectOption({ label: 'Looked at, nothing found' });
+  await again.getByRole('combobox', { name: 'Answer to Q6', exact: true }).selectOption({ label: 'Does not apply here' });
   await again.getByRole('button', { name: 'Add a finding from Q3', exact: true }).click();
   await revise.getByLabel('Finding F1', { exact: true }).fill('Two batteries in use are not in the battery log.');
-  await expect(revise.getByLabel('Question finding F1 came from (optional)', { exact: true })).toHaveValue('Q3');
+  await expect(revise.getByRole('combobox', { name: 'Question finding F1 came from (optional)', exact: true })).toHaveValue('Q3');
   await revise.getByRole('button', { name: 'Record the new version', exact: true }).click();
   await expect(answers.getByTestId('assurance-questions-waiting')).toHaveCount(0);
   await expect(answers.getByTestId('assurance-question-Q3')).toContainText('finding F1');
@@ -100,7 +102,7 @@ test('an audit is run from the example question list, signed, and printed with w
   await openAs(page, 'executive');
   await page.getByRole('button', { name: /^Safety assurance/ }).click();
   await page
-    .getByRole('region', { name: 'Safety assurance records', exact: true })
+    .getByLabel('Safety assurance records', { exact: true })
     .getByRole('button', { name: new RegExp(title) })
     .click();
   await page.getByRole('button', { name: 'Review and sign', exact: true }).click();
