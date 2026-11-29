@@ -708,6 +708,11 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')(
       const asService = await call(service.token, 'GET', '/v1/reports/safety-reports');
       expect(asService.statusCode, asService.body).toBe(403);
       expect((await reads()).length).toBe(keptBefore);
+      // Nor does the Safety home tell a service how many reports wait: only a person reads safety reports.
+      expect((await read<SmsHomeResponse>(service.token, '/v1/sms/home')).attention.reportsToClassify).toEqual({
+        readable: false,
+        capability: 'sms:report:read',
+      });
       expect((await call(administrator, 'GET', '/v1/reports/safety-reports?from=2026-01')).statusCode).toBe(400);
       expect(
         (await call(administrator, 'GET', '/v1/reports/safety-reports?from=2020-01&until=2026-01')).json().error.code,

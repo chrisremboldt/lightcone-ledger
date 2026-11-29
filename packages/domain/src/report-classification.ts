@@ -423,11 +423,13 @@ export async function reportClassifications(
 }
 
 /**
- * The Safety home's part: how many reports no classification marks, to a reader of reports; to anyone else, that the
- * part is not theirs to read. It reads only that a classification record names something, never what.
+ * The Safety home's part: how many reports no classification marks, to a person who reads reports; to anyone else, a
+ * service that holds the capability included, that the part is not theirs to read. It reads only that a classification record names something, never what.
  */
 export async function reportsToClassify(client: PoolClient, principal: AuthContext): Promise<ReportsToClassify> {
-  if (!principal.capabilities.includes(READ_REPORTS)) return { readable: false, capability: READ_REPORTS };
+  // Only a person reads safety reports: a service that holds the capability is told no number either.
+  if (!principal.capabilities.includes(READ_REPORTS) || principal.kind !== 'human')
+    return { readable: false, capability: READ_REPORTS };
   const form = await adoptedReportForm(client, principal.tenantId);
   const counted = await client.query<{ unclassified: number }>(
     `SELECT count(*)::int AS unclassified FROM sms_records r WHERE r.tenant_id=$1 AND r.kind='report'
