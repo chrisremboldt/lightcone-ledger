@@ -174,6 +174,8 @@ test('a safety manager searches, filters and orders the hazard register, and fin
   await report.getByLabel('Short title', { exact: true }).fill(`${word} crew saw a drone near the crusher`);
   await report.getByLabel('What was reported', { exact: true }).fill('A fictional account of what was seen.');
   await report.getByRole('button', { name: 'Record report', exact: true }).click();
+  // The report's own page opens once it is recorded: going back to the list before it has would be undone by it.
+  await expect(page.getByTestId('sms-record').getByRole('heading', { name: /^Safety report recorded / })).toBeVisible();
   await page
     .getByRole('button', { name: /^Safety reports/ })
     .first()
