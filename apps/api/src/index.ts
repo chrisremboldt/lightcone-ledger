@@ -180,6 +180,9 @@ import {
   createExport as issueExport,
   getExport,
   getExportObject,
+  getExportProof,
+  getSubjectExportProof,
+  FLIGHT_FORMATS,
   createSubjectExport,
   getSubjectExport,
   getSubjectExportObject,
@@ -1571,8 +1574,8 @@ export async function createApp(options: AppOptions = {}) {
     read(request, 'evidence:read', async (client, who) => {
       const rows = (
         await client.query<{ format: ExportRecord['format']; metadata: Omit<ExportRecord, 'format'> }>(
-          "SELECT format,metadata FROM export_records WHERE format IN ('ledger.decision-evidence.1','ledger.flight-evidence.2') AND ($1::text IS NULL OR decision_id=$1) AND ($2::text IS NULL OR flight_id=$2) ORDER BY issued_at DESC,id DESC LIMIT 21",
-          [request.query.decisionId ?? null, request.query.flightId ?? null],
+          'SELECT format,metadata FROM export_records WHERE format=ANY($3::text[]) AND ($1::text IS NULL OR decision_id=$1) AND ($2::text IS NULL OR flight_id=$2) ORDER BY issued_at DESC,id DESC LIMIT 21',
+          [request.query.decisionId ?? null, request.query.flightId ?? null, FLIGHT_FORMATS],
         )
       ).rows;
       return {
@@ -1589,6 +1592,21 @@ export async function createApp(options: AppOptions = {}) {
       meta: await responseMeta(client, request.id, who),
     })),
   );
+  app.get<{ Params: { id: string } }>('/v1/exports/:id/journal-proof', async (request, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
+    return boundedExport(() =>
+      withScope(
+        pool,
+        principal(request),
+        async (client, who) => ({
+          ...(await getExportProof(client, who, request.params.id, store)),
+          requestId: request.id,
+        }),
+        'evidence:read',
+        true,
+      ),
+    );
+  });
   app.get<{ Params: { id: string } }>('/v1/exports/:id/content', async (request, reply) =>
     boundedExport(async () => {
       const { record, bytes } = await withScope(
@@ -1685,6 +1703,21 @@ export async function createApp(options: AppOptions = {}) {
       meta: { ...(await getOrganizationDecisions(client, who, true)).meta, requestId: request.id },
     })),
   );
+  app.get<{ Params: { id: string } }>('/v1/subject-exports/:id/journal-proof', async (request, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
+    return boundedExport(() =>
+      withScope(
+        pool,
+        principal(request),
+        async (client, who) => ({
+          ...(await getSubjectExportProof(client, who, request.params.id, store)),
+          requestId: request.id,
+        }),
+        'evidence:read',
+        true,
+      ),
+    );
+  });
   app.get<{ Params: { id: string } }>('/v1/subject-exports/:id/content', async (request, reply) =>
     boundedExport(async () => {
       const { record, bytes } = await withScope(

@@ -247,6 +247,39 @@ describe('checking a journal against checkpoints kept outside the deployment', (
       honest.append(entry.stream, 'toy.entry', JSON.parse(entry.envelope).payload, entry.received);
     honest.append('stream-a', 'toy.entry', { backdated: false }, day(6));
     expect(check(database(honest, stored)).status).toBe(0);
+    // The backdated entry left out of the tree altogether: older than the newest checkpoint, and never counted.
+    const uncounted = (database(later, stored) as any[]).filter(
+      (line) => !(line.kind === 'leaf' && line.index === '20'),
+    );
+    expect(check(uncounted)).toMatchObject({
+      status: 1,
+      result: {
+        code: 'journal_uncounted',
+        message: 'A journal entry older than the newest checkpoint was never counted into the tree',
+        firstDisagreement: { stream: 'name-of:stream-a', sequence: '11' },
+      },
+    });
+    // The same for the entry that states the time it was added: newer than every checkpoint, it only waits its turn.
+    const waiting = (database(honest, stored) as any[]).filter(
+      (line) => !(line.kind === 'leaf' && line.index === '20'),
+    );
+    expect(check(waiting).status).toBe(0);
+    // A kept file named as the client saves a checkpoint that is no signed checkpoint is named, not passed over.
+    writeFileSync(
+      join(folder, 'checkpoint-000000000009-20261109T100000Z.json'),
+      'three lines\nthat are not\na checkpoint\n',
+    );
+    try {
+      expect(check(database(journal, stored))).toMatchObject({
+        status: 1,
+        result: {
+          code: 'checkpoint_format',
+          message: expect.stringMatching(/checkpoint-000000000009-20261109T100000Z\.json is not a signed checkpoint/),
+        },
+      });
+    } finally {
+      rmSync(join(folder, 'checkpoint-000000000009-20261109T100000Z.json'));
+    }
   });
 
   test('a checkpoint another key signed, kept or stored, is not one to check against', () => {

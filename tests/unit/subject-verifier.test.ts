@@ -29,6 +29,8 @@ import {
 } from '../../packages/integrity/src/index.js';
 import { interpretEvidenceCut } from '../../packages/evidence/src/evidence-cut.mjs';
 import { verifyBundle } from '../../tools/verifier/index.mjs';
+import { NO_PROOF_NOT_CHECKED } from '../../tools/verifier/checkpoint.mjs';
+import { toyExportProof, toySigner } from './journal-proof-fixture.js';
 import { MISSION_RELEASE_LIMITATION } from '../../tools/verifier/mission-release.mjs';
 import { appendMissionHistory } from './mission-history-fixture.js';
 import { appendMissionReleaseHistory, missionReleaseHistoryEffect } from './mission-release-history-fixture.js';
@@ -249,9 +251,9 @@ async function fixture(
     canonicalization: INTEGRITY_VERSION,
   };
   const bundle: SubjectEvidenceBundle = {
-    format: 'ledger.subject-evidence.2',
+    format: 'ledger.subject-evidence.3',
     manifest: {
-      format: 'ledger.subject-evidence.2',
+      format: 'ledger.subject-evidence.3',
       exportId: 'export-one',
       tenantId,
       scope: 'whole_tenant_prefixes',
@@ -281,6 +283,7 @@ async function fixture(
       sectionDigests: {},
       interpretationDigests: { rendered: '', accepted: '', issuance: '' },
       limitations: [],
+      checkpoint: { state: 'none', statement: 'No checkpoint: this deployment has no signing key.' },
     },
     manifestDigest: '',
     streams: [
@@ -608,7 +611,7 @@ describe('subject evidence acceptance and retained-basis verification', () => {
     addFormats(ajv);
     const validate = ajv.compile(SubjectEvidenceBundleSchema);
     expect(validate(bundle), JSON.stringify(validate.errors)).toBe(true);
-    expect(verify(bundle)).toMatchObject({ status: 'verified', format: 'ledger.subject-evidence.2', subject });
+    expect(verify(bundle)).toMatchObject({ status: 'verified', format: 'ledger.subject-evidence.3', subject });
     const directory = mkdtempSync(join(tmpdir(), 'ledger-subject-verifier-'));
     try {
       cpSync(new URL('../../tools/verifier/', import.meta.url), join(directory, 'verifier'), { recursive: true });
@@ -753,5 +756,87 @@ describe('subject evidence acceptance and retained-basis verification', () => {
     foreign.manifest.subject = { kind: 'organization', id: 'organization:another-tenant' };
     seal(foreign);
     expect(failure(foreign)).toBe('subject_scope');
+  });
+});
+
+describe('an organization review bundle checked with the journal proof issued beside it', () => {
+  const code = (run: () => unknown) => {
+    try {
+      run();
+    } catch (error) {
+      return (error as { issues: { code: string }[] }).issues[0]!.code;
+    }
+    throw new Error('The check passed');
+  };
+  const digest = (bundle: { manifestDigest: string }) => ({ expectedManifestDigest: bundle.manifestDigest });
+
+  it('says where checkpoints stood, and shows its issue and every stream head under a signed checkpoint', async () => {
+    const bundle = await fixture();
+    const alone = verifyBundle(bundle, digest(bundle));
+    expect(alone.checkpoint).toEqual({
+      status: 'not_given',
+      statement: 'No checkpoint: this deployment has no signing key.',
+    });
+    expect(alone.limitations).toContain(NO_PROOF_NOT_CHECKED);
+    const { proof, keys } = toyExportProof(bundle);
+    const result = verifyBundle(bundle, { ...digest(bundle), journal: { proof, keys } });
+    expect(result).toMatchObject({
+      status: 'verified',
+      format: 'ledger.subject-evidence.3',
+      checkpoint: {
+        status: 'verified',
+        issue: 'under_checkpoint',
+        positions: { stated: bundle.streams.length, proved: bundle.streams.length },
+        signedTimeIs: expect.stringMatching(/the deployment’s own statement.*not a witness/),
+      },
+    });
+    expect(result.limitations).not.toContain(NO_PROOF_NOT_CHECKED);
+    // Without the public key the paths lead to the head, and nothing shows who signed it.
+    expect(verifyBundle(bundle, { ...digest(bundle), journal: { proof, keys: [] } }).checkpoint.status).toBe(
+      'unsigned',
+    );
+  });
+
+  it('fails a proof under another key, of another file, or that leaves a stream head out', async () => {
+    const bundle = await fixture();
+    const { proof, keys } = toyExportProof(bundle);
+    const check = (journal: object) => code(() => verifyBundle(bundle, { ...digest(bundle), journal }));
+    expect(check({ proof, keys: [toySigner().publicKey] })).toBe('checkpoint_key');
+    // The issue entry names the digest of the file as it was issued: a proof of a file since changed does not fit.
+    const other = toyExportProof(bundle, { manifestDigest: 'a'.repeat(64) });
+    expect(check({ proof: { ...other.proof, export: proof.export }, keys: other.keys })).toBe('checkpoint_issue');
+    expect(check({ proof: { ...proof, export: { ...proof.export, manifestDigest: 'b'.repeat(64) } }, keys })).toBe(
+      'checkpoint_issue',
+    );
+    expect(check({ proof: { ...proof, issue: null }, keys })).toBe('checkpoint_issue');
+    expect(check({ proof: { ...proof, positions: proof.positions.slice(1) }, keys })).toBe('checkpoint_position');
+    const moved = { ...proof.positions[0]!, inclusion: [...proof.positions[0]!.inclusion].reverse() };
+    expect(check({ proof: { ...proof, positions: [moved, ...proof.positions.slice(1)] }, keys })).toBe(
+      'checkpoint_position',
+    );
+  });
+
+  it('refuses a bundle of the earlier format name, naming the verifier that reads it', async () => {
+    const earlier = (await fixture()) as unknown as {
+      format: string;
+      manifest: { format: string };
+      manifestDigest: string;
+    };
+    earlier.format = earlier.manifest.format = 'ledger.subject-evidence.2';
+    earlier.manifestDigest = canonicalDigest(earlier.manifest);
+    expect(() => verifyBundle(earlier, digest(earlier))).toThrow(/made by an earlier release.*that release’s verifier/);
+  });
+
+  it('requires the statement about checkpoints, in its own words', async () => {
+    for (const change of [
+      (manifest: Record<string, unknown>) => delete manifest.checkpoint,
+      (manifest: Record<string, unknown>) => (manifest.checkpoint = { state: 'none', statement: 'Signed.' }),
+      (manifest: Record<string, unknown>) => (manifest.checkpoint = { state: 'proof_follows' }),
+    ]) {
+      const bundle = await fixture();
+      change(bundle.manifest as unknown as Record<string, unknown>);
+      bundle.manifestDigest = canonicalDigest(bundle.manifest);
+      expect(['section_shape', 'checkpoint_statement']).toContain(code(() => verifyBundle(bundle, digest(bundle))));
+    }
   });
 });

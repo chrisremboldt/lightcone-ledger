@@ -196,20 +196,20 @@ function checkContract(value: unknown, plan: ReviewPlan): void {
     'manifestDigest',
   ]);
   if (
-    !hasLiteral(record, 'format', 'ledger.subject-evidence.2') ||
+    !hasLiteral(record, 'format', 'ledger.subject-evidence.3') ||
     !hasLiteral(record, 'scope', 'whole_tenant_prefixes') ||
     !hasLiteral(property(record, 'subject'), 'kind', 'organization')
   )
-    pending(code, 'Served subject export record is not the supported v2 organization format');
+    pending(code, 'Served subject export record is not the supported organization format');
   operation('/v1/subject-exports/{id}', 'get');
   const bundle = responseSchema(operation('/v1/subject-exports/{id}/content', 'get'), '200');
   required(bundle, ['format', 'manifest', 'manifestDigest', 'decision', 'actor', 'adoption', 'ruleSources', 'cuts']);
   if (
-    !hasLiteral(bundle, 'format', 'ledger.subject-evidence.2') ||
+    !hasLiteral(bundle, 'format', 'ledger.subject-evidence.3') ||
     !hasLiteral(property(bundle, 'manifest'), 'scope', 'whole_tenant_prefixes') ||
     !hasLiteral(property(property(bundle, 'manifest'), 'subject'), 'kind', 'organization')
   )
-    pending(code, 'Served subject download is not the supported v2 organization format');
+    pending(code, 'Served subject download is not the supported organization format');
 }
 
 export async function checkReviewAuthority(plan: ReviewPlan, api: ReviewReader): Promise<Principal> {

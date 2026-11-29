@@ -1400,9 +1400,12 @@ export interface SmsWithheldItem {
   byteLength?: number;
   reason: string;
 }
+/** The safety export Ledger issues; a record of the earlier name stays readable and downloadable. */
+export const SMS_EXPORT_FORMAT = 'ledger.sms-export.2';
+export const SMS_EXPORT_EARLIER_FORMATS = ['ledger.sms-export.1'] as const;
 export interface SmsExportRecord {
   id: string;
-  format: 'ledger.sms-export.1';
+  format: typeof SMS_EXPORT_FORMAT | (typeof SMS_EXPORT_EARLIER_FORMATS)[number];
   recordId: string | null;
   issuedBy: string;
   issuedAt: string;
@@ -1695,7 +1698,7 @@ export const SmsSigningPreviewResponseSchema = strict(
 export const SmsExportResponseSchema = strict({
   export: strict({
     id: Id,
-    format: Type.Literal('ledger.sms-export.1'),
+    format: literals([SMS_EXPORT_FORMAT, ...SMS_EXPORT_EARLIER_FORMATS]),
     recordId: Type.Union([Id, Type.Null()]),
     issuedBy: Id,
     issuedAt: Time,

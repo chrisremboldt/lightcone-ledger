@@ -203,6 +203,30 @@ describe('a finding packet checked with the journal proof issued beside it', () 
     expect(check({ ...value, keys: [other.publicKey, value.signer.publicKey] }).status).toBe('verified');
   });
 
+  test('a file that is not a journal proof, or whose checkpoint is not a signed note', () => {
+    const value = issued();
+    expect(
+      failure(() => check({ ...value, proof: { ...value.proof, format: 'ledger.journal-proof.0' } as never })),
+    ).toMatchObject({
+      code: 'checkpoint_format',
+      path: '$',
+    });
+    const unsigned = value.proof.checkpoint.note.slice(0, value.proof.checkpoint.note.lastIndexOf('\n\n') + 1);
+    for (const note of ['not a checkpoint', unsigned, `${value.proof.checkpoint.note}x`])
+      expect(
+        failure(() => check({ ...value, proof: { ...value.proof, checkpoint: { ...value.proof.checkpoint, note } } })),
+        note,
+      ).toMatchObject({ code: 'checkpoint_format', path: '$.checkpoint.note' });
+    // An audit path that is not hashes, and a leaf index that is not a count.
+    const first = value.proof.positions[0]!;
+    const position = (change: object) => ({
+      ...value.proof,
+      positions: [{ ...first, ...change }, ...value.proof.positions.slice(1)],
+    });
+    expect(failure(() => check({ ...value, proof: position({ inclusion: ['AAAA'] }) })).code).toBe('checkpoint_format');
+    expect(failure(() => check({ ...value, proof: position({ leafIndex: '-1' }) })).code).toBe('checkpoint_format');
+  });
+
   test('a proof for the wrong position', () => {
     const value = issued();
     const swap = (change: (proof: JournalProof) => void) => {

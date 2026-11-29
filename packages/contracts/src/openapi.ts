@@ -44,8 +44,10 @@ import {
   JournalConsistencyQuerySchema,
   JournalConsistencyResponseSchema,
   JournalKeysResponseSchema,
+  CheckpointStatementSchema,
   JournalProofResponseSchema,
 } from './journal-checkpoints.js';
+import { FLIGHT_EVIDENCE_EARLIER_FORMATS, FLIGHT_EVIDENCE_FORMAT } from './flight-evidence.js';
 import { AcceptedAreaControlParamsSchema, AcceptedAreaControlResponseSchema } from './area-controls.js';
 import {
   FlightPredepartureConfigSchema,
@@ -681,7 +683,7 @@ export const DecisionEvidenceBundleSchema = Type.Object({
   interpreter: O,
   interpretations: Type.Object({ rendered: O, accepted: O, issuance: O }),
 });
-const FlightEvidenceFormatSchema = Type.Literal('ledger.flight-evidence.2');
+const FlightEvidenceFormatSchema = Type.Literal(FLIGHT_EVIDENCE_FORMAT);
 const FlightEvidenceSubjectSchema = Type.Object(
   { kind: Type.Literal('flight'), id: S },
   { additionalProperties: false },
@@ -728,6 +730,7 @@ export const FlightEvidenceBundleSchema = Type.Object(
         ),
         interpretationDigests: Type.Object({ rendered: S, accepted: S, issuance: S }),
         limitations: Type.Array(S),
+        checkpoint: CheckpointStatementSchema,
       },
       { additionalProperties: false },
     ),
@@ -1921,7 +1924,7 @@ export const openApiDocument = {
         operationId: 'smsExportContent',
         security: [{ bearerAuth: [] }],
         parameters: [identifier('id')],
-        description: 'The ledger.sms-export.1 bundle. Verify it offline with tools/verifier/sms-cli.mjs.',
+        description: 'The ledger.sms-export.2 bundle. Verify it offline with tools/verifier/sms-cli.mjs.',
         responses: {
           200: {
             description: 'Canonical JSON bundle',
@@ -2036,6 +2039,21 @@ export const openApiDocument = {
         ...operation('getFindingPacketJournalProof', JournalProofResponseSchema, 200, undefined, [identifier('id')]),
       },
     },
+    '/v1/exports/{id}/journal-proof': {
+      get: {
+        ...operation('getExportJournalProof', JournalProofResponseSchema, 200, undefined, [identifier('id')]),
+      },
+    },
+    '/v1/subject-exports/{id}/journal-proof': {
+      get: {
+        ...operation('getSubjectExportJournalProof', JournalProofResponseSchema, 200, undefined, [identifier('id')]),
+      },
+    },
+    '/v1/sms/exports/{id}/journal-proof': {
+      get: {
+        ...operation('getSmsExportJournalProof', JournalProofResponseSchema, 200, undefined, [identifier('id')]),
+      },
+    },
     '/v1/record-productions/{id}/journal-proof': {
       get: {
         ...operation('getRecordProductionJournalProof', JournalProofResponseSchema, 200, undefined, [identifier('id')]),
@@ -2113,12 +2131,12 @@ export const openApiDocument = {
           200: {
             ...response(
               Type.Union([DecisionEvidenceBundleSchema, FlightEvidenceBundleSchema]),
-              'Immutable complete JSON bundle bytes. The explicit format selects verification; stored v1 bundles stay unchanged. X-Content-SHA256 hashes these bytes and X-Manifest-SHA256 is the canonical manifest anchor.',
+              'Immutable complete JSON bundle bytes. The explicit format selects verification; bundles stored under an earlier format name stay unchanged and are checked with the verifier of the release that made them. X-Content-SHA256 hashes these bytes and X-Manifest-SHA256 is the canonical manifest anchor.',
             ),
             headers: {
               'X-Evidence-Format': {
                 description: 'The format of the retained bytes, including legacy downloads.',
-                schema: { type: 'string', enum: ['ledger.decision-evidence.1', 'ledger.flight-evidence.2'] },
+                schema: { type: 'string', enum: [...FLIGHT_EVIDENCE_EARLIER_FORMATS, FLIGHT_EVIDENCE_FORMAT] },
               },
             },
           },

@@ -1154,12 +1154,12 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('PostgreSQL reported comman
       {
         path: '/v1/exports',
         request: { flightId, decisionId: ownDecision, scope: 'whole_tenant_prefixes' },
-        format: 'ledger.flight-evidence.2',
+        format: 'ledger.flight-evidence.3',
       },
       {
         path: '/v1/exports',
         request: { flightId: unrelatedId, decisionId: otherDecision, scope: 'whole_tenant_prefixes' },
-        format: 'ledger.flight-evidence.2',
+        format: 'ledger.flight-evidence.3',
       },
       {
         path: '/v1/subject-exports',
@@ -1168,7 +1168,7 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('PostgreSQL reported comman
           decisionId: review.json().command.id,
           scope: 'whole_tenant_prefixes',
         },
-        format: 'ledger.subject-evidence.2',
+        format: 'ledger.subject-evidence.3',
       },
     ]) {
       const issued = await call(f, 'POST', target.path, target.request);

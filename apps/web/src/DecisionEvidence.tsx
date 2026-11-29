@@ -1,3 +1,4 @@
+import { JournalProofLine } from './JournalCheckpoints.js';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ApiError, LedgerClient } from '@ledger/contracts/client';
 import type { DecisionRecord, EvidenceCutSummary, ExportRecord, Principal } from '@ledger/contracts';
@@ -228,6 +229,12 @@ export function DecisionEvidence({ active: visible, client, decision, flightId, 
                 <p className="export-caption">
                   The latest 20 records are listed. The selected record remains retained.
                 </p>
+              )}
+              {record.format === 'ledger.flight-evidence.3' && (
+                <JournalProofLine
+                  read={() => client.exportJournalProof(record.id)}
+                  filename={`ledger-decision-evidence-${record.id}.journal-proof.json`}
+                />
               )}
               <dl className="inspection-facts export-facts">
                 <div>

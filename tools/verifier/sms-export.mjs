@@ -1,6 +1,7 @@
 import { BundleVerificationError, canonicalDigest, decodeBase64, requireValue, sha256 } from './integrity.mjs';
+import { checkpointStatementProblem, NO_PROOF_NOT_CHECKED, verifyJournalProof } from './checkpoint.mjs';
 
-export const SMS_EXPORT_FORMAT = 'ledger.sms-export.1';
+export const SMS_EXPORT_FORMAT = 'ledger.sms-export.2';
 const SECTIONS = ['records', 'decisions', 'signatures', 'artifacts', 'withheld', 'people'];
 const CLASSES = new Set(['ordinary', 'safety_report', 'restricted_asset_information']);
 const DIGEST = /^[a-f0-9]{64}$/;
@@ -30,6 +31,12 @@ function unique(items, key, path) {
 
 function verifyManifest(bundle, expectedManifestDigest) {
   requireValue(isObject(bundle), 'bundle_type', '$', 'Bundle must be a JSON object');
+  requireValue(
+    bundle.format !== 'ledger.sms-export.1',
+    'unsupported_format',
+    '$.format',
+    'This export was made by an earlier release of Ledger; check it with that release’s verifier',
+  );
   requireValue(bundle.format === SMS_EXPORT_FORMAT, 'unsupported_format', '$.format', 'Not an SMS export bundle');
   const manifest = bundle.manifest;
   requireValue(isObject(manifest), 'manifest_type', '$.manifest', 'Manifest must be an object');
@@ -45,6 +52,8 @@ function verifyManifest(bundle, expectedManifestDigest) {
     '$.manifestDigest',
     'Manifest digest does not match the manifest',
   );
+  const problem = checkpointStatementProblem(manifest.checkpoint);
+  requireValue(!problem, 'checkpoint_statement', '$.manifest.checkpoint', problem);
   if (expectedManifestDigest !== undefined)
     requireValue(
       bundle.manifestDigest === expectedManifestDigest,
@@ -308,14 +317,38 @@ function verifyAcknowledgements(bundle, decisions) {
   });
 }
 
-/** Verifies an SMS export offline. Record bodies are opaque; signatures and withholding are checked here. */
+/**
+ * Verifies an SMS export offline. Record bodies are opaque; signatures and withholding are checked here.
+ *
+ * The result is `verified` when the manifest matches options.expectedManifestDigest, the digest kept at export, or
+ * when options.journal ({ proof, keys, kept }), the proof issued beside the export, verifies under a public key and
+ * its issue entry names the manifest's digest. Otherwise the file agrees with itself: `internally_consistent`.
+ */
 export function verifySmsExport(bundle, options = {}) {
   const manifest = verifyManifest(bundle, options.expectedManifestDigest);
   const { versions, attachments, withheld } = verifyRecords(bundle);
   const { decisions, signatures } = verifySignatures(bundle, versions, attachments);
   verifyAcknowledgements(bundle, decisions);
+  // The export states no journal position: the entry that records its issue is all a checkpoint covers.
+  const checkpoint =
+    options.journal?.proof !== undefined
+      ? verifyJournalProof(
+          options.journal.proof,
+          { tenantId: manifest.tenantId, manifestDigest: bundle.manifestDigest, issueRequired: true, positions: [] },
+          { keys: options.journal.keys ?? [], kept: options.journal.kept ?? [] },
+        )
+      : undefined;
+  const anchored = options.expectedManifestDigest !== undefined;
+  const signed = checkpoint?.status === 'verified';
   return {
-    status: options.expectedManifestDigest ? 'verified' : 'internally_consistent',
+    status: anchored || signed ? 'verified' : 'internally_consistent',
+    authenticity: anchored
+      ? 'The manifest matches the digest kept apart from the file.'
+      : signed
+        ? 'The manifest’s digest is named by the journal entry that records the export’s issue, under a checkpoint signed by a key you gave.'
+        : 'Not checked: only the file’s own consistency was checked, not that it is the export that was issued. Pass the manifest digest kept at export, or the journal proof and the deployment’s public key.',
+    checkpoint: checkpoint ?? { status: 'not_given', statement: manifest.checkpoint.statement },
+    notChecked: checkpoint ? checkpoint.notChecked : [NO_PROOF_NOT_CHECKED],
     format: SMS_EXPORT_FORMAT,
     exportId: manifest.exportId,
     tenantId: manifest.tenantId,

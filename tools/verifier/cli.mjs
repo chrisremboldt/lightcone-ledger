@@ -4,11 +4,12 @@ import { join } from 'node:path';
 import { TextDecoder } from 'node:util';
 import { verifyBundle, parseStrictJson, BundleVerificationError } from './index.mjs';
 import { canonicalize, sha256 } from './integrity.mjs';
+import { JOURNAL_USAGE, takeJournalOptions, writeTimestamps } from './journal-options.mjs';
 
-const args = process.argv.slice(2);
-if (args.includes('--help')) {
+const all = process.argv.slice(2);
+if (all.includes('--help')) {
   console.log(
-    'Usage: node tools/verifier/cli.mjs BUNDLE.json --expected-manifest-sha256 DIGEST [--rebuild-dir EMPTY_DIRECTORY]',
+    `Usage: node tools/verifier/cli.mjs BUNDLE.json --expected-manifest-sha256 DIGEST [--rebuild-dir EMPTY_DIRECTORY] ${JOURNAL_USAGE}`,
   );
   process.exit(0);
 }
@@ -16,6 +17,7 @@ let file;
 let expectedManifestDigest;
 let rebuildDirectory;
 try {
+  const { rest: args, journal, writeDirectory } = await takeJournalOptions(all);
   const supplied = new Set();
   for (let index = 0; index < args.length; index++) {
     if (args[index] === '--expected-manifest-sha256' || args[index] === '--rebuild-dir') {
@@ -42,7 +44,11 @@ try {
   } catch {
     throw new BundleVerificationError('utf8_encoding', '$', 'Bundle is not valid UTF-8 JSON');
   }
-  const verified = verifyBundle(parseStrictJson(source), { expectedManifestDigest });
+  const verified = verifyBundle(parseStrictJson(source), {
+    expectedManifestDigest,
+    ...(journal.proof !== undefined ? { journal } : {}),
+  });
+  const timestampFiles = writeDirectory ? await writeTimestamps(writeDirectory, journal.proof) : undefined;
   const rebuiltFiles = [];
   if (rebuildDirectory && verified.status === 'verified') {
     await mkdir(rebuildDirectory, { recursive: true, mode: 0o700 });
@@ -75,7 +81,14 @@ try {
         : { status: result.status, limitations: result.limitations },
     ]),
   );
-  console.log(JSON.stringify({ ...verified, replays, ...(rebuiltFiles.length ? { rebuiltFiles } : {}) }));
+  console.log(
+    JSON.stringify({
+      ...verified,
+      replays,
+      ...(rebuiltFiles.length ? { rebuiltFiles } : {}),
+      ...(timestampFiles ? { timestampFiles } : {}),
+    }),
+  );
   process.exitCode = verified.status === 'verified' ? 0 : 2;
 } catch (error) {
   console.log(

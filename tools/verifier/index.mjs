@@ -24,6 +24,7 @@ import {
   sequence,
   sha256,
 } from './integrity.mjs';
+import { checkpointStatementProblem, NO_PROOF_NOT_CHECKED, verifyJournalProof } from './checkpoint.mjs';
 export { BundleVerificationError, parseStrictJson } from './integrity.mjs';
 
 const FORMAT = 'ledger.decision-evidence.1';
@@ -201,12 +202,26 @@ export function verifySubjectBundle(bundle, options = {}) {
   return verifyBundle(bundle, options);
 }
 
-export function verifyBundle(bundle, { expectedManifestDigest } = {}) {
+/**
+ * Verifies a flight evidence bundle or an organization review bundle against the manifest digest kept apart from it.
+ * With options.journal ({ proof, keys, kept }), the proof issued beside the bundle, it also checks that the entry
+ * that records the bundle's issue, which names this manifest's digest, and the head of every stream the bundle
+ * carries are under a signed checkpoint. A retained ledger.decision-evidence.1 bundle states nothing about
+ * checkpoints and takes no proof.
+ */
+export function verifyBundle(bundle, { expectedManifestDigest, journal } = {}) {
   requireValue(
     typeof expectedManifestDigest === 'string' && /^[a-fA-F0-9]{64}$/.test(expectedManifestDigest),
     'anchor_required',
     '$.manifest',
     'An independently retained expected manifest SHA-256 digest is required',
+  );
+  // One version of each shape: a bundle under a name this release replaced is checked with the release that made it.
+  requireValue(
+    !['ledger.flight-evidence.2', 'ledger.subject-evidence.2'].includes(bundle?.format),
+    'bundle_format',
+    '$.format',
+    'This bundle was made by an earlier release of Ledger; check it with that release’s verifier',
   );
   const subjectFormat = bundle?.format === SUBJECT_FORMAT;
   const flightFormat = bundle?.format === FLIGHT_FORMAT;
@@ -236,6 +251,7 @@ export function verifyBundle(bundle, { expectedManifestDigest } = {}) {
       'sectionDigests',
       'interpretationDigests',
       'limitations',
+      ...(subjectFormat || flightFormat ? ['checkpoint'] : []),
     ],
     '$.manifest',
   );
@@ -258,6 +274,17 @@ export function verifyBundle(bundle, { expectedManifestDigest } = {}) {
     'manifest_scope',
     '$.manifest',
     'Manifest format or tenant-prefix scope is unsupported',
+  );
+  const stated = subjectFormat || flightFormat;
+  if (stated) {
+    const problem = checkpointStatementProblem(manifest.checkpoint);
+    requireValue(!problem, 'checkpoint_statement', '$.manifest.checkpoint', problem);
+  }
+  requireValue(
+    stated || journal?.proof === undefined,
+    'checkpoint_statement',
+    '$.format',
+    'A bundle of this earlier format was made before Ledger signed checkpoints and has no journal proof',
   );
   for (const key of ['exportId', 'tenantId', ...(subjectFormat ? [] : ['flightId']), 'decisionId', 'issuedBy'])
     text(manifest[key], `$.manifest.${key}`);
@@ -901,8 +928,25 @@ export function verifyBundle(bundle, { expectedManifestDigest } = {}) {
       };
     }
   }
+  // The proof issued beside the bundle: its issue entry and the head of every stream it carries, under a checkpoint.
+  const checkpoint =
+    stated && journal?.proof !== undefined
+      ? verifyJournalProof(
+          journal.proof,
+          {
+            tenantId: tenant,
+            manifestDigest: computedManifest,
+            issueRequired: true,
+            positions: bundle.streams
+              .filter((stream) => stream.headSequence !== '0')
+              .map((stream) => ({ streamId: stream.id, sequence: stream.headSequence, entryHash: stream.headHash })),
+          },
+          { keys: journal.keys ?? [], kept: journal.kept ?? [] },
+        )
+      : undefined;
   return {
     status: unavailable.length ? 'integrity_only' : 'verified',
+    ...(stated ? { checkpoint: checkpoint ?? { status: 'not_given', statement: manifest.checkpoint.statement } } : {}),
     scope: 'whole_tenant_prefixes',
     tenantId: tenant,
     decisionId: manifest.decisionId,
@@ -925,6 +969,7 @@ export function verifyBundle(bundle, { expectedManifestDigest } = {}) {
       ...(hasMissionBriefing ? [MISSION_BRIEFING_LIMITATION] : []),
       ...(hasPinnedControls ? [PINNED_CONTROLS_LIMITATION] : []),
       ...(monitoringWindows.length ? [MONITORING_WINDOW_LIMITATION] : []),
+      ...(checkpoint ? checkpoint.notChecked : stated ? [NO_PROOF_NOT_CHECKED] : []),
     ],
   };
 }

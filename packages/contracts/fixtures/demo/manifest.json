@@ -349,9 +349,9 @@
       "implementation": "ready",
       "review": "simulator_reviewed",
       "export": "/v1/exports with unchanged flightId, decisionId and scope whole_tenant_prefixes",
-      "format": "ledger.flight-evidence.2",
+      "format": "ledger.flight-evidence.3",
       "download": "record.format and X-Evidence-Format identify retained bytes; LedgerClient.exportDownload returns format and bytes. Stored v1 records derive their response format without being rewritten.",
-      "compatibility": "New issuance always uses flight v2. Stored v1 bytes, idempotent retries and downloads remain available; organization reviews remain on ledger.subject-evidence.2. Flight authority and historical dependency manifests stay explicitly not_retained. Both pinned interpreters remain unchanged."
+      "compatibility": "New issuance always uses ledger.flight-evidence.3. Bytes stored under an earlier name, idempotent retries and downloads remain available; organization reviews are issued as ledger.subject-evidence.3. Flight authority and historical dependency manifests stay explicitly not_retained. Both pinned interpreters remain unchanged."
     },
     "commandLinkStatus": {
       "implementation": "ready",
@@ -464,7 +464,7 @@
       "basis": "Read the current organization decisions, copy its complete rendered cut, revision and dependency token, and cite one exact organization adoption ID, accepted revision and pack digest. Pending evidence remains in the accepted cut; projection completion is not required.",
       "acceptance": "Retains acceptance-time authority and a versioned dependency-basis manifest. Review records an informational judgment and has no activation or risk-acceptance effect.",
       "export": "/v1/subject-exports with subject.kind organization, decisionId and scope whole_tenant_prefixes",
-      "format": "ledger.subject-evidence.2",
+      "format": "ledger.subject-evidence.3",
       "compatibility": "Legacy flight requests and v1 bundles remain supported. V2 verifies retained record commitments, citations, cuts and authority-policy consistency; it does not reconstruct historical browser state, replay evaluations or establish a signature. New SMS input kinds remain unavailable."
     },
     "queueReads": {

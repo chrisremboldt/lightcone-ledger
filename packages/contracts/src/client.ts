@@ -571,6 +571,24 @@ export class LedgerClient {
       cache: 'no-store',
     });
   }
+  /** The journal proof of a flight evidence bundle. */
+  exportJournalProof(id: string) {
+    return this.request<JournalProofResponse>(`/v1/exports/${encodeURIComponent(id)}/journal-proof`, {
+      cache: 'no-store',
+    });
+  }
+  /** The journal proof of an organization review bundle. */
+  subjectExportJournalProof(id: string) {
+    return this.request<JournalProofResponse>(`/v1/subject-exports/${encodeURIComponent(id)}/journal-proof`, {
+      cache: 'no-store',
+    });
+  }
+  /** The journal proof of a safety records export. */
+  smsExportJournalProof(id: string) {
+    return this.request<JournalProofResponse>(`/v1/sms/exports/${encodeURIComponent(id)}/journal-proof`, {
+      cache: 'no-store',
+    });
+  }
   recordProductionJournalProof(id: string) {
     return this.request<JournalProofResponse>(`/v1/record-productions/${encodeURIComponent(id)}/journal-proof`, {
       cache: 'no-store',
@@ -920,7 +938,11 @@ export class LedgerClient {
     );
     if (!response.ok) throw new ApiError(response.status, await response.text());
     const format = response.headers.get('x-evidence-format');
-    if (format !== 'ledger.decision-evidence.1' && format !== 'ledger.flight-evidence.2')
+    if (
+      format !== 'ledger.decision-evidence.1' &&
+      format !== 'ledger.flight-evidence.2' &&
+      format !== 'ledger.flight-evidence.3'
+    )
       throw new ApiError(502, {
         error: { code: 'unsupported_evidence_format', message: 'Expected a supported flight export format' },
       });

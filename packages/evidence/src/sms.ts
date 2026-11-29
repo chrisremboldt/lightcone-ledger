@@ -7,6 +7,7 @@ import {
   RiskMatrixBodySchema,
   SmsDecisionCommandSchema,
   SmsDocumentAcknowledgeCommandSchema,
+  SMS_EXPORT_FORMAT,
   type SmsConfidentiality,
   type SmsDocumentAcknowledgement,
   type SmsExportCreate,
@@ -15,6 +16,7 @@ import {
   type SmsLink,
   type SmsWithheldItem,
 } from '@ledger/contracts';
+import type { JournalProofAnswer } from '@ledger/domain';
 import { canonicalDigest, canonicalize, INTEGRITY_VERSION, sha256 } from '@ledger/integrity';
 import {
   DomainError,
@@ -25,7 +27,15 @@ import {
   type PoolClient,
 } from '@ledger/persistence';
 
-export const SMS_EXPORT_FORMAT = 'ledger.sms-export.1';
+import {
+  exportCheckpoint,
+  exportJournalProof,
+  recordExportIssue,
+  requestExportCheckpoint,
+  requireCurrentFormat,
+} from './export-issue.js';
+
+export { SMS_EXPORT_FORMAT };
 const LIMITS = {
   maxRecords: 200,
   maxAttachments: 200,
@@ -37,7 +47,7 @@ const STATEMENT =
 const LIMITATIONS = [
   'Items listed as withheld are kept out by their confidentiality class. Their bytes and content are not in this file; their digests are.',
   'Signatures record the re-authentication Ledger observed, the intent statement shown, the signer’s authority and the digest of the signed content. They are not signatures made with the signer’s own key.',
-  'Keep the manifest digest separately. This file is not externally timestamped.',
+  'Keep the manifest digest separately. This file is not itself signed or time-stamped; where the deployment signs checkpoints of its journal, the proof that this export is under one is a separate file.',
 ];
 const WITHHELD_REASON: Record<SmsConfidentiality, string> = {
   ordinary: '',
@@ -437,6 +447,7 @@ export async function createSmsExport(
     counts,
     sectionDigests: Object.fromEntries(Object.entries(sections).map(([name, value]) => [name, canonicalDigest(value)])),
     limitations: [scope.statement, ...LIMITATIONS],
+    checkpoint: await exportCheckpoint(client, principal),
   };
   const manifestDigest = canonicalDigest(manifest);
   const bytes = Buffer.from(canonicalize({ format: SMS_EXPORT_FORMAT, manifest, manifestDigest, ...sections }), 'utf8');
@@ -457,6 +468,13 @@ export async function createSmsExport(
   };
   const key = `${principal.tenantId}/sms-exports/${id}/bundle`;
   await writeBoundedObject(store, key, bytes, 'application/json', 15000);
+  await recordExportIssue(client, principal, {
+    id,
+    format: SMS_EXPORT_FORMAT,
+    manifestDigest,
+    sha256: record.bundleSha256,
+    byteLength: bytes.byteLength,
+  });
   await client.query(
     `INSERT INTO sms_exports(id,tenant_id,record_id,scope_kind,period_from,period_to,format,issued_by,issued_at,object_key,
      bundle_sha256,manifest_digest,byte_length,metadata) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
@@ -477,7 +495,22 @@ export async function createSmsExport(
       record,
     ],
   );
+  await requestExportCheckpoint(client, principal);
   return record;
+}
+
+/**
+ * GET /v1/sms/exports/:id/journal-proof: the proof that the export's issue entry, which names its manifest digest,
+ * is under a signed checkpoint. The export states no journal position, so the entry is all a checkpoint covers.
+ */
+export async function getSmsExportProof(
+  client: PoolClient,
+  principal: AuthContext,
+  id: string,
+): Promise<JournalProofAnswer> {
+  const { record } = await getSmsExport(client, id);
+  requireCurrentFormat(record.format, SMS_EXPORT_FORMAT);
+  return exportJournalProof(client, principal, record, []);
 }
 
 export async function getSmsExport(

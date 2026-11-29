@@ -1,6 +1,6 @@
 import { canonicalize, decodeBase64, parseStrictJson, requireValue } from './integrity.mjs';
 
-export const FLIGHT_FORMAT = 'ledger.flight-evidence.2';
+export const FLIGHT_FORMAT = 'ledger.flight-evidence.3';
 export const COMMAND_LINK_KIND = 'command-link.status';
 
 export function verifyCommandLinkReceipt(envelope, artifacts, path) {

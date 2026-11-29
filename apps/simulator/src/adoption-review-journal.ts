@@ -100,7 +100,7 @@ function exportRecord(value: unknown): void {
   keys(subject, ['kind', 'id']);
   if (
     !['id', 'tenantId', 'decisionId', 'issuedBy'].every((field) => id(record[field])) ||
-    record.format !== 'ledger.subject-evidence.2' ||
+    record.format !== 'ledger.subject-evidence.3' ||
     subject.kind !== 'organization' ||
     !id(subject.id) ||
     record.scope !== 'whole_tenant_prefixes' ||

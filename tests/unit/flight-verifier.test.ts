@@ -29,6 +29,8 @@ import {
 } from '../../packages/integrity/src/index.js';
 import { interpretEvidenceCut } from '../../packages/evidence/src/evidence-cut.mjs';
 import { verifyBundle } from '../../tools/verifier/index.mjs';
+import { NO_PROOF_NOT_CHECKED } from '../../tools/verifier/checkpoint.mjs';
+import { toyExportProof, toySigner } from './journal-proof-fixture.js';
 import { MISSION_RELEASE_LIMITATION } from '../../tools/verifier/mission-release.mjs';
 import { appendJournalHistory } from './journal-history-fixture.js';
 import { missionReleaseRecord } from '../../packages/contracts/fixtures/demo/v1/mission-release.js';
@@ -145,9 +147,9 @@ function fixture(): FlightFixture {
   };
   const empty = interpretEvidenceCut([], rendered, tenant);
   const bundle: FlightFixture = {
-    format: 'ledger.flight-evidence.2',
+    format: 'ledger.flight-evidence.3',
     manifest: {
-      format: 'ledger.flight-evidence.2',
+      format: 'ledger.flight-evidence.3',
       exportId: 'flight-export',
       tenantId: tenant,
       scope: 'whole_tenant_prefixes',
@@ -168,6 +170,7 @@ function fixture(): FlightFixture {
       sectionDigests: {} as FlightFixture['manifest']['sectionDigests'],
       interpretationDigests: { rendered: '', accepted: '', issuance: '' },
       limitations: [],
+      checkpoint: { state: 'none', statement: 'No checkpoint: this deployment has no signing key.' },
     },
     manifestDigest: '',
     streams: [
@@ -235,7 +238,7 @@ function fixture(): FlightFixture {
 }
 function legacy(bundle: FlightFixture): DecisionEvidenceBundle {
   const { basisManifest: _basis, ...sections } = structuredClone(bundle);
-  const { subject: _subject, ...manifest } = sections.manifest;
+  const { subject: _subject, checkpoint: _checkpoint, ...manifest } = sections.manifest;
   return seal({
     ...sections,
     format: 'ledger.decision-evidence.1',
@@ -468,7 +471,7 @@ describe('ordinary flight evidence version boundary', () => {
       );
       expect(JSON.parse(stdout)).toMatchObject({
         status: 'verified',
-        format: 'ledger.flight-evidence.2',
+        format: 'ledger.flight-evidence.3',
         counts: { events: 10, receipts: 8 },
       });
     } finally {
@@ -551,7 +554,7 @@ describe('ordinary flight evidence version boundary', () => {
         [join(directory, 'verifier/cli.mjs'), path, '--expected-manifest-sha256', bundle.manifestDigest],
         { cwd: directory, encoding: 'utf8', env: {} },
       );
-      expect(JSON.parse(stdout)).toMatchObject({ status: 'verified', format: 'ledger.flight-evidence.2' });
+      expect(JSON.parse(stdout)).toMatchObject({ status: 'verified', format: 'ledger.flight-evidence.3' });
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
@@ -831,7 +834,7 @@ describe('ordinary flight evidence version boundary', () => {
     const bundle = fixture();
     expect(verify(bundle)).toMatchObject({
       status: 'verified',
-      format: 'ledger.flight-evidence.2',
+      format: 'ledger.flight-evidence.3',
       subject: { kind: 'flight', id: 'flight-one' },
     });
     const old = legacy(bundle);
@@ -948,5 +951,93 @@ describe('ordinary flight evidence version boundary', () => {
       seal(bundle);
       expect(failure(bundle)).toBe('command_link_evidence');
     }
+  });
+});
+
+describe('a flight evidence bundle checked with the journal proof issued beside it', () => {
+  const code = (run: () => unknown) => {
+    try {
+      run();
+    } catch (error) {
+      return (error as { issues: { code: string }[] }).issues[0]!.code;
+    }
+    throw new Error('The check passed');
+  };
+  const digest = (bundle: { manifestDigest: string }) => ({ expectedManifestDigest: bundle.manifestDigest });
+
+  it('says where checkpoints stood, and shows its issue and every stream head under a signed checkpoint', () => {
+    const bundle = fixture();
+    const alone = verifyBundle(bundle, digest(bundle));
+    expect(alone.checkpoint).toEqual({
+      status: 'not_given',
+      statement: 'No checkpoint: this deployment has no signing key.',
+    });
+    expect(alone.limitations).toContain(NO_PROOF_NOT_CHECKED);
+    const { proof, keys } = toyExportProof(bundle);
+    const result = verifyBundle(bundle, { ...digest(bundle), journal: { proof, keys } });
+    expect(result).toMatchObject({
+      status: 'verified',
+      format: 'ledger.flight-evidence.3',
+      checkpoint: {
+        status: 'verified',
+        issue: 'under_checkpoint',
+        positions: { stated: bundle.streams.length, proved: bundle.streams.length },
+        signedTimeIs: expect.stringMatching(/the deployment’s own statement.*not a witness/),
+      },
+    });
+    expect(result.limitations).not.toContain(NO_PROOF_NOT_CHECKED);
+    // Without the public key the paths lead to the head, and nothing shows who signed it.
+    expect(verifyBundle(bundle, { ...digest(bundle), journal: { proof, keys: [] } }).checkpoint.status).toBe(
+      'unsigned',
+    );
+  });
+
+  it('fails a proof under another key, of another file, or that leaves a stream head out', () => {
+    const bundle = fixture();
+    const { proof, keys } = toyExportProof(bundle);
+    const check = (journal: object) => code(() => verifyBundle(bundle, { ...digest(bundle), journal }));
+    expect(check({ proof, keys: [toySigner().publicKey] })).toBe('checkpoint_key');
+    // The issue entry names the digest of the file as it was issued: a proof of a file since changed does not fit.
+    const other = toyExportProof(bundle, { manifestDigest: 'a'.repeat(64) });
+    expect(check({ proof: { ...other.proof, export: proof.export }, keys: other.keys })).toBe('checkpoint_issue');
+    expect(check({ proof: { ...proof, export: { ...proof.export, manifestDigest: 'b'.repeat(64) } }, keys })).toBe(
+      'checkpoint_issue',
+    );
+    expect(check({ proof: { ...proof, issue: null }, keys })).toBe('checkpoint_issue');
+    expect(check({ proof: { ...proof, positions: proof.positions.slice(1) }, keys })).toBe('checkpoint_position');
+    const moved = { ...proof.positions[0]!, inclusion: [...proof.positions[0]!.inclusion].reverse() };
+    expect(check({ proof: { ...proof, positions: [moved, ...proof.positions.slice(1)] }, keys })).toBe(
+      'checkpoint_position',
+    );
+  });
+
+  it('requires the statement about checkpoints, in its own words', () => {
+    for (const change of [
+      (manifest: Record<string, unknown>) => delete manifest.checkpoint,
+      (manifest: Record<string, unknown>) => (manifest.checkpoint = { state: 'none', statement: 'Signed.' }),
+      (manifest: Record<string, unknown>) => (manifest.checkpoint = { state: 'proof_follows' }),
+    ]) {
+      const bundle = fixture();
+      change(bundle.manifest as unknown as Record<string, unknown>);
+      bundle.manifestDigest = canonicalDigest(bundle.manifest);
+      expect(['section_shape', 'checkpoint_statement']).toContain(code(() => verifyBundle(bundle, digest(bundle))));
+    }
+  });
+
+  it('refuses the earlier format name, and a proof beside a bundle made before checkpoints', () => {
+    const bundle = fixture();
+    const earlier = structuredClone(bundle) as unknown as {
+      format: string;
+      manifest: { format: string };
+      manifestDigest: string;
+    };
+    earlier.format = earlier.manifest.format = 'ledger.flight-evidence.2';
+    earlier.manifestDigest = canonicalDigest(earlier.manifest);
+    expect(() => verifyBundle(earlier, digest(earlier))).toThrow(/made by an earlier release.*that release’s verifier/);
+    const retained = legacy(bundle);
+    const { proof, keys } = toyExportProof(bundle);
+    expect(code(() => verifyBundle(retained, { ...digest(retained), journal: { proof, keys } }))).toBe(
+      'checkpoint_statement',
+    );
   });
 });

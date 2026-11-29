@@ -21,6 +21,7 @@ import { interpretEvidenceCut } from '../../packages/evidence/src/evidence-cut.m
 import Ajv from 'ajv';
 import addFormats from 'ajv-formats';
 import { BundleVerificationError, verifyBundle } from '../../tools/verifier/index.mjs';
+import { withJournalSigning } from './journal-signing.js';
 import { drainOwnedWork, settleOwnedWork } from './worker-queue.js';
 
 describe.runIf(process.env.LEDGER_ENV !== 'staging')('PostgreSQL issued decision evidence', () => {
@@ -452,6 +453,17 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('PostgreSQL issued decision
     expect(content.headers['x-evidence-format']).toBe(record.format);
     expect(content.rawPayload).toEqual(legacy.bytes);
     expect(verifyBundle(content.json(), { expectedManifestDigest: record.manifestDigest }).status).toBe('verified');
+    // A bundle issued under an earlier name was made before Ledger signed checkpoints: it has no proof.
+    const proof = await app.inject({
+      method: 'GET',
+      url: `/v1/exports/${legacy.id}/journal-proof`,
+      headers: headers(2),
+    });
+    expect(proof.statusCode, proof.body).toBe(409);
+    expect(proof.json().error).toMatchObject({
+      code: 'export_format_earlier',
+      message: expect.stringMatching(/before Ledger signed checkpoints.*verifier of the release that issued it/),
+    });
     const replay = await app.inject({
       method: 'POST',
       url: '/v1/exports',
@@ -474,8 +486,8 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('PostgreSQL issued decision
     const responses = await Promise.all([issue(fixture, 'primary:issue'), issue(fixture, 'primary:issue')]);
     for (const response of responses) {
       expect(response.statusCode, response.body).toBe(201);
-      expect(response.headers['x-evidence-format']).toBe('ledger.flight-evidence.2');
-      expect(response.json().record.format).toBe('ledger.flight-evidence.2');
+      expect(response.headers['x-evidence-format']).toBe('ledger.flight-evidence.3');
+      expect(response.json().record.format).toBe('ledger.flight-evidence.3');
       schema('post', '/v1/exports', '201', response.json());
     }
     const accepted = responses[0]!.json();
@@ -506,12 +518,12 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('PostgreSQL issued decision
     expect(content.statusCode).toBe(200);
     schema('get', '/v1/exports/{id}/content', '200', content.json());
     expect(content.headers['x-content-sha256']).toBe(sha256(content.rawPayload));
-    expect(content.headers['x-evidence-format']).toBe('ledger.flight-evidence.2');
+    expect(content.headers['x-evidence-format']).toBe('ledger.flight-evidence.3');
     expect(content.headers['x-manifest-sha256']).toBe(accepted.record.manifestDigest);
     expect(content.rawPayload.length).toBe(accepted.record.byteLength);
     expect(sha256(content.rawPayload)).toBe(accepted.record.bundleSha256);
     const bundle = content.json<FlightEvidenceBundle>();
-    expect(bundle.format).toBe('ledger.flight-evidence.2');
+    expect(bundle.format).toBe('ledger.flight-evidence.3');
     expect(bundle.manifest.subject).toEqual({ kind: 'flight', id: fixture.flightId });
     expect(bundle.basisManifest).toEqual({ status: 'not_retained' });
     const result = verifyBundle(bundle, { expectedManifestDigest: accepted.record.manifestDigest });
@@ -581,6 +593,128 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('PostgreSQL issued decision
     expect(listed.statusCode).toBe(200);
     schema('get', '/v1/exports', '200', listed.json());
     expect(listed.json().records).toHaveLength(1);
+  });
+
+  it('records its issue in the journal, says where checkpoints stood, and is proved under a signed checkpoint', async () => {
+    const fixture = await decisionFixture('checkpoint');
+    const before = await thread(fixture.flightId);
+    await withJournalSigning({ app: pool, admin, worker }, async ({ keys, pass }) => {
+      const issued = await issue(fixture, 'checkpoint:issue');
+      expect(issued.statusCode, issued.body).toBe(201);
+      const record = issued.json().record as ExportRecord;
+      const read = (index = 0) =>
+        app.inject({ method: 'GET', url: `/v1/exports/${record.id}/journal-proof`, headers: headers(index) });
+      // The issue is a journal entry of the export's own stream, named by no flight, which no projection reads:
+      // the flight stands as it stood.
+      const entry = await admin.query(
+        `SELECT e.event_type,e.payload,s.name FROM journal_events e
+         JOIN streams s ON s.tenant_id=e.tenant_id AND s.id=e.stream_id WHERE e.id=$1`,
+        [record.id],
+      );
+      expect(entry.rows).toEqual([
+        {
+          event_type: 'export.issue',
+          name: `export:${record.id}`,
+          payload: {
+            kind: 'export.issue',
+            exportId: record.id,
+            format: 'ledger.flight-evidence.3',
+            manifestDigest: record.manifestDigest,
+            sha256: record.bundleSha256,
+            byteLength: record.byteLength,
+          },
+        },
+      ]);
+      await drain();
+      const after = await thread(fixture.flightId);
+      expect(after.flight.revision).toBe(before.flight.revision);
+      expect(after.items).toEqual(before.items);
+      expect(
+        (await admin.query('SELECT state FROM work_items WHERE tenant_id=$1 AND event_id=$2', [tenants[0], record.id]))
+          .rows,
+      ).toEqual([{ state: 'completed' }]);
+      // Until a checkpoint covers it the proof waits, and another organization never reads it.
+      expect((await read()).json()).toMatchObject({ state: 'waiting', proof: null });
+      expect((await read(1)).statusCode).toBe(404);
+      await pass(tenants[0]!);
+      const ready = (await read()).json();
+      expect(ready.state).toBe('ready');
+      schema('get', '/v1/exports/{id}/journal-proof', '200', ready);
+      const content = await app.inject({ method: 'GET', url: `/v1/exports/${record.id}/content`, headers: headers() });
+      const bundle = content.json<FlightEvidenceBundle>();
+      expect(bundle.manifest.checkpoint).toMatchObject({
+        state: 'proof_follows',
+        publicKeySha256: sha256(keys[0]!),
+        statement: 'A proof that this export is under a signed checkpoint is issued after it, as a separate file.',
+      });
+      const heads = bundle.streams.filter((stream) => stream.headSequence !== '0').length;
+      expect(heads).toBeGreaterThan(1);
+      const verified = verifyBundle(bundle, {
+        expectedManifestDigest: record.manifestDigest,
+        journal: { proof: ready.proof, keys },
+      });
+      expect(verified).toMatchObject({
+        status: 'verified',
+        checkpoint: {
+          status: 'verified',
+          issue: 'under_checkpoint',
+          positions: { stated: heads, proved: heads },
+          publicKeySha256: sha256(keys[0]!),
+        },
+      });
+      // A later bundle carries the first one's issue as an ordinary entry of the journal, and has its own proof,
+      // which is not the first one's.
+      const again = await issue(fixture, 'checkpoint:again');
+      expect(again.statusCode, again.body).toBe(201);
+      const later = again.json().record as ExportRecord;
+      await pass(tenants[0]!);
+      const laterBundle = (
+        await app.inject({ method: 'GET', url: `/v1/exports/${later.id}/content`, headers: headers() })
+      ).json<FlightEvidenceBundle>();
+      const issues = laterBundle.entries
+        .map((item) => JSON.parse(item.canonicalEnvelope) as EvidenceEnvelope)
+        .filter((item) => item.type === 'export.issue')
+        .map((item) => item.eventId);
+      expect(issues).toContain(record.id);
+      expect(issues).not.toContain(later.id);
+      const laterProof = (
+        await app.inject({ method: 'GET', url: `/v1/exports/${later.id}/journal-proof`, headers: headers() })
+      ).json().proof;
+      expect(
+        verifyBundle(laterBundle, {
+          expectedManifestDigest: later.manifestDigest,
+          journal: { proof: laterProof, keys },
+        }).checkpoint.status,
+      ).toBe('verified');
+      expect(() =>
+        verifyBundle(bundle, { expectedManifestDigest: record.manifestDigest, journal: { proof: laterProof, keys } }),
+      ).toThrow(/another export|another manifest digest/);
+      // The command takes the proof and the public key as files.
+      const directory = await mkdtemp(join(tmpdir(), 'ledger-flight-proof-'));
+      try {
+        const { writeFile } = await import('node:fs/promises');
+        await writeFile(join(directory, 'bundle.json'), content.rawPayload);
+        await writeFile(join(directory, 'proof.json'), JSON.stringify(ready.proof));
+        const { stdout } = await execute(process.execPath, [
+          'tools/verifier/cli.mjs',
+          join(directory, 'bundle.json'),
+          '--expected-manifest-sha256',
+          record.manifestDigest,
+          '--journal-proof',
+          join(directory, 'proof.json'),
+          '--checkpoint-key',
+          keys[0]!.toString('base64'),
+        ]);
+        expect(JSON.parse(stdout)).toMatchObject({ status: 'verified', checkpoint: { status: 'verified' } });
+      } finally {
+        await rm(directory, { recursive: true, force: true });
+      }
+    });
+    // With no key again, a new bundle says so and its proof read answers that there is none.
+    const plain = (await issue(fixture, 'checkpoint:plain')).json().record as ExportRecord;
+    expect(
+      (await app.inject({ method: 'GET', url: `/v1/exports/${plain.id}/journal-proof`, headers: headers() })).json(),
+    ).toMatchObject({ state: 'none', proof: null });
   });
 
   it('enforces tenant RLS for metadata, original bytes and issuance', async () => {

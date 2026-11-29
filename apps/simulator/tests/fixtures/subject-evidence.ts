@@ -331,9 +331,9 @@ export function subjectBundle(
     issuance: { streams: { [organizationStream]: 2 } },
   };
   const bundle: SubjectEvidenceBundle = {
-    format: 'ledger.subject-evidence.2',
+    format: 'ledger.subject-evidence.3',
     manifest: {
-      format: 'ledger.subject-evidence.2',
+      format: 'ledger.subject-evidence.3',
       exportId,
       tenantId,
       scope: 'whole_tenant_prefixes',
@@ -355,6 +355,7 @@ export function subjectBundle(
       sectionDigests: {},
       interpretationDigests: { rendered: '', accepted: '', issuance: '' },
       limitations: [],
+      checkpoint: { state: 'none', statement: 'No checkpoint: this deployment has no signing key.' },
     },
     manifestDigest: '',
     streams: [

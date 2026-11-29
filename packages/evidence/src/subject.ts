@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { SUBJECT_EVIDENCE_EARLIER_FORMATS, SUBJECT_EVIDENCE_FORMAT } from '@ledger/contracts';
 import type {
   EvidenceArtifact,
   EvidenceEntry,
@@ -13,7 +14,7 @@ import type {
   SubjectExportCreate,
   SubjectExportRecord,
 } from '@ledger/contracts';
-import { getRuleSource } from '@ledger/domain';
+import { getRuleSource, type JournalProofAnswer } from '@ledger/domain';
 import { canonicalDigest, canonicalize, entryHash, INTEGRITY_VERSION, sha256 } from '@ledger/integrity';
 import {
   DomainError,
@@ -24,8 +25,18 @@ import {
   type PoolClient,
 } from '@ledger/persistence';
 import { interpretEvidenceCut } from './evidence-cut.mjs';
+import {
+  bundleStreamHeads,
+  exportCheckpoint,
+  exportJournalProof,
+  recordExportIssue,
+  requestExportCheckpoint,
+  requireCurrentFormat,
+} from './export-issue.js';
 
-const FORMAT = 'ledger.subject-evidence.2';
+const FORMAT = SUBJECT_EVIDENCE_FORMAT;
+// Records of the earlier name stay listed and downloadable; only the current one is issued and has a proof.
+const FORMATS: readonly string[] = [...SUBJECT_EVIDENCE_EARLIER_FORMATS, FORMAT];
 const LIMITS = {
   maxEvents: 5000,
   maxStreams: 2000,
@@ -41,7 +52,7 @@ const LIMITATIONS = [
   'Retained basis and authority consistency is verified against journal commitments; dependency completeness, historical browser state and evaluator semantics are not replayed.',
   'The cited adoption retains authority and cuts but no historical dependency-basis manifest; that earlier manifest is not reconstructed.',
   'The organization snapshot is captured at export time and is not a historical accepted display.',
-  'The manifest digest must be retained independently; this record is not externally timestamped or a person’s electronic signature.',
+  'The manifest digest must be retained independently. This file is not itself signed or time-stamped and is not a person’s electronic signature; where the deployment signs checkpoints of its journal, the proof that this bundle is under one is a separate file.',
 ];
 const INPUT_TYPES = [
   'order.revision',
@@ -211,8 +222,8 @@ export async function getSubjectExportObject(
 ): Promise<{ record: SubjectExportRecord; key: string }> {
   const row = (
     await client.query<{ metadata: SubjectExportRecord; object_key: string }>(
-      'SELECT metadata,object_key FROM export_records WHERE id=$1 AND format=$2',
-      [id, FORMAT],
+      'SELECT metadata,object_key FROM export_records WHERE id=$1 AND format=ANY($2::text[])',
+      [id, FORMATS],
     )
   ).rows[0];
   if (!row) throw new DomainError(404, 'export_not_found', 'Subject export is unavailable within this scope');
@@ -225,8 +236,8 @@ export async function listSubjectExports(
 ): Promise<{ records: SubjectExportRecord[]; limit: 20; hasMore: boolean }> {
   const rows = (
     await client.query<{ metadata: SubjectExportRecord }>(
-      'SELECT metadata FROM export_records WHERE tenant_id=$1 AND subject_id=$2 AND format=$3 AND ($4::text IS NULL OR decision_id=$4) ORDER BY issued_at DESC,id DESC LIMIT 21',
-      [principal.tenantId, `organization:${principal.tenantId}`, FORMAT, decisionId ?? null],
+      'SELECT metadata FROM export_records WHERE tenant_id=$1 AND subject_id=$2 AND format=ANY($3::text[]) AND ($4::text IS NULL OR decision_id=$4) ORDER BY issued_at DESC,id DESC LIMIT 21',
+      [principal.tenantId, `organization:${principal.tenantId}`, FORMATS, decisionId ?? null],
     )
   ).rows;
   return { records: rows.slice(0, 20).map((row) => row.metadata), limit: 20, hasMore: rows.length > 20 };
@@ -468,6 +479,7 @@ export async function createSubjectExport(
     sectionDigests: Object.fromEntries(Object.entries(sections).map(([name, value]) => [name, canonicalDigest(value)])),
     interpretationDigests,
     limitations: [...LIMITATIONS],
+    checkpoint: await exportCheckpoint(client, principal),
   };
   const bundle: SubjectEvidenceBundle = {
     format: FORMAT,
@@ -512,6 +524,13 @@ export async function createSubjectExport(
   const key = `${principal.tenantId}/exports/${id}/bundle`;
   const stored = await writeBoundedObject(store, key, bytes, 'application/json', timeout());
   timeout();
+  await recordExportIssue(client, principal, {
+    id,
+    format: FORMAT,
+    manifestDigest: record.manifestDigest,
+    sha256: record.bundleSha256,
+    byteLength: record.byteLength,
+  });
   await client.query(
     'INSERT INTO export_records(id,tenant_id,decision_id,flight_id,subject_id,format,issued_by,issued_at,object_key,object_version,bundle_sha256,manifest_digest,byte_length,metadata) VALUES($1,$2,$3,NULL,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)',
     [
@@ -530,5 +549,21 @@ export async function createSubjectExport(
       record,
     ],
   );
+  await requestExportCheckpoint(client, principal);
   return record;
+}
+
+/**
+ * GET /v1/subject-exports/:id/journal-proof: the proof that the bundle's issue entry, which names its manifest
+ * digest, and the head of every stream the bundle carries are under a signed checkpoint.
+ */
+export async function getSubjectExportProof(
+  client: PoolClient,
+  principal: AuthContext,
+  id: string,
+  store: ObjectStore,
+): Promise<JournalProofAnswer> {
+  const { record, key } = await getSubjectExportObject(client, id);
+  requireCurrentFormat(record.format, FORMAT);
+  return exportJournalProof(client, principal, record, await bundleStreamHeads(store, key, record));
 }

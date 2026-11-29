@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../../apps/api/src/index.js';
 import { processLease, type WorkLease } from '../../apps/workers/src/index.js';
 import { leaseExpired, projectOwnedWork, settleOwnedWork } from './worker-queue.js';
+import { withJournalSigning } from './journal-signing.js';
 import type {
   Capability,
   OrganizationCoverageResponse,
@@ -348,7 +349,7 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('PostgreSQL organization re
     expect(sha256(content.rawPayload)).toBe(record.bundleSha256);
     expect(content.headers['x-manifest-sha256']).toBe(record.manifestDigest);
     const bundle = content.json<SubjectEvidenceBundle>();
-    expect(bundle.format).toBe('ledger.subject-evidence.2');
+    expect(bundle.format).toBe('ledger.subject-evidence.3');
     expect(bundle.decision).toEqual((({ processing, ...acceptance }) => acceptance)(reviewed));
     expect(bundle.actor).toEqual(reviewed.actor);
     expect(bundle.adoption.id).toBe(adoption.id);
@@ -366,6 +367,63 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('PostgreSQL organization re
     expect(() => verifyBundle(changedSource, { expectedManifestDigest: record.manifestDigest })).toThrow(
       BundleVerificationError,
     );
+    // The review bundle says where checkpoints stood; on this deployment, which has no signing key, that there is
+    // none, and so does the read of its proof. Its issue is a journal entry of its own stream.
+    expect(bundle.manifest.checkpoint).toEqual({
+      state: 'none',
+      statement: 'No checkpoint: this deployment has no signing key.',
+    });
+    expect((await call(f, 'GET', `/v1/subject-exports/${record.id}/journal-proof`)).json()).toMatchObject({
+      state: 'none',
+      proof: null,
+    });
+    expect((await call(other, 'GET', `/v1/subject-exports/${record.id}/journal-proof`)).statusCode).toBe(404);
+    // With a signing key, a later review bundle is proved under a checkpoint: its issue and every stream head.
+    let signedId = '';
+    await withJournalSigning({ app: pool, admin, worker: workerPool }, async ({ keys, pass }) => {
+      const signedIssue = await call(f, 'POST', '/v1/subject-exports', payload, randomUUID());
+      expect(signedIssue.statusCode, signedIssue.body).toBe(201);
+      const signed = signedIssue.json().record;
+      signedId = signed.id;
+      const entry = await admin.query('SELECT event_type,payload FROM journal_events WHERE id=$1', [signed.id]);
+      expect(entry.rows).toEqual([
+        {
+          event_type: 'export.issue',
+          payload: {
+            kind: 'export.issue',
+            exportId: signed.id,
+            format: 'ledger.subject-evidence.3',
+            manifestDigest: signed.manifestDigest,
+            sha256: signed.bundleSha256,
+            byteLength: signed.byteLength,
+          },
+        },
+      ]);
+      const waiting = await call(f, 'GET', `/v1/subject-exports/${signed.id}/journal-proof`);
+      expect(waiting.json()).toMatchObject({ state: 'waiting', proof: null });
+      await pass(f.actor.tenantId);
+      const ready = (await call(f, 'GET', `/v1/subject-exports/${signed.id}/journal-proof`)).json();
+      expect(ready.state).toBe('ready');
+      const signedBundle = (
+        await call(f, 'GET', `/v1/subject-exports/${signed.id}/content`)
+      ).json<SubjectEvidenceBundle>();
+      expect(signedBundle.manifest.checkpoint.state).toBe('proof_follows');
+      // The first bundle's issue entry is in this one as an ordinary entry of the journal.
+      expect(signedBundle.entries.some((item) => JSON.parse(item.canonicalEnvelope).eventId === record.id)).toBe(true);
+      const heads = signedBundle.streams.filter((stream) => stream.headSequence !== '0').length;
+      expect(
+        verifyBundle(signedBundle, {
+          expectedManifestDigest: signed.manifestDigest,
+          journal: { proof: ready.proof, keys },
+        }),
+      ).toMatchObject({
+        status: 'verified',
+        checkpoint: { status: 'verified', issue: 'under_checkpoint', positions: { stated: heads, proved: heads } },
+      });
+      expect(() =>
+        verifyBundle(bundle, { expectedManifestDigest: record.manifestDigest, journal: { proof: ready.proof, keys } }),
+      ).toThrow(BundleVerificationError);
+    });
     expect((await call(other, 'GET', `/v1/subject-exports/${record.id}`)).statusCode).toBe(404);
     expect((await call(other, 'GET', `/v1/subject-exports/${record.id}/content`)).statusCode).toBe(404);
     expect((await call(other, 'GET', '/v1/subject-exports')).json().records).toEqual([]);
@@ -426,13 +484,13 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('PostgreSQL organization re
     expect(legacyExport.statusCode, legacyExport.body).toBe(201);
     const legacyContent = await call(f, 'GET', `/v1/exports/${legacyExport.json().record.id}/content`);
     expect(legacyContent.statusCode, legacyContent.body.slice(0, 200)).toBe(200);
-    expect(legacyContent.json().format).toBe('ledger.flight-evidence.2');
+    expect(legacyContent.json().format).toBe('ledger.flight-evidence.3');
     expect(
       verifyBundle(legacyContent.json(), { expectedManifestDigest: legacyExport.json().record.manifestDigest }).status,
     ).toBe('verified');
     expect((await call(f, 'GET', `/v1/subject-exports/${legacyExport.json().record.id}`)).statusCode).toBe(404);
     expect((await call(f, 'GET', '/v1/subject-exports')).json().records.map((item: { id: string }) => item.id)).toEqual(
-      [record.id],
+      [signedId, record.id],
     );
     expect((await call(f, 'GET', '/v1/exports')).json().records.map((item: { id: string }) => item.id)).toEqual([
       legacyExport.json().record.id,

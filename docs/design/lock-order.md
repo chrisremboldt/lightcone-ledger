@@ -72,7 +72,7 @@ Groups by number from the table above. "Then" is runtime order. Conditional step
 | Stop following an operator (`removeProgramOperator`) | 6 `program_operators` row UPDATE → 6 stream |
 | Ask for a fresh read (`askProgramRead`) | 8 the operator's `program_operator_schedules` row, by UPDATE, and nothing after it: the one command that updates an existing queue row; its holder, the worker below, takes nothing the command holds |
 | Create flight (`createFlight`) | 2 `origination:` → 5 new → 6 stream → 4 org SHARE → 5 new → 8 |
-| Issue a finding packet, produce records (`createFindingPacket`, `createRecordProduction`) | 2 the idempotency key → reads without locks → 6 the export's own stream → new record row (no other transaction can see it) → 8 a new `journal_checkpoint_requests` row. The request waits for nothing: the pass below reads requests without locking them and deletes only those it read |
+| Issue a finding packet, produce records, issue a flight evidence bundle, an organization review bundle or a safety export (`createFindingPacket`, `createRecordProduction`, `createExport`, `createSubjectExport`, `createSmsExport`) | 2 the idempotency key → reads without locks → 6 the export's own stream → new record row (no other transaction can see it) → 8 a new `journal_checkpoint_requests` row. The request waits for nothing: the pass below reads requests without locking them and deletes only those it read |
 
 ### Projections (`projectEvent`, packages/projections/src/index.ts)
 

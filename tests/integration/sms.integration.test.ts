@@ -22,6 +22,7 @@ import { controlTypeDigest, registerControlType, type ControlType } from '../../
 import { canonicalDigest, sha256 } from '../../packages/integrity/src/index.js';
 import { createPool, MemoryObjectStore, withScope } from '../../packages/persistence/src/index.js';
 import { verifySmsExport } from '../../tools/verifier/sms-export.mjs';
+import { withJournalSigning } from './journal-signing.js';
 import { adoptShownPack, reviewShownAdoption } from '../../packages/contracts/fixtures/demo/v1/ready.js';
 
 type Role = 'safety' | 'executive' | 'pilot' | 'operator';
@@ -570,6 +571,44 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('PostgreSQL SMS record enve
     const verified = verifySmsExport(bundle, { expectedManifestDigest: exported.record.manifestDigest });
     expect(verified).toMatchObject({ status: 'verified', counts: { signatures: 2, attachments: 1, withheld: 1 } });
     expect(bundle.manifest.scope.recordIds).toHaveLength(2);
+    // The export says inside itself where checkpoints stood, its issue is a journal entry of its own stream, and on
+    // a deployment with no signing key the proof read says there is none.
+    expect(bundle.format).toBe('ledger.sms-export.2');
+    expect(bundle.manifest.checkpoint).toEqual({
+      state: 'none',
+      statement: 'No checkpoint: this deployment has no signing key.',
+    });
+    const issued = await admin.query(
+      `SELECT e.event_type,e.stream_sequence::int AS sequence,e.payload,s.name FROM journal_events e
+       JOIN streams s ON s.tenant_id=e.tenant_id AND s.id=e.stream_id WHERE e.id=$1`,
+      [exported.record.id],
+    );
+    expect(issued.rows).toEqual([
+      {
+        event_type: 'export.issue',
+        sequence: 1,
+        name: `export:${exported.record.id}`,
+        payload: {
+          kind: 'export.issue',
+          exportId: exported.record.id,
+          format: 'ledger.sms-export.2',
+          manifestDigest: exported.record.manifestDigest,
+          sha256: exported.record.bundleSha256,
+          byteLength: exported.record.byteLength,
+        },
+      },
+    ]);
+    const proofRead = await call(t.token.safety, 'GET', `/v1/sms/exports/${exported.record.id}/journal-proof`);
+    expect(proofRead.json()).toMatchObject({ state: 'none', proof: null });
+    // A file under the name this release replaced is refused in words, and so is one without the statement.
+    const earlier = structuredClone(bundle);
+    earlier.format = earlier.manifest.format = 'ledger.sms-export.1';
+    earlier.manifestDigest = canonicalDigest(earlier.manifest);
+    expect(() => verifySmsExport(earlier)).toThrow(/made by an earlier release.*that release’s verifier/);
+    const silent = structuredClone(bundle);
+    delete silent.manifest.checkpoint;
+    silent.manifestDigest = canonicalDigest(silent.manifest);
+    expect(() => verifySmsExport(silent)).toThrow(/does not say where the journal’s checkpoints stood/);
     // The command gives the three results the other exports' commands give: without the digest kept at export the
     // file is only consistent with itself, and the command says so and exits 2.
     const folder = mkdtempSync(join(tmpdir(), 'ledger-safety-export-'));
@@ -582,7 +621,11 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('PostgreSQL SMS record enve
       };
       expect(run()).toMatchObject({
         status: 2,
-        result: { status: 'internally_consistent', manifestAnchor: expect.stringMatching(/^not_checked/) },
+        result: {
+          status: 'internally_consistent',
+          authenticity: expect.stringMatching(/^Not checked/),
+          checkpoint: { status: 'not_given', statement: 'No checkpoint: this deployment has no signing key.' },
+        },
       });
       expect(run('--expected-manifest-sha256', exported.record.manifestDigest)).toMatchObject({
         status: 0,
@@ -595,6 +638,72 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('PostgreSQL SMS record enve
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
+    // On a deployment that signs checkpoints the export's issue entry is all a checkpoint covers, since the export
+    // states no journal position; the proof with the public key shows the file is the one issued, without the digest.
+    await withJournalSigning({ app: pool, admin, worker }, async ({ keys, pass }) => {
+      const signed = await exportRecord(t, id);
+      const read = () => call(t.token.safety, 'GET', `/v1/sms/exports/${signed.record.id}/journal-proof`);
+      expect((await read()).json()).toMatchObject({ state: 'waiting', proof: null });
+      await pass(t.id);
+      const ready = (await read()).json();
+      expect(ready).toMatchObject({ state: 'ready', proof: { positions: [], notCovered: [] } });
+      const signedBundle = JSON.parse(signed.bytes.toString('utf8'));
+      expect(signedBundle.manifest.checkpoint.state).toBe('proof_follows');
+      expect(verifySmsExport(signedBundle, { journal: { proof: ready.proof, keys } })).toMatchObject({
+        status: 'verified',
+        authenticity: expect.stringMatching(/named by the journal entry that records the export’s issue/),
+        checkpoint: { status: 'verified', issue: 'under_checkpoint', positions: { stated: 0, proved: 0 } },
+      });
+      // Without the key nothing shows who signed the checkpoint: the file is consistent with itself and no more.
+      expect(verifySmsExport(signedBundle, { journal: { proof: ready.proof, keys: [] } })).toMatchObject({
+        status: 'internally_consistent',
+        checkpoint: { status: 'unsigned' },
+      });
+      // A file changed after it was issued, its manifest digested again: the issue entry names another digest.
+      const changed = structuredClone(signedBundle);
+      changed.manifest.limitations.push('A sentence added after the export was issued.');
+      changed.manifestDigest = canonicalDigest(changed.manifest);
+      expect(() => verifySmsExport(changed, { journal: { proof: ready.proof, keys } })).toThrow(
+        /The proof is for another export/,
+      );
+      // The same file with the proof's own statement of the digest changed to match: the journal entry still names
+      // the digest of the file as it was issued.
+      expect(() =>
+        verifySmsExport(changed, {
+          journal: {
+            proof: { ...ready.proof, export: { ...ready.proof.export, manifestDigest: changed.manifestDigest } },
+            keys,
+          },
+        }),
+      ).toThrow(/names another manifest digest than this file’s/);
+      // A proof without its issue entry shows nothing about this file.
+      expect(() =>
+        verifySmsExport(signedBundle, { journal: { proof: { ...ready.proof, issue: null }, keys } }),
+      ).toThrow(/no journal entry that records this export’s issue/);
+      const proofFolder = mkdtempSync(join(tmpdir(), 'ledger-safety-proof-'));
+      try {
+        writeFileSync(join(proofFolder, 'export.json'), signed.bytes);
+        writeFileSync(join(proofFolder, 'proof.json'), JSON.stringify(ready.proof));
+        const done = spawnSync(
+          process.execPath,
+          [
+            'tools/verifier/sms-cli.mjs',
+            join(proofFolder, 'export.json'),
+            '--journal-proof',
+            join(proofFolder, 'proof.json'),
+            '--checkpoint-key',
+            keys[0]!.toString('base64'),
+          ],
+          { encoding: 'utf8' },
+        );
+        expect({ status: done.status, result: JSON.parse(done.stdout) }).toMatchObject({
+          status: 0,
+          result: { status: 'verified', checkpoint: { status: 'verified' } },
+        });
+      } finally {
+        rmSync(proofFolder, { recursive: true, force: true });
+      }
+    });
 
     const tamperedSignature = structuredClone(bundle);
     const acceptance = tamperedSignature.signatures.find(

@@ -625,7 +625,7 @@ export const routeDescriptions: Record<string, { summary: string; description: s
   smsExportContent: {
     summary: 'Download one safety records export bundle',
     description:
-      'Returns the ledger.sms-export.1 bundle bytes after checking them against their record. Verify it offline with tools/verifier/sms-cli.mjs. Needs `evidence:read`.',
+      'Returns the ledger.sms-export.2 bundle bytes after checking them against their record. Verify it offline with tools/verifier/sms-cli.mjs. Needs `evidence:read`.',
   },
   localReauthentication: {
     summary: 'Confirm a local sign-in again before signing',
@@ -786,6 +786,21 @@ export const routeDescriptions: Record<string, { summary: string; description: s
     summary: 'Download a production of records',
     description:
       'Returns the kept .zip of one production, checked against its recorded SHA-256 before it is sent. Needs `evidence:read`.',
+  },
+  getExportJournalProof: {
+    summary: 'Read the journal proof of a flight evidence bundle',
+    description:
+      'Returns where the proof stands (`ready`, `waiting` for the checkpoint that covers the bundle, or `none` when this deployment has no signing key) and, when ready, the proof: the signed checkpoint, the journal entry that records the bundle’s issue, which names its manifest digest, the head of every stream the bundle carries with its path to the checkpoint’s head, and any time-stamp token kept for the checkpoint. A bundle issued under an earlier format name answers 409: it was made before Ledger signed checkpoints. Private, not cached. Needs `evidence:read`.',
+  },
+  getSubjectExportJournalProof: {
+    summary: 'Read the journal proof of an organization review bundle',
+    description:
+      'Returns where the proof stands (`ready`, `waiting` for the checkpoint that covers the bundle, or `none` when this deployment has no signing key) and, when ready, the proof: the signed checkpoint, the journal entry that records the bundle’s issue, which names its manifest digest, the head of every stream the bundle carries with its path to the checkpoint’s head, and any time-stamp token kept for the checkpoint. A bundle issued under an earlier format name answers 409: it was made before Ledger signed checkpoints. Private, not cached. Needs `evidence:read`.',
+  },
+  getSmsExportJournalProof: {
+    summary: 'Read the journal proof of a safety records export',
+    description:
+      'Returns where the proof stands (`ready`, `waiting` for the checkpoint that covers the export, or `none` when this deployment has no signing key) and, when ready, the proof: the signed checkpoint, the journal entry that records the export’s issue, which names its manifest digest, no other journal position, since the export states none, and any time-stamp token kept for the checkpoint. A export issued under an earlier format name answers 409: it was made before Ledger signed checkpoints. Private, not cached. Needs `evidence:read`.',
   },
   getRecordProductionJournalProof: {
     summary: 'Read the journal proof of a production of records',

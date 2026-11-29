@@ -18,7 +18,7 @@ export function validateReviewExport(value: unknown, plan: ReviewPlan, decisionI
     !record.id ||
     record.id.length > 200 ||
     record.tenantId !== plan.tenantId ||
-    record.format !== 'ledger.subject-evidence.2' ||
+    record.format !== 'ledger.subject-evidence.3' ||
     record.subject?.kind !== 'organization' ||
     record.subject.id !== `organization:${plan.tenantId}` ||
     record.decisionId !== decisionId ||

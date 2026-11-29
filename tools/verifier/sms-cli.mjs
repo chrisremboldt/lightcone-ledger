@@ -3,13 +3,17 @@ import { readFile, stat } from 'node:fs/promises';
 import { TextDecoder } from 'node:util';
 import { BundleVerificationError, parseStrictJson } from './integrity.mjs';
 import { verifySmsExport } from './sms-export.mjs';
+import { JOURNAL_USAGE, takeJournalOptions, writeTimestamps } from './journal-options.mjs';
 
-const args = process.argv.slice(2);
-if (args.includes('--help')) {
-  console.log('Usage: node tools/verifier/sms-cli.mjs EXPORT.json [--expected-manifest-sha256 DIGEST]');
+const all = process.argv.slice(2);
+if (all.includes('--help')) {
+  console.log(
+    `Usage: node tools/verifier/sms-cli.mjs EXPORT.json [--expected-manifest-sha256 DIGEST] ${JOURNAL_USAGE}`,
+  );
   process.exit(0);
 }
 try {
+  const { rest: args, journal, writeDirectory } = await takeJournalOptions(all);
   const flag = args.indexOf('--expected-manifest-sha256');
   const expectedManifestDigest = flag >= 0 ? args[flag + 1] : undefined;
   const file = args.find((arg, index) => !arg.startsWith('--') && (flag < 0 || index !== flag + 1));
@@ -24,22 +28,12 @@ try {
   } catch {
     throw new BundleVerificationError('utf8_encoding', '$', 'Export is not valid UTF-8 JSON');
   }
-  const result = verifySmsExport(parseStrictJson(source), { expectedManifestDigest });
-  // Without the digest kept at export the file is consistent with itself, and nothing shows it is the one Ledger
-  // issued: the same three results the other exports' commands give.
-  console.log(
-    JSON.stringify(
-      expectedManifestDigest
-        ? result
-        : {
-            ...result,
-            status: 'internally_consistent',
-            manifestAnchor:
-              'not_checked: only the file’s own consistency was checked, not that it is the export that was issued. Pass the manifest digest kept at export.',
-          },
-    ),
-  );
-  process.exitCode = expectedManifestDigest ? 0 : 2;
+  // Three results, as the other exports' commands give: verified against the digest kept at export or the journal
+  // proof under a public key; consistent with itself and no more; or failed.
+  const result = verifySmsExport(parseStrictJson(source), { expectedManifestDigest, journal });
+  if (writeDirectory) result.timestampFiles = await writeTimestamps(writeDirectory, journal.proof);
+  console.log(JSON.stringify(result));
+  process.exitCode = result.status === 'verified' ? 0 : 2;
 } catch (error) {
   console.log(
     JSON.stringify({

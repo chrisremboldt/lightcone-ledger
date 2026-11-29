@@ -1,6 +1,6 @@
 import { canonicalDigest, canonicalize, decodeBase64, requireValue, sha256 } from './integrity.mjs';
 
-export const SUBJECT_FORMAT = 'ledger.subject-evidence.2';
+export const SUBJECT_FORMAT = 'ledger.subject-evidence.3';
 export const SUBJECT_SECTIONS = [
   'streams',
   'entries',

@@ -200,7 +200,7 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('PostgreSQL rule-selection 
     expect(content.statusCode, content.body).toBe(200);
     const bundle = content.json<FlightEvidenceBundle>();
     expect(verifyBundle(bundle, { expectedManifestDigest: record.manifestDigest }).status).toBe('verified');
-    expect(bundle.format).toBe('ledger.flight-evidence.2');
+    expect(bundle.format).toBe('ledger.flight-evidence.3');
     expect(bundle.basisManifest).toEqual({ status: 'not_retained' });
     expect(bundle.actor.historicalProfile).toBe('not_retained');
     const effect = bundle.entries

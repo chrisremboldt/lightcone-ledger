@@ -30,7 +30,13 @@ import {
   readSmsAttachmentObject,
   type Reauthenticate,
 } from '@ledger/domain';
-import { createSmsExport, getSmsExport, renderSmsPacket, type SmsPacketBundle } from '@ledger/evidence';
+import {
+  createSmsExport,
+  getSmsExport,
+  getSmsExportProof,
+  renderSmsPacket,
+  type SmsPacketBundle,
+} from '@ledger/evidence';
 import { sha256 } from '@ledger/integrity';
 import {
   authenticate,
@@ -259,6 +265,15 @@ export function registerSmsRoutes(
     async (request) =>
       read(request, 'evidence:read', async (client) => ({
         export: (await getSmsExport(client, request.params.id)).record,
+      })),
+  );
+  app.get<{ Params: { id: string } }>(
+    '/v1/sms/exports/:id/journal-proof',
+    { ...privately, schema: { params: SmsRecordParamsSchema } },
+    async (request) =>
+      read(request, 'evidence:read', async (client, who) => ({
+        ...(await getSmsExportProof(client, who, request.params.id)),
+        requestId: request.id,
       })),
   );
   async function retainedExport(request: FastifyRequest<{ Params: { id: string } }>) {

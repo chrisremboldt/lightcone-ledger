@@ -36,7 +36,8 @@ export interface EvidenceCutSummary {
   missingCausationIds: string[];
 }
 export interface ExportRecord {
-  format: 'ledger.decision-evidence.1' | 'ledger.flight-evidence.2';
+  /** New bundles are `ledger.flight-evidence.3`; records of the earlier names stay listed and downloadable. */
+  format: 'ledger.decision-evidence.1' | 'ledger.flight-evidence.2' | 'ledger.flight-evidence.3';
   id: string;
   tenantId: string;
   flightId: string;
@@ -243,7 +244,11 @@ const Summary = Type.Object({
   missingCausationIds: Type.Array(S),
 });
 export const ExportRecordSchema = Type.Object({
-  format: Type.Union([Type.Literal('ledger.decision-evidence.1'), Type.Literal('ledger.flight-evidence.2')]),
+  format: Type.Union([
+    Type.Literal('ledger.decision-evidence.1'),
+    Type.Literal('ledger.flight-evidence.2'),
+    Type.Literal('ledger.flight-evidence.3'),
+  ]),
   id: S,
   tenantId: S,
   flightId: S,

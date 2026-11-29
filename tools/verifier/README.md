@@ -1,6 +1,6 @@
 # Decision evidence verifier
 
-Verifies retained `ledger.decision-evidence.1` flight bundles, new `ledger.flight-evidence.2` flight bundles, and `ledger.subject-evidence.2` organization-review bundles offline. Needs only Node 24; it imports no Ledger packages and never runs code from the bundle.
+Verifies retained `ledger.decision-evidence.1` flight bundles, `ledger.flight-evidence.3` flight bundles, and `ledger.subject-evidence.3` organization-review bundles offline. A bundle named `ledger.flight-evidence.2` or `ledger.subject-evidence.2`, or a safety export named `ledger.sms-export.1`, was made by release 0.2.0 or earlier and is checked with that release's verifier; this one refuses it and says so. Needs only Node 24; it imports no Ledger packages and never runs code from the bundle.
 
 ```sh
 node tools/verifier/cli.mjs bundle.json \
@@ -69,7 +69,7 @@ It reads the .zip with Node's own `zlib` (stored and deflate entries only; no en
 
 ## The journal proof
 
-A deployment with a signing key signs checkpoints of each organization's journal and issues, beside a finding packet or a production of records, a journal proof (`ledger.journal-proof.1`). `checkpoint.mjs` checks it with `node:crypto` alone; both commands above take the same options:
+A deployment with a signing key signs checkpoints of each organization's journal and issues, beside every export, a journal proof (`ledger.journal-proof.1`). `checkpoint.mjs` checks it with `node:crypto` alone; every command here takes the same options (`cli.mjs` for the two bundles, beside the digest it requires; `sms-cli.mjs`, `finding-packet-cli.mjs` and `record-production-cli.mjs` in place of the digest or beside it):
 
 ```sh
 node tools/verifier/finding-packet-cli.mjs packet.json --journal-proof proof.json \

@@ -322,6 +322,9 @@ async function keptCheckpoints(folder) {
       kept.push({ file: name, note, origin: parseCheckpoint(note).origin });
     } catch {
       // The folder also holds the public key file and other notes of the operator's own; only checkpoints are read.
+      // A file named as the client saves a checkpoint is one that was kept: damaged, it is named, not passed over.
+      if (/^checkpoint-\d/.test(name))
+        throw new Disagreement('checkpoint_format', `The kept file ${name} is not a signed checkpoint`);
     }
   }
   return kept;

@@ -22,6 +22,8 @@ import type {
   InputCut,
   TimelineItem,
 } from '@ledger/contracts';
+import { FLIGHT_EVIDENCE_EARLIER_FORMATS, FLIGHT_EVIDENCE_FORMAT } from '@ledger/contracts';
+import type { JournalProofAnswer } from '@ledger/domain';
 import { canonicalDigest, canonicalize, entryHash, INTEGRITY_VERSION, sha256 } from '@ledger/integrity';
 import {
   DomainError,
@@ -57,8 +59,14 @@ export {
   revokeProgramGrant,
 } from './program-grants.js';
 export { readZip, writeZip } from './zip.js';
-export { createSubjectExport, getSubjectExport, getSubjectExportObject, listSubjectExports } from './subject.js';
-export { createSmsExport, getSmsExport, SMS_EXPORT_FORMAT } from './sms.js';
+export {
+  createSubjectExport,
+  getSubjectExport,
+  getSubjectExportObject,
+  getSubjectExportProof,
+  listSubjectExports,
+} from './subject.js';
+export { createSmsExport, getSmsExport, getSmsExportProof, SMS_EXPORT_FORMAT } from './sms.js';
 export { renderSmsPacket, type SmsPacketBundle } from './sms-packet.js';
 export {
   createDecisionPacket,
@@ -80,8 +88,19 @@ export {
   type PacketEvent,
 } from './finding-packet-assembly.js';
 
-const FLIGHT_FORMAT = 'ledger.flight-evidence.2';
-const FLIGHT_FORMATS = ['ledger.decision-evidence.1', FLIGHT_FORMAT];
+import {
+  bundleStreamHeads,
+  exportCheckpoint,
+  exportJournalProof,
+  recordExportIssue,
+  requestExportCheckpoint,
+  requireCurrentFormat,
+} from './export-issue.js';
+export { EXPORT_ISSUE_EVENT } from './export-issue.js';
+
+const FLIGHT_FORMAT = FLIGHT_EVIDENCE_FORMAT;
+// Records of the earlier names stay listed and downloadable; only the current one is issued and has a proof.
+export const FLIGHT_FORMATS: readonly string[] = [...FLIGHT_EVIDENCE_EARLIER_FORMATS, FLIGHT_FORMAT];
 export const EXPORT_LIMITS: EvidenceLimits = {
   maxEvents: 5000,
   maxStreams: 2000,
@@ -94,7 +113,7 @@ const LIMITATIONS = [
   'Exact replay means the retained evidence-cut.1 immutable inventory at the stored cuts; it does not mean thread.1 operational SQL replay.',
   'Historical browser snapshots, actor names/capabilities at prior authority revisions, random SQL identities and cross-stream acceptance/projector commit order were not retained.',
   'The operational SQL snapshot is captured when this export is created; it is not the historical rendered or accepted display and is not journal-rebuilt.',
-  'The canonical manifest digest is an integrity anchor to retain independently; this record is not externally timestamped, signed or anchored.',
+  'The canonical manifest digest is an integrity anchor to retain independently. This file is not itself signed or time-stamped; where the deployment signs checkpoints of its journal, the proof that this bundle is under one is a separate file.',
   'An older row without exact envelope retention is exported only when its reconstructed original envelope reproduces its stored digest.',
   'Flight decision dependency-basis manifests were not retained; this export does not reconstruct them from current dependencies.',
 ];
@@ -578,6 +597,7 @@ export async function createExport(
     sectionDigests,
     interpretationDigests,
     limitations: [...LIMITATIONS],
+    checkpoint: await exportCheckpoint(client, principal),
   };
   const bundle: FlightEvidenceBundle = {
     format: manifest.format,
@@ -625,6 +645,13 @@ export async function createExport(
   const key = `${principal.tenantId}/exports/${id}/bundle`;
   const stored = await writeBoundedObject(store, key, bytes, 'application/json', ioTimeout());
   ioTimeout();
+  await recordExportIssue(client, principal, {
+    id,
+    format: FLIGHT_FORMAT,
+    manifestDigest: record.manifestDigest,
+    sha256: record.bundleSha256,
+    byteLength: bytes.byteLength,
+  });
   await client.query(
     'INSERT INTO export_records(id,tenant_id,decision_id,flight_id,format,issued_by,issued_at,object_key,object_version,bundle_sha256,manifest_digest,byte_length,metadata) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)',
     [
@@ -643,5 +670,21 @@ export async function createExport(
       record,
     ],
   );
+  await requestExportCheckpoint(client, principal);
   return record;
+}
+
+/**
+ * GET /v1/exports/:id/journal-proof: the proof that the bundle's issue entry, which names its manifest digest, and
+ * the head of every stream the bundle carries are under a signed checkpoint.
+ */
+export async function getExportProof(
+  client: PoolClient,
+  principal: AuthContext,
+  id: string,
+  store: ObjectStore,
+): Promise<JournalProofAnswer> {
+  const { record, key } = await getExportObject(client, id);
+  requireCurrentFormat(record.format, FLIGHT_FORMAT);
+  return exportJournalProof(client, principal, record, await bundleStreamHeads(store, key, record));
 }

@@ -2352,7 +2352,7 @@ export interface paths {
         };
         /**
          * Download one safety records export bundle
-         * @description Returns the ledger.sms-export.1 bundle bytes after checking them against their record. Verify it offline with tools/verifier/sms-cli.mjs. Needs `evidence:read`.
+         * @description Returns the ledger.sms-export.2 bundle bytes after checking them against their record. Verify it offline with tools/verifier/sms-cli.mjs. Needs `evidence:read`.
          */
         get: operations["smsExportContent"];
         put?: never;
@@ -2568,6 +2568,66 @@ export interface paths {
          * @description Returns where the proof stands (`ready`, `waiting` for the checkpoint that covers the packet, or `none` when this deployment has no signing key) and, when ready, the proof: the signed checkpoint, the journal entry that records the packet’s issue, which names its manifest digest, every journal entry the packet carries with its path to the checkpoint’s head, and any time-stamp token kept for the checkpoint. Save `proof` as a file beside the packet. Needs `evidence:read`.
          */
         get: operations["getFindingPacketJournalProof"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/exports/{id}/journal-proof": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the journal proof of a flight evidence bundle
+         * @description Returns where the proof stands (`ready`, `waiting` for the checkpoint that covers the bundle, or `none` when this deployment has no signing key) and, when ready, the proof: the signed checkpoint, the journal entry that records the bundle’s issue, which names its manifest digest, the head of every stream the bundle carries with its path to the checkpoint’s head, and any time-stamp token kept for the checkpoint. A bundle issued under an earlier format name answers 409: it was made before Ledger signed checkpoints. Private, not cached. Needs `evidence:read`.
+         */
+        get: operations["getExportJournalProof"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/subject-exports/{id}/journal-proof": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the journal proof of an organization review bundle
+         * @description Returns where the proof stands (`ready`, `waiting` for the checkpoint that covers the bundle, or `none` when this deployment has no signing key) and, when ready, the proof: the signed checkpoint, the journal entry that records the bundle’s issue, which names its manifest digest, the head of every stream the bundle carries with its path to the checkpoint’s head, and any time-stamp token kept for the checkpoint. A bundle issued under an earlier format name answers 409: it was made before Ledger signed checkpoints. Private, not cached. Needs `evidence:read`.
+         */
+        get: operations["getSubjectExportJournalProof"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sms/exports/{id}/journal-proof": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the journal proof of a safety records export
+         * @description Returns where the proof stands (`ready`, `waiting` for the checkpoint that covers the export, or `none` when this deployment has no signing key) and, when ready, the proof: the signed checkpoint, the journal entry that records the export’s issue, which names its manifest digest, no other journal position, since the export states none, and any time-stamp token kept for the checkpoint. A export issued under an earlier format name answers 409: it was made before Ledger signed checkpoints. Private, not cached. Needs `evidence:read`.
+         */
+        get: operations["getSmsExportJournalProof"];
         put?: never;
         post?: never;
         delete?: never;
@@ -42134,8 +42194,7 @@ export interface operations {
                     "application/json": {
                         export: {
                             id: string;
-                            /** @constant */
-                            format: "ledger.sms-export.1";
+                            format: "ledger.sms-export.2" | "ledger.sms-export.1";
                             recordId: string | null;
                             issuedBy: string;
                             /** Format: date-time */
@@ -42310,8 +42369,7 @@ export interface operations {
                     "application/json": {
                         export: {
                             id: string;
-                            /** @constant */
-                            format: "ledger.sms-export.1";
+                            format: "ledger.sms-export.2" | "ledger.sms-export.1";
                             recordId: string | null;
                             issuedBy: string;
                             /** Format: date-time */
@@ -42816,7 +42874,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         records: {
-                            format: "ledger.decision-evidence.1" | "ledger.flight-evidence.2";
+                            format: "ledger.decision-evidence.1" | "ledger.flight-evidence.2" | "ledger.flight-evidence.3";
                             id: string;
                             tenantId: string;
                             flightId: string;
@@ -43053,7 +43111,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         record: {
-                            format: "ledger.decision-evidence.1" | "ledger.flight-evidence.2";
+                            format: "ledger.decision-evidence.1" | "ledger.flight-evidence.2" | "ledger.flight-evidence.3";
                             id: string;
                             tenantId: string;
                             flightId: string;
@@ -45394,6 +45452,612 @@ export interface operations {
             };
         };
     };
+    getExportJournalProof: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description ready: the proof is given. waiting: no checkpoint covers the export yet. none: this deployment has no signing key. */
+                        state: "ready" | "waiting" | "none";
+                        /** @description Where the proof stands, in words. */
+                        statement: string;
+                        proof: {
+                            /** @constant */
+                            format: "ledger.journal-proof.1";
+                            tenantId: string;
+                            export: {
+                                format: string;
+                                id: string;
+                                manifestDigest: string;
+                            };
+                            checkpoint: {
+                                /** @description A signed checkpoint exactly as signed: three lines, an empty line and its signature lines. */
+                                note: string;
+                                /** @description A count, in decimal. */
+                                treeSize: string;
+                                /** @description A SHA-256 hash in base64. */
+                                rootHash: string;
+                                /** Format: date-time */
+                                signedAt: string;
+                            };
+                            issue: {
+                                canonicalEnvelope: string;
+                                previousHash: string;
+                                entryHash: string;
+                                /** @description A count, in decimal. */
+                                leafIndex: string;
+                                /** @description The audit path from the leaf to the root. */
+                                inclusion: string[];
+                            } | null;
+                            positions: {
+                                streamId: string;
+                                /** @description A count, in decimal. */
+                                sequence: string;
+                                previousHash: string;
+                                envelopeDigest: string;
+                                entryHash: string;
+                                /** @description A count, in decimal. */
+                                leafIndex: string;
+                                /** @description The audit path from the leaf to the root. */
+                                inclusion: string[];
+                            }[];
+                            notCovered: {
+                                streamId: string;
+                                /** @description A count, in decimal. */
+                                sequence: string;
+                                entryHash: string;
+                                reason: string;
+                            }[];
+                            timestamps: {
+                                authority: string;
+                                /** Format: date-time */
+                                receivedAt: string;
+                                /** @description The authority’s answer, byte for byte. */
+                                responseBase64: string;
+                            }[];
+                        } | null;
+                        /** @description Where the time-stamp of the proof’s checkpoint stands; null until the proof is ready. */
+                        timestamp: {
+                            /** @description kept: an authority’s token is kept. waiting: one was asked for and has not been kept yet. given_up: asking failed five times. not_asked: no time-stamp authority was configured when the checkpoint was signed. */
+                            state: "kept" | "waiting" | "given_up" | "not_asked";
+                            /** @description The same in words, with the authority and the time it stated, or why not. */
+                            statement: string;
+                            authority: string | null;
+                            /** @description The time the authority’s token states. Ledger does not check the token’s signature. */
+                            time: string | null;
+                            attempts: number;
+                        } | null;
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Missing capability */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Scoped object unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Stale basis or conflicting idempotency content */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Bounded intake exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+        };
+    };
+    getSubjectExportJournalProof: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description ready: the proof is given. waiting: no checkpoint covers the export yet. none: this deployment has no signing key. */
+                        state: "ready" | "waiting" | "none";
+                        /** @description Where the proof stands, in words. */
+                        statement: string;
+                        proof: {
+                            /** @constant */
+                            format: "ledger.journal-proof.1";
+                            tenantId: string;
+                            export: {
+                                format: string;
+                                id: string;
+                                manifestDigest: string;
+                            };
+                            checkpoint: {
+                                /** @description A signed checkpoint exactly as signed: three lines, an empty line and its signature lines. */
+                                note: string;
+                                /** @description A count, in decimal. */
+                                treeSize: string;
+                                /** @description A SHA-256 hash in base64. */
+                                rootHash: string;
+                                /** Format: date-time */
+                                signedAt: string;
+                            };
+                            issue: {
+                                canonicalEnvelope: string;
+                                previousHash: string;
+                                entryHash: string;
+                                /** @description A count, in decimal. */
+                                leafIndex: string;
+                                /** @description The audit path from the leaf to the root. */
+                                inclusion: string[];
+                            } | null;
+                            positions: {
+                                streamId: string;
+                                /** @description A count, in decimal. */
+                                sequence: string;
+                                previousHash: string;
+                                envelopeDigest: string;
+                                entryHash: string;
+                                /** @description A count, in decimal. */
+                                leafIndex: string;
+                                /** @description The audit path from the leaf to the root. */
+                                inclusion: string[];
+                            }[];
+                            notCovered: {
+                                streamId: string;
+                                /** @description A count, in decimal. */
+                                sequence: string;
+                                entryHash: string;
+                                reason: string;
+                            }[];
+                            timestamps: {
+                                authority: string;
+                                /** Format: date-time */
+                                receivedAt: string;
+                                /** @description The authority’s answer, byte for byte. */
+                                responseBase64: string;
+                            }[];
+                        } | null;
+                        /** @description Where the time-stamp of the proof’s checkpoint stands; null until the proof is ready. */
+                        timestamp: {
+                            /** @description kept: an authority’s token is kept. waiting: one was asked for and has not been kept yet. given_up: asking failed five times. not_asked: no time-stamp authority was configured when the checkpoint was signed. */
+                            state: "kept" | "waiting" | "given_up" | "not_asked";
+                            /** @description The same in words, with the authority and the time it stated, or why not. */
+                            statement: string;
+                            authority: string | null;
+                            /** @description The time the authority’s token states. Ledger does not check the token’s signature. */
+                            time: string | null;
+                            attempts: number;
+                        } | null;
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Missing capability */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Scoped object unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Stale basis or conflicting idempotency content */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Bounded intake exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+        };
+    };
+    getSmsExportJournalProof: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description ready: the proof is given. waiting: no checkpoint covers the export yet. none: this deployment has no signing key. */
+                        state: "ready" | "waiting" | "none";
+                        /** @description Where the proof stands, in words. */
+                        statement: string;
+                        proof: {
+                            /** @constant */
+                            format: "ledger.journal-proof.1";
+                            tenantId: string;
+                            export: {
+                                format: string;
+                                id: string;
+                                manifestDigest: string;
+                            };
+                            checkpoint: {
+                                /** @description A signed checkpoint exactly as signed: three lines, an empty line and its signature lines. */
+                                note: string;
+                                /** @description A count, in decimal. */
+                                treeSize: string;
+                                /** @description A SHA-256 hash in base64. */
+                                rootHash: string;
+                                /** Format: date-time */
+                                signedAt: string;
+                            };
+                            issue: {
+                                canonicalEnvelope: string;
+                                previousHash: string;
+                                entryHash: string;
+                                /** @description A count, in decimal. */
+                                leafIndex: string;
+                                /** @description The audit path from the leaf to the root. */
+                                inclusion: string[];
+                            } | null;
+                            positions: {
+                                streamId: string;
+                                /** @description A count, in decimal. */
+                                sequence: string;
+                                previousHash: string;
+                                envelopeDigest: string;
+                                entryHash: string;
+                                /** @description A count, in decimal. */
+                                leafIndex: string;
+                                /** @description The audit path from the leaf to the root. */
+                                inclusion: string[];
+                            }[];
+                            notCovered: {
+                                streamId: string;
+                                /** @description A count, in decimal. */
+                                sequence: string;
+                                entryHash: string;
+                                reason: string;
+                            }[];
+                            timestamps: {
+                                authority: string;
+                                /** Format: date-time */
+                                receivedAt: string;
+                                /** @description The authority’s answer, byte for byte. */
+                                responseBase64: string;
+                            }[];
+                        } | null;
+                        /** @description Where the time-stamp of the proof’s checkpoint stands; null until the proof is ready. */
+                        timestamp: {
+                            /** @description kept: an authority’s token is kept. waiting: one was asked for and has not been kept yet. given_up: asking failed five times. not_asked: no time-stamp authority was configured when the checkpoint was signed. */
+                            state: "kept" | "waiting" | "given_up" | "not_asked";
+                            /** @description The same in words, with the authority and the time it stated, or why not. */
+                            statement: string;
+                            authority: string | null;
+                            /** @description The time the authority’s token states. Ledger does not check the token’s signature. */
+                            time: string | null;
+                            attempts: number;
+                        } | null;
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Missing capability */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Scoped object unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Stale basis or conflicting idempotency content */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Bounded intake exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+        };
+    };
     getRecordProductionJournalProof: {
         parameters: {
             query?: never;
@@ -46434,8 +47098,7 @@ export interface operations {
                         records: {
                             id: string;
                             tenantId: string;
-                            /** @constant */
-                            format: "ledger.subject-evidence.2";
+                            format: "ledger.subject-evidence.3" | "ledger.subject-evidence.2";
                             subject: {
                                 /** @constant */
                                 kind: "organization";
@@ -46683,8 +47346,7 @@ export interface operations {
                         record: {
                             id: string;
                             tenantId: string;
-                            /** @constant */
-                            format: "ledger.subject-evidence.2";
+                            format: "ledger.subject-evidence.3" | "ledger.subject-evidence.2";
                             subject: {
                                 /** @constant */
                                 kind: "organization";
@@ -46918,8 +47580,7 @@ export interface operations {
                         record: {
                             id: string;
                             tenantId: string;
-                            /** @constant */
-                            format: "ledger.subject-evidence.2";
+                            format: "ledger.subject-evidence.3" | "ledger.subject-evidence.2";
                             subject: {
                                 /** @constant */
                                 kind: "organization";
@@ -47151,10 +47812,10 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
-                        format: "ledger.subject-evidence.2";
+                        format: "ledger.subject-evidence.3";
                         manifest: {
                             /** @constant */
-                            format: "ledger.subject-evidence.2";
+                            format: "ledger.subject-evidence.3";
                             exportId: string;
                             tenantId: string;
                             /** @constant */
@@ -47214,6 +47875,23 @@ export interface operations {
                                 issuance: string;
                             };
                             limitations: string[];
+                            /** @description Where the journal’s checkpoints stood when the export was made. An export of a deployment with no signing key says so. */
+                            checkpoint: {
+                                /** @constant */
+                                state: "none";
+                                /** @constant */
+                                statement: "No checkpoint: this deployment has no signing key.";
+                            } | {
+                                /** @constant */
+                                state: "proof_follows";
+                                /** @description The name the organization’s journal goes by in its checkpoints; null before its first pass. */
+                                origin: string | null;
+                                publicKeySha256: string;
+                                /** @description The latest signed checkpoint of the organization when the export was made. */
+                                latest: string | null;
+                                /** @constant */
+                                statement: "A proof that this export is under a signed checkpoint is issued after it, as a separate file.";
+                            };
                         };
                         manifestDigest: string;
                         streams: {
@@ -48331,7 +49009,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         record: {
-                            format: "ledger.decision-evidence.1" | "ledger.flight-evidence.2";
+                            format: "ledger.decision-evidence.1" | "ledger.flight-evidence.2" | "ledger.flight-evidence.3";
                             id: string;
                             tenantId: string;
                             flightId: string;
@@ -48549,11 +49227,11 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Immutable complete JSON bundle bytes. The explicit format selects verification; stored v1 bundles stay unchanged. X-Content-SHA256 hashes these bytes and X-Manifest-SHA256 is the canonical manifest anchor. */
+            /** @description Immutable complete JSON bundle bytes. The explicit format selects verification; bundles stored under an earlier format name stay unchanged and are checked with the verifier of the release that made them. X-Content-SHA256 hashes these bytes and X-Manifest-SHA256 is the canonical manifest anchor. */
             200: {
                 headers: {
                     /** @description The format of the retained bytes, including legacy downloads. */
-                    "X-Evidence-Format"?: "ledger.decision-evidence.1" | "ledger.flight-evidence.2";
+                    "X-Evidence-Format"?: "ledger.decision-evidence.1" | "ledger.flight-evidence.2" | "ledger.flight-evidence.3";
                     [name: string]: unknown;
                 };
                 content: {
@@ -48657,10 +49335,10 @@ export interface operations {
                         };
                     } | {
                         /** @constant */
-                        format: "ledger.flight-evidence.2";
+                        format: "ledger.flight-evidence.3";
                         manifest: {
                             /** @constant */
-                            format: "ledger.flight-evidence.2";
+                            format: "ledger.flight-evidence.3";
                             exportId: string;
                             tenantId: string;
                             /** @constant */
@@ -48716,6 +49394,23 @@ export interface operations {
                                 issuance: string;
                             };
                             limitations: string[];
+                            /** @description Where the journal’s checkpoints stood when the export was made. An export of a deployment with no signing key says so. */
+                            checkpoint: {
+                                /** @constant */
+                                state: "none";
+                                /** @constant */
+                                statement: "No checkpoint: this deployment has no signing key.";
+                            } | {
+                                /** @constant */
+                                state: "proof_follows";
+                                /** @description The name the organization’s journal goes by in its checkpoints; null before its first pass. */
+                                origin: string | null;
+                                publicKeySha256: string;
+                                /** @description The latest signed checkpoint of the organization when the export was made. */
+                                latest: string | null;
+                                /** @constant */
+                                statement: "A proof that this export is under a signed checkpoint is issued after it, as a separate file.";
+                            };
                         };
                         manifestDigest: string;
                         streams: {

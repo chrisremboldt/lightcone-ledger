@@ -1,3 +1,4 @@
+import { JournalProofLine } from './JournalCheckpoints.js';
 import { useState, type FormEvent } from 'react';
 import { ApiError, type LedgerClient } from '@ledger/contracts/client';
 import type { Principal, SmsExportCreate, SmsExportRecord } from '@ledger/contracts';
@@ -91,6 +92,12 @@ export function ExportReady({
         The reading copy is for people; the export file is the record. Verify it offline: node
         tools/verifier/sms-cli.mjs FILE --expected-manifest-sha256 DIGEST
       </small>
+      {record.format === 'ledger.sms-export.2' && (
+        <JournalProofLine
+          read={() => client.smsExportJournalProof(record.id)}
+          filename={`ledger-sms-export-${record.id}.journal-proof.json`}
+        />
+      )}
     </div>
   );
 }

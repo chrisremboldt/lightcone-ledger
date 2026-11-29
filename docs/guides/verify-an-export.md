@@ -2,7 +2,7 @@
 
 Ledger's exports can be checked by someone who does not run Ledger and does not trust it. The verifier in `tools/verifier` needs only Node 24. It imports no Ledger package, needs no database and no network, and never runs code from the file it checks. This guide shows how to produce a finding packet, check it offline, and read the result. The other export formats work the same way and are listed at the end.
 
-A deployment that has a signing key also signs **checkpoints** of each organization's journal, and issues beside a finding packet or a production of records a **journal proof**: a small file that shows the export is under one of them. Section 6 is about that file and what it adds.
+A deployment that has a signing key also signs **checkpoints** of each organization's journal, and issues beside every export a **journal proof**: a small file that shows the export is under one of them. Section 6 is about that file and what it adds.
 
 ## Terms
 
@@ -112,7 +112,7 @@ A verified packet says that the records are intact and consistent with each othe
 
 The checks above show that a packet is consistent with itself and with a digest you kept. They do not show that its journal entries are the organization's journal, or when anything existed. A deployment with a signing key adds that, as far as a signature can.
 
-**Get the proof.** The checkpoint that covers a packet is signed after the packet is issued, usually within a minute, so the proof is a second file. `GET /v1/finding-packets/{id}/journal-proof` (or `/v1/record-productions/{id}/journal-proof`) answers `state`: `ready` with the `proof`, `waiting` until the checkpoint exists, or `none` when the deployment has no signing key. Save `proof` as a file beside the packet. Asked again later, the same export gets the same proof, with whatever time-stamp tokens have been kept by then.
+**Get the proof.** The checkpoint that covers a packet is signed after the packet is issued, usually within a minute, so the proof is a second file. `GET /v1/finding-packets/{id}/journal-proof` (and the same path under `/v1/record-productions`, `/v1/exports`, `/v1/subject-exports` and `/v1/sms/exports`) answers `state`: `ready` with the `proof`, `waiting` until the checkpoint exists, or `none` when the deployment has no signing key. Save `proof` as a file beside the packet. Asked again later, the same export gets the same proof, with whatever time-stamp tokens have been kept by then.
 
 **Get the public key, once, beforehand.** `GET /v1/journal/keys` needs no sign-in and gives the current key and every retired one; with `Accept: text/plain` it is a page to print. Keep it somewhere the deployment cannot write. A key you read from the deployment on the day you check is the deployment's word about itself.
 
@@ -170,19 +170,21 @@ Each test changes one thing in a good packet (an envelope byte, a count, a carri
 
 ## 8. The other export formats
 
-Each has its own command, with the same rule: keep the manifest digest separately and pass it in.
+Each has its own command, with the same rule: keep the manifest digest separately and pass it in. Each also takes the journal proof issued beside the export and the deployment's public key, with the options of section 6.
 
 | Export | Produced by | Check it with |
 | --- | --- | --- |
-| Flight evidence bundle (`ledger.flight-evidence.2`) | a flight decision's **Download evidence bundle**; `POST /v1/exports` | `pnpm verify:bundle BUNDLE.json --expected-manifest-sha256 DIGEST --rebuild-dir EMPTY_DIRECTORY` (runs `node tools/verifier/cli.mjs`) |
-| Organization review bundle (`ledger.subject-evidence.2`) | `POST /v1/subject-exports` | the same `cli.mjs` |
-| Safety export (`ledger.sms-export.1`) | `POST /v1/sms/exports` | `node tools/verifier/sms-cli.mjs EXPORT.json --expected-manifest-sha256 DIGEST` |
+| Flight evidence bundle (`ledger.flight-evidence.3`) | a flight decision's **Download evidence bundle**; `POST /v1/exports` | `pnpm verify:bundle BUNDLE.json --expected-manifest-sha256 DIGEST --rebuild-dir EMPTY_DIRECTORY` (runs `node tools/verifier/cli.mjs`) |
+| Organization review bundle (`ledger.subject-evidence.3`) | `POST /v1/subject-exports` | the same `cli.mjs` |
+| Safety export (`ledger.sms-export.2`) | `POST /v1/sms/exports` | `node tools/verifier/sms-cli.mjs EXPORT.json --expected-manifest-sha256 DIGEST`, or with `--journal-proof` and `--checkpoint-key` |
 | Decision packet (`ledger.decision-packet.1`, `.2`) | no longer issued; earlier packets stay downloadable | `node tools/verifier/decision-packet-cli.mjs PACKET.json --expected-manifest-sha256 DIGEST` |
 | Records produced on request (`ledger.record-production.2`, a .zip) | **Records → Produce records**; `POST /v1/record-productions` | `node tools/verifier/record-production-cli.mjs RECORDS.zip --expected-manifest-sha256 DIGEST`, or with `--journal-proof` and `--checkpoint-key` as in section 6 |
 
 The evidence bundle verifier also rebuilds the cuts a decision was made on into `--rebuild-dir`, and exits `2` when integrity holds but that rebuild is not possible. `tools/verifier/README.md` describes each verifier in full.
 
-Two of these carry a journal proof today: the finding packet and the records produced on request. The flight evidence bundle, the organization review bundle and the safety export do not yet: they say nothing about checkpoints and are checked against the digest you kept, as before. The safety export's command gives the same three results as the others: without the digest it prints `internally_consistent` and exits `2`.
+Every one of these but the decision packet says inside itself where the journal's checkpoints stood, and has a journal proof. For the flight evidence bundle and the organization review bundle the proof covers the entry that records the bundle's issue and the head of every stream the bundle carries; their command still needs the digest you kept, and adds the checkpoint to its result. The safety export states no journal position, so its proof covers the entry that records its issue, which names the file's manifest digest; its command gives the same three results as the others: `verified` with the digest or with the proof and the public key, and without either `internally_consistent`, exit `2`.
+
+A bundle or a safety export made by release 0.2.0 or earlier has an earlier format name. This release's commands refuse it and say so: check it with that release's verifier.
 
 **Exports made by an earlier release.** This verifier reads one version of each format. A finding packet of `ledger.finding-packet.2` or `.1`, or a production of `ledger.record-production.1`, made by release 0.2.0 or earlier, is checked with that release's verifier (`tools/verifier` at the release's tag); this one refuses it and says so. Its record stays listed and its file downloadable.
 

@@ -1,6 +1,6 @@
 # Signed, time-stamped checkpoints of the journal
 
-Status: built in part. Migration 0094. Built: the tree and the fenced pass, checkpoints, the time-stamp job, the keys page and the consistency read, the proof for finding packets and record productions with their new format versions, the verifier's checks, the command that checks a database against kept checkpoints, the panel of checkpoints and the proof line on those two exports, the webhook's tick, and the client's commands that keep checkpoints in a folder. To follow: the proof and new versions for the flight bundle, the organization review bundle and the safety export, which until then are issued as before and say nothing about checkpoints. Not built: MCP tools for checkpoints; a checkpoint is kept by a person or a scheduled command, and the reads are in the API for any client. Code: `packages/integrity/src/merkle.ts` and `signed-note.ts`, `packages/domain/src/journal-checkpoints.ts` and `journal-timestamps.ts`, `apps/workers/src/journal-checkpoints.ts`, `apps/api/src/journal-routes.ts`, `packages/contracts/src/journal-checkpoints.ts`, `apps/web/src/JournalCheckpoints.tsx`, `packages/cli/src/checkpoints.ts`, `tools/verifier/checkpoint.mjs`, `journal-options.mjs` and `journal-check.mjs`. Tests: `packages/integrity/merkle.test.ts`, `tests/unit/journal-proof-verifier.test.ts`, `journal-check.test.ts` and `journal-timestamp.test.ts`, `tests/integration/journal-checkpoints.integration.test.ts`, and the stand-in authority in `tests/timestamp-authority.ts`. Builds on the journal (`packages/persistence/src/index.ts`, `packages/integrity/src/index.ts`), the exports (`packages/evidence/src`, `finding-packets.md`, `record-productions.md`, `shared-links.md`), the offline verifier (`tools/verifier`, `docs/guides/verify-an-export.md`), the worker queues and the webhook of notices (`notices.md`) and the lock order (`lock-order.md`). Paths are relative to the checkout.
+Status: built. Migration 0094. Built: the tree and the fenced pass, checkpoints, the time-stamp job, the keys page and the consistency read, the proof for every export (finding packets, record productions, the flight evidence bundle, the organization review bundle and the safety export) with their new format versions, the `export.issue` entry of the last three, the verifier's checks, the command that checks a database against kept checkpoints, the panel of checkpoints and the proof line on each export's panel (the organization review bundle has no panel; its proof is read from the API), the webhook's tick, and the client's commands that keep checkpoints in a folder. Not built: MCP tools for checkpoints; a checkpoint is kept by a person or a scheduled command, and the reads are in the API for any client. Code: `packages/integrity/src/merkle.ts` and `signed-note.ts`, `packages/domain/src/journal-checkpoints.ts` and `journal-timestamps.ts`, `apps/workers/src/journal-checkpoints.ts`, `apps/api/src/journal-routes.ts`, `packages/contracts/src/journal-checkpoints.ts`, `packages/evidence/src/export-issue.ts`, `apps/web/src/JournalCheckpoints.tsx`, `packages/cli/src/checkpoints.ts`, `tools/verifier/checkpoint.mjs`, `journal-options.mjs` and `journal-check.mjs`. Tests: `packages/integrity/merkle.test.ts`, `tests/unit/journal-proof-verifier.test.ts`, `journal-check.test.ts` and `journal-timestamp.test.ts`, `tests/integration/journal-checkpoints.integration.test.ts`, and the stand-in authority in `tests/timestamp-authority.ts`. Builds on the journal (`packages/persistence/src/index.ts`, `packages/integrity/src/index.ts`), the exports (`packages/evidence/src`, `finding-packets.md`, `record-productions.md`, `shared-links.md`), the offline verifier (`tools/verifier`, `docs/guides/verify-an-export.md`), the worker queues and the webhook of notices (`notices.md`) and the lock order (`lock-order.md`). Paths are relative to the checkout.
 
 It is written for two readers: the maintainer who builds from it, and an operator's auditor who asks "what does this prove". The section [What this still does not show](#what-this-still-does-not-show) is for the second as much as the first.
 
@@ -41,6 +41,8 @@ No hash is keyed. Anyone who holds the entries can recompute every one of them; 
 - The database owner (the connection in `ledger-owner.env`, and any superuser) is not bound by row-level security, which is enabled and not forced, and can disable the trigger. The owner can rewrite a stream from any position, recompute its hashes and set its head. `infra/verify-deployment/journal-chain.mjs`, which recomputes every chain from what `psql` prints, would then report `verified`.
 
 ### What an export carries
+
+As the exports stood before this note was built; section 5 gives each its new name, and the last three their issue entry.
 
 | Export | Journal content it carries | Its issue is a journal entry | Digest to keep |
 | --- | --- | --- | --- |
@@ -266,7 +268,7 @@ It is read at `GET …/{id}/journal-proof` beside each export's own routes, with
 
 **Decision.** The verifier checks the signature and the proofs itself. For a token it checks what only it can check, that the token is about this checkpoint and what time it states, and leaves the authority's signature and certificate chain to `openssl`, saying so.
 
-New in `tools/verifier`, with no import beyond `node:crypto` and `node:fs`: `checkpoint.mjs` (the signed note, both signature types, RFC 6962 inclusion and consistency, the walk of a token) and `checkpoint-cli.mjs`. Every export's command gains:
+New in `tools/verifier`, with no import beyond `node:crypto` and `node:fs`: `checkpoint.mjs` (the signed note, both signature types, RFC 6962 inclusion and consistency, the walk of a token) and `journal-options.mjs`, which reads the options below for every export's command. There is no command for a checkpoint alone: a checkpoint is checked beside an export, or against a database by `journal-check.mjs`. Every export's command gains:
 
 - `--journal-proof FILE`: the proof document;
 - `--checkpoint-key KEY_OR_FILE`, repeatable: a public key the checker obtained, as base64, a PEM file, or the text of the keys page;
@@ -277,7 +279,7 @@ With a proof and a key it checks, and names on failure:
 
 | Code | The check |
 | --- | --- |
-| `packet_checkpoint`, `checkpoint_statement` | The export's manifest says where checkpoints stood, in one of the two statements' exact words (a finding packet; a record production). |
+| `packet_checkpoint`, `checkpoint_statement` | The export's manifest says where checkpoints stood, in one of the two statements' exact words (`packet_checkpoint` for a finding packet; `checkpoint_statement` for every other export). |
 | `checkpoint_format` | The proof is the format; the note is three lines and its signature lines parse. |
 | `checkpoint_signature`, `checkpoint_key` | The log signature verifies under a given key; the key id in the line is the one that key and the origin give. A checkpoint signed by another key fails here. |
 | `checkpoint_issue` | The issue entry's envelope recomputes to its digest and entry hash, is of the export's organization, names the export's manifest digest, and its inclusion proof leads to the checkpoint's root. |
@@ -403,11 +405,19 @@ The API's role gets `SELECT` on all of them and `INSERT` on the requests only. T
 - `ledger.record-production.2`: the same, and the **Journal checkpoint** section of `index.html`.
 - `ledger.flight-evidence.3`, `ledger.subject-evidence.3`, `ledger.sms-export.2`: the same, and the new `export.issue` entry. The build confirms that an event type no projection handles passes through `projectEvent` as `record-production.produce` does.
 
-Each export module gains one function that lists the positions its file states, which the proof read calls; nothing else in the server names a format.
+Each export module lists the positions its file states, which the proof read calls. For the two bundles they are read from the retained file itself, the `streams` section of its bytes, checked against the record's SHA-256 first: the proof is of what the file says, and the issue entry stays small. `packages/evidence/src/export-issue.ts` holds what the three share.
+
+**What `projectEvent` does with `export.issue`, confirmed in the code.** The projector (`packages/projections/src/index.ts`) has no branch for the type. An entry of a type it does not know falls to its last two branches: one for an entry that has a receipt, which a command's entry never has, and one for an entry whose payload has a field `flightId`, which it takes for a flight's own event and writes to that flight's timeline. So the issue entry's payload names no flight in a field of that name: it carries `kind`, `exportId`, `format`, `manifestDigest`, `sha256` and `byteLength` and nothing else, and the projector advances the stream's offset and does nothing more. No line was added to the projector. A test issues a flight bundle and shows the flight's revision and timeline unchanged after the entry is projected.
+
+**The entry's id is the export's id**, as a record production's is, so the proof read finds it from the record alone and no table gains a column. An export issued under an earlier name has no such entry, and asking for its proof answers 409 `export_format_earlier`.
+
+**A later bundle carries earlier issue entries.** The two bundles hold every stream of the organization, so each one made adds a stream of one entry to those after it, as every finding packet and record production already did. The entry of the bundle being made is not in it: it is appended after the content is read.
+
+**The two bundles still need the digest kept apart.** Their verifier refused to run without it before (`anchor_required`) and still does; the proof adds the checkpoint beside it. The safety export, like the finding packet and the record production, is `verified` by either: the digest, or the proof under a public key.
 
 The demonstration's recordings hold no exported packet: the only export request in `apps/web/src/autopilot/tapes` is a list of finding packets in `rules.json`, which is empty. They are affected only if a screen a scene opens sends a new request. The export panels therefore read the checkpoint line only for a packet that exists; if that cannot be kept, the `rules` scene is recorded again.
 
-**6. The verifier.** `checkpoint.mjs`, `checkpoint-cli.mjs`, `journal-check.mjs`; the new version of each format beside the old in its verifier; the new options on each command. Nothing under `evidence-cut.1.mjs` is touched.
+**6. The verifier.** `checkpoint.mjs`, `journal-options.mjs`, `journal-check.mjs`; the new version of each format in place of the one it replaces in its verifier; the new options on each command. Nothing under `evidence-cut.1.mjs` is touched.
 
 **7. The screens and the client.** The journal panel, the line on each export's panel, the tick on the webhook's panel; `pnpm ledger checkpoints key` and `save`.
 

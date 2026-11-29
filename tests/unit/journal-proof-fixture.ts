@@ -186,4 +186,62 @@ export function toyProof(
   };
 }
 
+/** What the fixture reads of a whole-prefix bundle or a safety export: its manifest and, for a bundle, its streams. */
+export interface ToyExport {
+  format: string;
+  manifestDigest: string;
+  manifest: { exportId: string; tenantId: string; issuedAt: string };
+  streams?: { id: string; headSequence: string; headHash: string }[];
+  entries?: { canonicalEnvelope: string; envelopeDigest: string; previousHash: string; entryHash: string }[];
+}
+
+/**
+ * The proof a deployment would issue beside a bundle or a safety export: the head of every stream the file carries
+ * is counted into a made-up tree, then the `export.issue` entry that names the file's manifest digest, and a
+ * checkpoint of the tree is signed.
+ */
+export function toyExportProof(
+  file: ToyExport,
+  options: { signer?: NoteSigner; signedAt?: string; manifestDigest?: string } = {},
+): { journal: ToyJournal; signer: NoteSigner; proof: JournalProof; keys: Buffer[] } {
+  const signer = options.signer ?? toySigner();
+  const journal = new ToyJournal(file.manifest.tenantId);
+  for (let index = 0; index < 3; index++)
+    journal.append('toy-earlier-stream', 'toy.entry', { index }, '2026-01-01T09:00:00.000Z');
+  const positions: ToyPosition[] = (file.streams ?? [])
+    .filter((stream) => stream.headSequence !== '0')
+    .map((stream) => {
+      const head = file.entries!.find((entry) => entry.entryHash === stream.headHash)!;
+      return {
+        streamId: stream.id,
+        sequence: stream.headSequence,
+        previousHash: head.previousHash,
+        envelopeDigest: head.envelopeDigest,
+        entryHash: head.entryHash,
+        leafIndex: journal.add(head.entryHash),
+      };
+    });
+  const issue = journal.append(
+    `export:${file.manifest.exportId}`,
+    'export.issue',
+    {
+      kind: 'export.issue',
+      exportId: file.manifest.exportId,
+      format: file.format,
+      manifestDigest: options.manifestDigest ?? file.manifestDigest,
+      sha256: sha256(canonicalize(file)),
+      byteLength: Buffer.byteLength(canonicalize(file)),
+    },
+    file.manifest.issuedAt,
+  );
+  const proof = toyProof(journal, {
+    signer,
+    signedAt: options.signedAt ?? new Date(Date.parse(file.manifest.issuedAt) + 30_000).toISOString(),
+    export: { format: file.format, id: file.manifest.exportId, manifestDigest: file.manifestDigest },
+    issue,
+    positions,
+  });
+  return { journal, signer, proof, keys: [signer.publicKey] };
+}
+
 export { INTEGRITY_VERSION };

@@ -1,6 +1,7 @@
 import { Type, type Static } from '@sinclair/typebox';
 import type { ResponseMeta } from './index.js';
 import { InputCutSchema } from './input-cut.js';
+import { CheckpointStatementSchema } from './journal-checkpoints.js';
 import { OrganizationSchema, PackAdoptionAcceptanceSchema } from './adoptions.js';
 import {
   OrganizationSubjectSchema,
@@ -14,7 +15,11 @@ const N = Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER });
 const Digest = Type.String({ pattern: '^[a-f0-9]{64}$' });
 const Time = Type.String({ format: 'date-time' });
 const ObjectSchema = Type.Record(S, Type.Unknown());
-const Format = Type.Literal('ledger.subject-evidence.2');
+/** The organization review bundle Ledger issues; a record of the earlier name stays listed and downloadable. */
+export const SUBJECT_EVIDENCE_FORMAT = 'ledger.subject-evidence.3';
+export const SUBJECT_EVIDENCE_EARLIER_FORMATS = ['ledger.subject-evidence.2'] as const;
+const Format = Type.Literal(SUBJECT_EVIDENCE_FORMAT);
+const RecordFormat = Type.Union([Format, ...SUBJECT_EVIDENCE_EARLIER_FORMATS.map((name) => Type.Literal(name))]);
 const Scope = Type.Literal('whole_tenant_prefixes');
 const Cuts = Type.Object(
   { rendered: InputCutSchema, accepted: InputCutSchema, issuance: InputCutSchema },
@@ -58,7 +63,7 @@ export const SubjectExportRecordSchema = Type.Object(
   {
     id: S,
     tenantId: S,
-    format: Format,
+    format: RecordFormat,
     subject: OrganizationSubjectSchema,
     decisionId: S,
     issuedBy: S,
@@ -238,6 +243,7 @@ export const SubjectEvidenceBundleSchema = Type.Object(
         sectionDigests: SectionDigests,
         interpretationDigests: Type.Object({ rendered: Digest, accepted: Digest, issuance: Digest }),
         limitations: Type.Array(S),
+        checkpoint: CheckpointStatementSchema,
       },
       { additionalProperties: false },
     ),

@@ -159776,8 +159776,16 @@
                           "type": "string"
                         },
                         "format": {
-                          "const": "ledger.sms-export.1",
-                          "type": "string"
+                          "anyOf": [
+                            {
+                              "const": "ledger.sms-export.2",
+                              "type": "string"
+                            },
+                            {
+                              "const": "ledger.sms-export.1",
+                              "type": "string"
+                            }
+                          ]
                         },
                         "recordId": {
                           "anyOf": [
@@ -160291,8 +160299,16 @@
                           "type": "string"
                         },
                         "format": {
-                          "const": "ledger.sms-export.1",
-                          "type": "string"
+                          "anyOf": [
+                            {
+                              "const": "ledger.sms-export.2",
+                              "type": "string"
+                            },
+                            {
+                              "const": "ledger.sms-export.1",
+                              "type": "string"
+                            }
+                          ]
                         },
                         "recordId": {
                           "anyOf": [
@@ -160755,7 +160771,7 @@
       "get": {
         "operationId": "smsExportContent",
         "summary": "Download one safety records export bundle",
-        "description": "Returns the ledger.sms-export.1 bundle bytes after checking them against their record. Verify it offline with tools/verifier/sms-cli.mjs. Needs `evidence:read`.",
+        "description": "Returns the ledger.sms-export.2 bundle bytes after checking them against their record. Verify it offline with tools/verifier/sms-cli.mjs. Needs `evidence:read`.",
         "security": [
           {
             "bearerAuth": []
@@ -161608,6 +161624,10 @@
                             {
                               "const": "ledger.flight-evidence.2",
                               "type": "string"
+                            },
+                            {
+                              "const": "ledger.flight-evidence.3",
+                              "type": "string"
                             }
                           ]
                         },
@@ -162316,6 +162336,10 @@
                               },
                               {
                                 "const": "ledger.flight-evidence.2",
+                                "type": "string"
+                              },
+                              {
+                                "const": "ledger.flight-evidence.3",
                                 "type": "string"
                               }
                             ]
@@ -169896,6 +169920,1914 @@
         }
       }
     },
+    "/v1/exports/{id}/journal-proof": {
+      "get": {
+        "operationId": "getExportJournalProof",
+        "summary": "Read the journal proof of a flight evidence bundle",
+        "description": "Returns where the proof stands (`ready`, `waiting` for the checkpoint that covers the bundle, or `none` when this deployment has no signing key) and, when ready, the proof: the signed checkpoint, the journal entry that records the bundle’s issue, which names its manifest digest, the head of every stream the bundle carries with its path to the checkpoint’s head, and any time-stamp token kept for the checkpoint. A bundle issued under an earlier format name answers 409: it was made before Ledger signed checkpoints. Private, not cached. Needs `evidence:read`.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "state",
+                    "statement",
+                    "proof",
+                    "timestamp",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "state": {
+                      "description": "ready: the proof is given. waiting: no checkpoint covers the export yet. none: this deployment has no signing key.",
+                      "anyOf": [
+                        {
+                          "const": "ready",
+                          "type": "string"
+                        },
+                        {
+                          "const": "waiting",
+                          "type": "string"
+                        },
+                        {
+                          "const": "none",
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "statement": {
+                      "description": "Where the proof stands, in words.",
+                      "type": "string"
+                    },
+                    "proof": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "description": "The proof issued beside an export: the signed checkpoint that covers it, the journal entry that records its issue, each journal position it states, and any time-stamp kept for the checkpoint.",
+                          "type": "object",
+                          "required": [
+                            "format",
+                            "tenantId",
+                            "export",
+                            "checkpoint",
+                            "issue",
+                            "positions",
+                            "notCovered",
+                            "timestamps"
+                          ],
+                          "properties": {
+                            "format": {
+                              "const": "ledger.journal-proof.1",
+                              "type": "string"
+                            },
+                            "tenantId": {
+                              "minLength": 1,
+                              "maxLength": 200,
+                              "type": "string"
+                            },
+                            "export": {
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "format",
+                                "id",
+                                "manifestDigest"
+                              ],
+                              "properties": {
+                                "format": {
+                                  "type": "string"
+                                },
+                                "id": {
+                                  "minLength": 1,
+                                  "maxLength": 200,
+                                  "type": "string"
+                                },
+                                "manifestDigest": {
+                                  "pattern": "^[a-f0-9]{64}$",
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "checkpoint": {
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "note",
+                                "treeSize",
+                                "rootHash",
+                                "signedAt"
+                              ],
+                              "properties": {
+                                "note": {
+                                  "minLength": 1,
+                                  "maxLength": 4000,
+                                  "description": "A signed checkpoint exactly as signed: three lines, an empty line and its signature lines.",
+                                  "type": "string"
+                                },
+                                "treeSize": {
+                                  "pattern": "^(?:0|[1-9][0-9]{0,15})$",
+                                  "description": "A count, in decimal.",
+                                  "type": "string"
+                                },
+                                "rootHash": {
+                                  "pattern": "^[A-Za-z0-9+/]{43}=$",
+                                  "description": "A SHA-256 hash in base64.",
+                                  "type": "string"
+                                },
+                                "signedAt": {
+                                  "format": "date-time",
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "issue": {
+                              "anyOf": [
+                                {
+                                  "additionalProperties": false,
+                                  "type": "object",
+                                  "required": [
+                                    "canonicalEnvelope",
+                                    "previousHash",
+                                    "entryHash",
+                                    "leafIndex",
+                                    "inclusion"
+                                  ],
+                                  "properties": {
+                                    "canonicalEnvelope": {
+                                      "maxLength": 262144,
+                                      "type": "string"
+                                    },
+                                    "previousHash": {
+                                      "pattern": "^(?:[a-f0-9]{64})?$",
+                                      "type": "string"
+                                    },
+                                    "entryHash": {
+                                      "pattern": "^[a-f0-9]{64}$",
+                                      "type": "string"
+                                    },
+                                    "leafIndex": {
+                                      "pattern": "^(?:0|[1-9][0-9]{0,15})$",
+                                      "description": "A count, in decimal.",
+                                      "type": "string"
+                                    },
+                                    "inclusion": {
+                                      "maxItems": 63,
+                                      "description": "The audit path from the leaf to the root.",
+                                      "type": "array",
+                                      "items": {
+                                        "pattern": "^[A-Za-z0-9+/]{43}=$",
+                                        "description": "A SHA-256 hash in base64.",
+                                        "type": "string"
+                                      }
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "positions": {
+                              "maxItems": 2048,
+                              "type": "array",
+                              "items": {
+                                "additionalProperties": false,
+                                "type": "object",
+                                "required": [
+                                  "streamId",
+                                  "sequence",
+                                  "previousHash",
+                                  "envelopeDigest",
+                                  "entryHash",
+                                  "leafIndex",
+                                  "inclusion"
+                                ],
+                                "properties": {
+                                  "streamId": {
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "type": "string"
+                                  },
+                                  "sequence": {
+                                    "pattern": "^(?:0|[1-9][0-9]{0,15})$",
+                                    "description": "A count, in decimal.",
+                                    "type": "string"
+                                  },
+                                  "previousHash": {
+                                    "pattern": "^(?:[a-f0-9]{64})?$",
+                                    "type": "string"
+                                  },
+                                  "envelopeDigest": {
+                                    "pattern": "^[a-f0-9]{64}$",
+                                    "type": "string"
+                                  },
+                                  "entryHash": {
+                                    "pattern": "^[a-f0-9]{64}$",
+                                    "type": "string"
+                                  },
+                                  "leafIndex": {
+                                    "pattern": "^(?:0|[1-9][0-9]{0,15})$",
+                                    "description": "A count, in decimal.",
+                                    "type": "string"
+                                  },
+                                  "inclusion": {
+                                    "maxItems": 63,
+                                    "description": "The audit path from the leaf to the root.",
+                                    "type": "array",
+                                    "items": {
+                                      "pattern": "^[A-Za-z0-9+/]{43}=$",
+                                      "description": "A SHA-256 hash in base64.",
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "notCovered": {
+                              "maxItems": 2048,
+                              "type": "array",
+                              "items": {
+                                "additionalProperties": false,
+                                "type": "object",
+                                "required": [
+                                  "streamId",
+                                  "sequence",
+                                  "entryHash",
+                                  "reason"
+                                ],
+                                "properties": {
+                                  "streamId": {
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "type": "string"
+                                  },
+                                  "sequence": {
+                                    "pattern": "^(?:0|[1-9][0-9]{0,15})$",
+                                    "description": "A count, in decimal.",
+                                    "type": "string"
+                                  },
+                                  "entryHash": {
+                                    "pattern": "^[a-f0-9]{64}$",
+                                    "type": "string"
+                                  },
+                                  "reason": {
+                                    "minLength": 1,
+                                    "maxLength": 300,
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            },
+                            "timestamps": {
+                              "maxItems": 8,
+                              "type": "array",
+                              "items": {
+                                "additionalProperties": false,
+                                "type": "object",
+                                "required": [
+                                  "authority",
+                                  "receivedAt",
+                                  "responseBase64"
+                                ],
+                                "properties": {
+                                  "authority": {
+                                    "minLength": 1,
+                                    "maxLength": 2000,
+                                    "type": "string"
+                                  },
+                                  "receivedAt": {
+                                    "format": "date-time",
+                                    "type": "string"
+                                  },
+                                  "responseBase64": {
+                                    "maxLength": 87384,
+                                    "description": "The authority’s answer, byte for byte.",
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "timestamp": {
+                      "description": "Where the time-stamp of the proof’s checkpoint stands; null until the proof is ready.",
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "type": "object",
+                          "required": [
+                            "state",
+                            "statement",
+                            "authority",
+                            "time",
+                            "attempts"
+                          ],
+                          "properties": {
+                            "state": {
+                              "description": "kept: an authority’s token is kept. waiting: one was asked for and has not been kept yet. given_up: asking failed five times. not_asked: no time-stamp authority was configured when the checkpoint was signed.",
+                              "anyOf": [
+                                {
+                                  "const": "kept",
+                                  "type": "string"
+                                },
+                                {
+                                  "const": "waiting",
+                                  "type": "string"
+                                },
+                                {
+                                  "const": "given_up",
+                                  "type": "string"
+                                },
+                                {
+                                  "const": "not_asked",
+                                  "type": "string"
+                                }
+                              ]
+                            },
+                            "statement": {
+                              "description": "The same in words, with the authority and the time it stated, or why not.",
+                              "type": "string"
+                            },
+                            "authority": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "time": {
+                              "description": "The time the authority’s token states. Ledger does not check the token’s signature.",
+                              "anyOf": [
+                                {
+                                  "format": "date-time",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "attempts": {
+                              "minimum": 0,
+                              "maximum": 5,
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing capability",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Scoped object unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale basis or conflicting idempotency content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Bounded intake exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/subject-exports/{id}/journal-proof": {
+      "get": {
+        "operationId": "getSubjectExportJournalProof",
+        "summary": "Read the journal proof of an organization review bundle",
+        "description": "Returns where the proof stands (`ready`, `waiting` for the checkpoint that covers the bundle, or `none` when this deployment has no signing key) and, when ready, the proof: the signed checkpoint, the journal entry that records the bundle’s issue, which names its manifest digest, the head of every stream the bundle carries with its path to the checkpoint’s head, and any time-stamp token kept for the checkpoint. A bundle issued under an earlier format name answers 409: it was made before Ledger signed checkpoints. Private, not cached. Needs `evidence:read`.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "state",
+                    "statement",
+                    "proof",
+                    "timestamp",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "state": {
+                      "description": "ready: the proof is given. waiting: no checkpoint covers the export yet. none: this deployment has no signing key.",
+                      "anyOf": [
+                        {
+                          "const": "ready",
+                          "type": "string"
+                        },
+                        {
+                          "const": "waiting",
+                          "type": "string"
+                        },
+                        {
+                          "const": "none",
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "statement": {
+                      "description": "Where the proof stands, in words.",
+                      "type": "string"
+                    },
+                    "proof": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "description": "The proof issued beside an export: the signed checkpoint that covers it, the journal entry that records its issue, each journal position it states, and any time-stamp kept for the checkpoint.",
+                          "type": "object",
+                          "required": [
+                            "format",
+                            "tenantId",
+                            "export",
+                            "checkpoint",
+                            "issue",
+                            "positions",
+                            "notCovered",
+                            "timestamps"
+                          ],
+                          "properties": {
+                            "format": {
+                              "const": "ledger.journal-proof.1",
+                              "type": "string"
+                            },
+                            "tenantId": {
+                              "minLength": 1,
+                              "maxLength": 200,
+                              "type": "string"
+                            },
+                            "export": {
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "format",
+                                "id",
+                                "manifestDigest"
+                              ],
+                              "properties": {
+                                "format": {
+                                  "type": "string"
+                                },
+                                "id": {
+                                  "minLength": 1,
+                                  "maxLength": 200,
+                                  "type": "string"
+                                },
+                                "manifestDigest": {
+                                  "pattern": "^[a-f0-9]{64}$",
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "checkpoint": {
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "note",
+                                "treeSize",
+                                "rootHash",
+                                "signedAt"
+                              ],
+                              "properties": {
+                                "note": {
+                                  "minLength": 1,
+                                  "maxLength": 4000,
+                                  "description": "A signed checkpoint exactly as signed: three lines, an empty line and its signature lines.",
+                                  "type": "string"
+                                },
+                                "treeSize": {
+                                  "pattern": "^(?:0|[1-9][0-9]{0,15})$",
+                                  "description": "A count, in decimal.",
+                                  "type": "string"
+                                },
+                                "rootHash": {
+                                  "pattern": "^[A-Za-z0-9+/]{43}=$",
+                                  "description": "A SHA-256 hash in base64.",
+                                  "type": "string"
+                                },
+                                "signedAt": {
+                                  "format": "date-time",
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "issue": {
+                              "anyOf": [
+                                {
+                                  "additionalProperties": false,
+                                  "type": "object",
+                                  "required": [
+                                    "canonicalEnvelope",
+                                    "previousHash",
+                                    "entryHash",
+                                    "leafIndex",
+                                    "inclusion"
+                                  ],
+                                  "properties": {
+                                    "canonicalEnvelope": {
+                                      "maxLength": 262144,
+                                      "type": "string"
+                                    },
+                                    "previousHash": {
+                                      "pattern": "^(?:[a-f0-9]{64})?$",
+                                      "type": "string"
+                                    },
+                                    "entryHash": {
+                                      "pattern": "^[a-f0-9]{64}$",
+                                      "type": "string"
+                                    },
+                                    "leafIndex": {
+                                      "pattern": "^(?:0|[1-9][0-9]{0,15})$",
+                                      "description": "A count, in decimal.",
+                                      "type": "string"
+                                    },
+                                    "inclusion": {
+                                      "maxItems": 63,
+                                      "description": "The audit path from the leaf to the root.",
+                                      "type": "array",
+                                      "items": {
+                                        "pattern": "^[A-Za-z0-9+/]{43}=$",
+                                        "description": "A SHA-256 hash in base64.",
+                                        "type": "string"
+                                      }
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "positions": {
+                              "maxItems": 2048,
+                              "type": "array",
+                              "items": {
+                                "additionalProperties": false,
+                                "type": "object",
+                                "required": [
+                                  "streamId",
+                                  "sequence",
+                                  "previousHash",
+                                  "envelopeDigest",
+                                  "entryHash",
+                                  "leafIndex",
+                                  "inclusion"
+                                ],
+                                "properties": {
+                                  "streamId": {
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "type": "string"
+                                  },
+                                  "sequence": {
+                                    "pattern": "^(?:0|[1-9][0-9]{0,15})$",
+                                    "description": "A count, in decimal.",
+                                    "type": "string"
+                                  },
+                                  "previousHash": {
+                                    "pattern": "^(?:[a-f0-9]{64})?$",
+                                    "type": "string"
+                                  },
+                                  "envelopeDigest": {
+                                    "pattern": "^[a-f0-9]{64}$",
+                                    "type": "string"
+                                  },
+                                  "entryHash": {
+                                    "pattern": "^[a-f0-9]{64}$",
+                                    "type": "string"
+                                  },
+                                  "leafIndex": {
+                                    "pattern": "^(?:0|[1-9][0-9]{0,15})$",
+                                    "description": "A count, in decimal.",
+                                    "type": "string"
+                                  },
+                                  "inclusion": {
+                                    "maxItems": 63,
+                                    "description": "The audit path from the leaf to the root.",
+                                    "type": "array",
+                                    "items": {
+                                      "pattern": "^[A-Za-z0-9+/]{43}=$",
+                                      "description": "A SHA-256 hash in base64.",
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "notCovered": {
+                              "maxItems": 2048,
+                              "type": "array",
+                              "items": {
+                                "additionalProperties": false,
+                                "type": "object",
+                                "required": [
+                                  "streamId",
+                                  "sequence",
+                                  "entryHash",
+                                  "reason"
+                                ],
+                                "properties": {
+                                  "streamId": {
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "type": "string"
+                                  },
+                                  "sequence": {
+                                    "pattern": "^(?:0|[1-9][0-9]{0,15})$",
+                                    "description": "A count, in decimal.",
+                                    "type": "string"
+                                  },
+                                  "entryHash": {
+                                    "pattern": "^[a-f0-9]{64}$",
+                                    "type": "string"
+                                  },
+                                  "reason": {
+                                    "minLength": 1,
+                                    "maxLength": 300,
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            },
+                            "timestamps": {
+                              "maxItems": 8,
+                              "type": "array",
+                              "items": {
+                                "additionalProperties": false,
+                                "type": "object",
+                                "required": [
+                                  "authority",
+                                  "receivedAt",
+                                  "responseBase64"
+                                ],
+                                "properties": {
+                                  "authority": {
+                                    "minLength": 1,
+                                    "maxLength": 2000,
+                                    "type": "string"
+                                  },
+                                  "receivedAt": {
+                                    "format": "date-time",
+                                    "type": "string"
+                                  },
+                                  "responseBase64": {
+                                    "maxLength": 87384,
+                                    "description": "The authority’s answer, byte for byte.",
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "timestamp": {
+                      "description": "Where the time-stamp of the proof’s checkpoint stands; null until the proof is ready.",
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "type": "object",
+                          "required": [
+                            "state",
+                            "statement",
+                            "authority",
+                            "time",
+                            "attempts"
+                          ],
+                          "properties": {
+                            "state": {
+                              "description": "kept: an authority’s token is kept. waiting: one was asked for and has not been kept yet. given_up: asking failed five times. not_asked: no time-stamp authority was configured when the checkpoint was signed.",
+                              "anyOf": [
+                                {
+                                  "const": "kept",
+                                  "type": "string"
+                                },
+                                {
+                                  "const": "waiting",
+                                  "type": "string"
+                                },
+                                {
+                                  "const": "given_up",
+                                  "type": "string"
+                                },
+                                {
+                                  "const": "not_asked",
+                                  "type": "string"
+                                }
+                              ]
+                            },
+                            "statement": {
+                              "description": "The same in words, with the authority and the time it stated, or why not.",
+                              "type": "string"
+                            },
+                            "authority": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "time": {
+                              "description": "The time the authority’s token states. Ledger does not check the token’s signature.",
+                              "anyOf": [
+                                {
+                                  "format": "date-time",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "attempts": {
+                              "minimum": 0,
+                              "maximum": 5,
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing capability",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Scoped object unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale basis or conflicting idempotency content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Bounded intake exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sms/exports/{id}/journal-proof": {
+      "get": {
+        "operationId": "getSmsExportJournalProof",
+        "summary": "Read the journal proof of a safety records export",
+        "description": "Returns where the proof stands (`ready`, `waiting` for the checkpoint that covers the export, or `none` when this deployment has no signing key) and, when ready, the proof: the signed checkpoint, the journal entry that records the export’s issue, which names its manifest digest, no other journal position, since the export states none, and any time-stamp token kept for the checkpoint. A export issued under an earlier format name answers 409: it was made before Ledger signed checkpoints. Private, not cached. Needs `evidence:read`.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "state",
+                    "statement",
+                    "proof",
+                    "timestamp",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "state": {
+                      "description": "ready: the proof is given. waiting: no checkpoint covers the export yet. none: this deployment has no signing key.",
+                      "anyOf": [
+                        {
+                          "const": "ready",
+                          "type": "string"
+                        },
+                        {
+                          "const": "waiting",
+                          "type": "string"
+                        },
+                        {
+                          "const": "none",
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "statement": {
+                      "description": "Where the proof stands, in words.",
+                      "type": "string"
+                    },
+                    "proof": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "description": "The proof issued beside an export: the signed checkpoint that covers it, the journal entry that records its issue, each journal position it states, and any time-stamp kept for the checkpoint.",
+                          "type": "object",
+                          "required": [
+                            "format",
+                            "tenantId",
+                            "export",
+                            "checkpoint",
+                            "issue",
+                            "positions",
+                            "notCovered",
+                            "timestamps"
+                          ],
+                          "properties": {
+                            "format": {
+                              "const": "ledger.journal-proof.1",
+                              "type": "string"
+                            },
+                            "tenantId": {
+                              "minLength": 1,
+                              "maxLength": 200,
+                              "type": "string"
+                            },
+                            "export": {
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "format",
+                                "id",
+                                "manifestDigest"
+                              ],
+                              "properties": {
+                                "format": {
+                                  "type": "string"
+                                },
+                                "id": {
+                                  "minLength": 1,
+                                  "maxLength": 200,
+                                  "type": "string"
+                                },
+                                "manifestDigest": {
+                                  "pattern": "^[a-f0-9]{64}$",
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "checkpoint": {
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "note",
+                                "treeSize",
+                                "rootHash",
+                                "signedAt"
+                              ],
+                              "properties": {
+                                "note": {
+                                  "minLength": 1,
+                                  "maxLength": 4000,
+                                  "description": "A signed checkpoint exactly as signed: three lines, an empty line and its signature lines.",
+                                  "type": "string"
+                                },
+                                "treeSize": {
+                                  "pattern": "^(?:0|[1-9][0-9]{0,15})$",
+                                  "description": "A count, in decimal.",
+                                  "type": "string"
+                                },
+                                "rootHash": {
+                                  "pattern": "^[A-Za-z0-9+/]{43}=$",
+                                  "description": "A SHA-256 hash in base64.",
+                                  "type": "string"
+                                },
+                                "signedAt": {
+                                  "format": "date-time",
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "issue": {
+                              "anyOf": [
+                                {
+                                  "additionalProperties": false,
+                                  "type": "object",
+                                  "required": [
+                                    "canonicalEnvelope",
+                                    "previousHash",
+                                    "entryHash",
+                                    "leafIndex",
+                                    "inclusion"
+                                  ],
+                                  "properties": {
+                                    "canonicalEnvelope": {
+                                      "maxLength": 262144,
+                                      "type": "string"
+                                    },
+                                    "previousHash": {
+                                      "pattern": "^(?:[a-f0-9]{64})?$",
+                                      "type": "string"
+                                    },
+                                    "entryHash": {
+                                      "pattern": "^[a-f0-9]{64}$",
+                                      "type": "string"
+                                    },
+                                    "leafIndex": {
+                                      "pattern": "^(?:0|[1-9][0-9]{0,15})$",
+                                      "description": "A count, in decimal.",
+                                      "type": "string"
+                                    },
+                                    "inclusion": {
+                                      "maxItems": 63,
+                                      "description": "The audit path from the leaf to the root.",
+                                      "type": "array",
+                                      "items": {
+                                        "pattern": "^[A-Za-z0-9+/]{43}=$",
+                                        "description": "A SHA-256 hash in base64.",
+                                        "type": "string"
+                                      }
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "positions": {
+                              "maxItems": 2048,
+                              "type": "array",
+                              "items": {
+                                "additionalProperties": false,
+                                "type": "object",
+                                "required": [
+                                  "streamId",
+                                  "sequence",
+                                  "previousHash",
+                                  "envelopeDigest",
+                                  "entryHash",
+                                  "leafIndex",
+                                  "inclusion"
+                                ],
+                                "properties": {
+                                  "streamId": {
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "type": "string"
+                                  },
+                                  "sequence": {
+                                    "pattern": "^(?:0|[1-9][0-9]{0,15})$",
+                                    "description": "A count, in decimal.",
+                                    "type": "string"
+                                  },
+                                  "previousHash": {
+                                    "pattern": "^(?:[a-f0-9]{64})?$",
+                                    "type": "string"
+                                  },
+                                  "envelopeDigest": {
+                                    "pattern": "^[a-f0-9]{64}$",
+                                    "type": "string"
+                                  },
+                                  "entryHash": {
+                                    "pattern": "^[a-f0-9]{64}$",
+                                    "type": "string"
+                                  },
+                                  "leafIndex": {
+                                    "pattern": "^(?:0|[1-9][0-9]{0,15})$",
+                                    "description": "A count, in decimal.",
+                                    "type": "string"
+                                  },
+                                  "inclusion": {
+                                    "maxItems": 63,
+                                    "description": "The audit path from the leaf to the root.",
+                                    "type": "array",
+                                    "items": {
+                                      "pattern": "^[A-Za-z0-9+/]{43}=$",
+                                      "description": "A SHA-256 hash in base64.",
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "notCovered": {
+                              "maxItems": 2048,
+                              "type": "array",
+                              "items": {
+                                "additionalProperties": false,
+                                "type": "object",
+                                "required": [
+                                  "streamId",
+                                  "sequence",
+                                  "entryHash",
+                                  "reason"
+                                ],
+                                "properties": {
+                                  "streamId": {
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "type": "string"
+                                  },
+                                  "sequence": {
+                                    "pattern": "^(?:0|[1-9][0-9]{0,15})$",
+                                    "description": "A count, in decimal.",
+                                    "type": "string"
+                                  },
+                                  "entryHash": {
+                                    "pattern": "^[a-f0-9]{64}$",
+                                    "type": "string"
+                                  },
+                                  "reason": {
+                                    "minLength": 1,
+                                    "maxLength": 300,
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            },
+                            "timestamps": {
+                              "maxItems": 8,
+                              "type": "array",
+                              "items": {
+                                "additionalProperties": false,
+                                "type": "object",
+                                "required": [
+                                  "authority",
+                                  "receivedAt",
+                                  "responseBase64"
+                                ],
+                                "properties": {
+                                  "authority": {
+                                    "minLength": 1,
+                                    "maxLength": 2000,
+                                    "type": "string"
+                                  },
+                                  "receivedAt": {
+                                    "format": "date-time",
+                                    "type": "string"
+                                  },
+                                  "responseBase64": {
+                                    "maxLength": 87384,
+                                    "description": "The authority’s answer, byte for byte.",
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "timestamp": {
+                      "description": "Where the time-stamp of the proof’s checkpoint stands; null until the proof is ready.",
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "type": "object",
+                          "required": [
+                            "state",
+                            "statement",
+                            "authority",
+                            "time",
+                            "attempts"
+                          ],
+                          "properties": {
+                            "state": {
+                              "description": "kept: an authority’s token is kept. waiting: one was asked for and has not been kept yet. given_up: asking failed five times. not_asked: no time-stamp authority was configured when the checkpoint was signed.",
+                              "anyOf": [
+                                {
+                                  "const": "kept",
+                                  "type": "string"
+                                },
+                                {
+                                  "const": "waiting",
+                                  "type": "string"
+                                },
+                                {
+                                  "const": "given_up",
+                                  "type": "string"
+                                },
+                                {
+                                  "const": "not_asked",
+                                  "type": "string"
+                                }
+                              ]
+                            },
+                            "statement": {
+                              "description": "The same in words, with the authority and the time it stated, or why not.",
+                              "type": "string"
+                            },
+                            "authority": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "time": {
+                              "description": "The time the authority’s token states. Ledger does not check the token’s signature.",
+                              "anyOf": [
+                                {
+                                  "format": "date-time",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "attempts": {
+                              "minimum": 0,
+                              "maximum": 5,
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing capability",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Scoped object unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale basis or conflicting idempotency content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Bounded intake exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/record-productions/{id}/journal-proof": {
       "get": {
         "operationId": "getRecordProductionJournalProof",
@@ -172861,8 +174793,16 @@
                           "type": "string"
                         },
                         "format": {
-                          "const": "ledger.subject-evidence.2",
-                          "type": "string"
+                          "anyOf": [
+                            {
+                              "const": "ledger.subject-evidence.3",
+                              "type": "string"
+                            },
+                            {
+                              "const": "ledger.subject-evidence.2",
+                              "type": "string"
+                            }
+                          ]
                         },
                         "subject": {
                           "additionalProperties": false,
@@ -173619,8 +175559,16 @@
                             "type": "string"
                           },
                           "format": {
-                            "const": "ledger.subject-evidence.2",
-                            "type": "string"
+                            "anyOf": [
+                              {
+                                "const": "ledger.subject-evidence.3",
+                                "type": "string"
+                              },
+                              {
+                                "const": "ledger.subject-evidence.2",
+                                "type": "string"
+                              }
+                            ]
                           },
                           "subject": {
                             "additionalProperties": false,
@@ -174384,8 +176332,16 @@
                           "type": "string"
                         },
                         "format": {
-                          "const": "ledger.subject-evidence.2",
-                          "type": "string"
+                          "anyOf": [
+                            {
+                              "const": "ledger.subject-evidence.3",
+                              "type": "string"
+                            },
+                            {
+                              "const": "ledger.subject-evidence.2",
+                              "type": "string"
+                            }
+                          ]
                         },
                         "subject": {
                           "additionalProperties": false,
@@ -175123,7 +177079,7 @@
                   ],
                   "properties": {
                     "format": {
-                      "const": "ledger.subject-evidence.2",
+                      "const": "ledger.subject-evidence.3",
                       "type": "string"
                     },
                     "manifest": {
@@ -175143,11 +177099,12 @@
                         "limits",
                         "sectionDigests",
                         "interpretationDigests",
-                        "limitations"
+                        "limitations",
+                        "checkpoint"
                       ],
                       "properties": {
                         "format": {
-                          "const": "ledger.subject-evidence.2",
+                          "const": "ledger.subject-evidence.3",
                           "type": "string"
                         },
                         "exportId": {
@@ -175406,6 +177363,81 @@
                           "items": {
                             "type": "string"
                           }
+                        },
+                        "checkpoint": {
+                          "description": "Where the journal’s checkpoints stood when the export was made. An export of a deployment with no signing key says so.",
+                          "anyOf": [
+                            {
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "state",
+                                "statement"
+                              ],
+                              "properties": {
+                                "state": {
+                                  "const": "none",
+                                  "type": "string"
+                                },
+                                "statement": {
+                                  "const": "No checkpoint: this deployment has no signing key.",
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            {
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "state",
+                                "origin",
+                                "publicKeySha256",
+                                "latest",
+                                "statement"
+                              ],
+                              "properties": {
+                                "state": {
+                                  "const": "proof_follows",
+                                  "type": "string"
+                                },
+                                "origin": {
+                                  "description": "The name the organization’s journal goes by in its checkpoints; null before its first pass.",
+                                  "anyOf": [
+                                    {
+                                      "minLength": 1,
+                                      "maxLength": 255,
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "publicKeySha256": {
+                                  "pattern": "^[a-f0-9]{64}$",
+                                  "type": "string"
+                                },
+                                "latest": {
+                                  "description": "The latest signed checkpoint of the organization when the export was made.",
+                                  "anyOf": [
+                                    {
+                                      "minLength": 1,
+                                      "maxLength": 4000,
+                                      "description": "A signed checkpoint exactly as signed: three lines, an empty line and its signature lines.",
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "statement": {
+                                  "const": "A proof that this export is under a signed checkpoint is issued after it, as a separate file.",
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          ]
                         }
                       }
                     },
@@ -180717,6 +182749,10 @@
                             {
                               "const": "ledger.flight-evidence.2",
                               "type": "string"
+                            },
+                            {
+                              "const": "ledger.flight-evidence.3",
+                              "type": "string"
                             }
                           ]
                         },
@@ -181374,7 +183410,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Immutable complete JSON bundle bytes. The explicit format selects verification; stored v1 bundles stay unchanged. X-Content-SHA256 hashes these bytes and X-Manifest-SHA256 is the canonical manifest anchor.",
+            "description": "Immutable complete JSON bundle bytes. The explicit format selects verification; bundles stored under an earlier format name stay unchanged and are checked with the verifier of the release that made them. X-Content-SHA256 hashes these bytes and X-Manifest-SHA256 is the canonical manifest anchor.",
             "content": {
               "application/json": {
                 "schema": {
@@ -181758,7 +183794,7 @@
                       ],
                       "properties": {
                         "format": {
-                          "const": "ledger.flight-evidence.2",
+                          "const": "ledger.flight-evidence.3",
                           "type": "string"
                         },
                         "manifest": {
@@ -181779,11 +183815,12 @@
                             "limits",
                             "sectionDigests",
                             "interpretationDigests",
-                            "limitations"
+                            "limitations",
+                            "checkpoint"
                           ],
                           "properties": {
                             "format": {
-                              "const": "ledger.flight-evidence.2",
+                              "const": "ledger.flight-evidence.3",
                               "type": "string"
                             },
                             "exportId": {
@@ -181999,6 +184036,81 @@
                               "items": {
                                 "type": "string"
                               }
+                            },
+                            "checkpoint": {
+                              "description": "Where the journal’s checkpoints stood when the export was made. An export of a deployment with no signing key says so.",
+                              "anyOf": [
+                                {
+                                  "additionalProperties": false,
+                                  "type": "object",
+                                  "required": [
+                                    "state",
+                                    "statement"
+                                  ],
+                                  "properties": {
+                                    "state": {
+                                      "const": "none",
+                                      "type": "string"
+                                    },
+                                    "statement": {
+                                      "const": "No checkpoint: this deployment has no signing key.",
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                {
+                                  "additionalProperties": false,
+                                  "type": "object",
+                                  "required": [
+                                    "state",
+                                    "origin",
+                                    "publicKeySha256",
+                                    "latest",
+                                    "statement"
+                                  ],
+                                  "properties": {
+                                    "state": {
+                                      "const": "proof_follows",
+                                      "type": "string"
+                                    },
+                                    "origin": {
+                                      "description": "The name the organization’s journal goes by in its checkpoints; null before its first pass.",
+                                      "anyOf": [
+                                        {
+                                          "minLength": 1,
+                                          "maxLength": 255,
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "publicKeySha256": {
+                                      "pattern": "^[a-f0-9]{64}$",
+                                      "type": "string"
+                                    },
+                                    "latest": {
+                                      "description": "The latest signed checkpoint of the organization when the export was made.",
+                                      "anyOf": [
+                                        {
+                                          "minLength": 1,
+                                          "maxLength": 4000,
+                                          "description": "A signed checkpoint exactly as signed: three lines, an empty line and its signature lines.",
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "statement": {
+                                      "const": "A proof that this export is under a signed checkpoint is issued after it, as a separate file.",
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              ]
                             }
                           }
                         },
@@ -182356,7 +184468,8 @@
                   "type": "string",
                   "enum": [
                     "ledger.decision-evidence.1",
-                    "ledger.flight-evidence.2"
+                    "ledger.flight-evidence.2",
+                    "ledger.flight-evidence.3"
                   ]
                 }
               }
