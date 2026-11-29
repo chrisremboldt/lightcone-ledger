@@ -319,6 +319,24 @@ export function comparisonWords(comparison: Comparison | null, levels: Levels | 
 }
 
 /**
+ * An exposure in words: the unit a result records as a token, such as `flight_hour`, read as "flight hours", in the
+ * singular for exactly one.
+ */
+export function exposureWords(exposure: { decimal: string; unit: string }): string {
+  const unit = exposure.unit.replaceAll('_', ' ');
+  return `${exposure.decimal} ${unit}${Number(exposure.decimal) === 1 ? '' : 's'}`;
+}
+
+/**
+ * Which of the two level lines is the lower on the chart when their last stretches are too close for both names to
+ * stand above their lines; that one's name is written under it. Neither when they are apart or one is not drawn.
+ */
+export function lowerOfCloseLines(targetY: number | undefined, alertY: number | undefined): 'target' | 'alert' | null {
+  if (targetY === undefined || alertY === undefined || Math.abs(targetY - alertY) >= 18) return null;
+  return targetY >= alertY ? 'target' : 'alert';
+}
+
+/**
  * The words under an indicator chart's time marks: each mark's day, and the time of day instead where the mark before
  * it is on the same day, so that results recorded within one day are not all labelled with the same date.
  */

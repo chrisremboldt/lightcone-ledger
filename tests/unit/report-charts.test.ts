@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { IndicatorHistory } from '../../packages/contracts/src/index.js';
 import {
+  exposureWords,
+  lowerOfCloseLines,
   comparisonWords,
   indicatorFrame,
   indicatorGeometry,
@@ -186,6 +188,16 @@ describe('an indicator’s results over time', () => {
       ),
     ).toEqual(['2026-11-28', '2026-11-29', '15:00', '21:00']);
     expect(timeMarkLabels([], day, timeOfDay)).toEqual([]);
+  });
+
+  it('reads an exposure in words and names the lower of two close level lines under it', () => {
+    expect(exposureWords({ decimal: '0.333333', unit: 'flight_hour' })).toBe('0.333333 flight hours');
+    expect(exposureWords({ decimal: '1', unit: 'flight' })).toBe('1 flight');
+    expect(exposureWords({ decimal: '44', unit: 'flight' })).toBe('44 flights');
+    expect(lowerOfCloseLines(200, 190)).toBe('target');
+    expect(lowerOfCloseLines(150, 160)).toBe('alert');
+    expect(lowerOfCloseLines(200, 120)).toBeNull();
+    expect(lowerOfCloseLines(undefined, 120)).toBeNull();
   });
 
   it('tells the chart in one sentence: results, rates, the last result against the levels and the gaps', () => {

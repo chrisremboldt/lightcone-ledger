@@ -3,10 +3,12 @@ import type { IndicatorHistory } from '@ledger/contracts';
 import { ctDay, time, timeRange, timeZoneLabel } from './format.js';
 import {
   comparisonWords,
+  exposureWords,
   indicatorFrame,
   indicatorGeometry,
   type LevelSegment,
   indicatorSentence,
+  lowerOfCloseLines,
   monthLabel,
   monthLabelEvery,
   monthTickLabels,
@@ -55,11 +57,14 @@ function LevelLines({
   name,
   kind,
   right,
+  below = false,
 }: {
   segments: LevelSegment[];
   name: string;
   kind: 'target' | 'alert';
   right: number;
+  /** The line's name is written under it: for the lower of two lines too close for both names to stand above. */
+  below?: boolean;
 }) {
   const last = segments.at(-1);
   if (!last) return null;
@@ -72,7 +77,7 @@ function LevelLines({
         // The step where one value gave way to the next.
         <line key={`step-${index}`} x1={segment.startX} x2={segment.startX} y1={segments[index]!.y} y2={segment.y} />
       ))}
-      <text x={Math.min(last.endX, right)} y={last.y - 6} textAnchor="end">
+      <text x={Math.min(last.endX, right)} y={below ? last.y + 15 : last.y - 6} textAnchor="end">
         {name} {last.value}
       </text>
     </g>
@@ -100,6 +105,7 @@ export function IndicatorChart({
   const unit = history.definition.unitLabel ?? '';
   const titleId = useId();
   const plotTop = frame.top;
+  const namedBelow = lowerOfCloseLines(geometry.target.at(-1)?.y, geometry.alert.at(-1)?.y);
   const tickLabels = timeMarkLabels(
     geometry.xTicks.map((tick) => tick.at),
     ctDay,
@@ -152,8 +158,20 @@ export function IndicatorChart({
               </text>
             </g>
           ))}
-          <LevelLines segments={geometry.target} name="Target" kind="target" right={frame.width - frame.right} />
-          <LevelLines segments={geometry.alert} name="Alert level" kind="alert" right={frame.width - frame.right} />
+          <LevelLines
+            segments={geometry.target}
+            name="Target"
+            kind="target"
+            right={frame.width - frame.right}
+            below={namedBelow === 'target'}
+          />
+          <LevelLines
+            segments={geometry.alert}
+            name="Alert level"
+            kind="alert"
+            right={frame.width - frame.right}
+            below={namedBelow === 'alert'}
+          />
           <line
             className="report-chart-baseline"
             x1={frame.left}
@@ -258,9 +276,7 @@ export function IndicatorChart({
                   <td>{resultStatusWords[result.status]}</td>
                   <td>{result.rate ? `${result.rate.decimal} ${result.rate.label}` : 'None stated'}</td>
                   <td>{result.eventCount}</td>
-                  <td>
-                    {result.exposure.decimal} {result.exposure.unit}
-                  </td>
+                  <td>{exposureWords(result.exposure)}</td>
                   <td data-testid="indicator-result-comparison">
                     {comparisonWords(result.comparison, levelsById.get(result.comparison?.levelsId ?? ''))}
                     {result.comparison && levelsById.get(result.comparison.levelsId) && (
