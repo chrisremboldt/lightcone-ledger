@@ -147,6 +147,43 @@ describe('due.time-or-total', () => {
     );
   });
 
+  it('counts the report where the operator’s own record of the same flight states other times, and names that record', () => {
+    const { recordedTimeField, ...now } = params;
+    void recordedTimeField;
+    const reported: CheckObservation = {
+      id: 'flight-report-1',
+      type: 'flight.report',
+      version: 1,
+      occurredAt: '2026-10-10T15:00:00Z',
+      interval: { start: '2026-10-10T15:00:00Z', end: '2026-10-10T21:00:00Z' },
+      observation: {
+        type: 'flight.report',
+        version: 1,
+        occurredAt: '2026-10-10T15:00:00Z',
+        subject: { kind: 'aircraft', id: 'RIDGE-AC-1', scope: 'source' },
+        interval: { start: '2026-10-10T15:00:00Z', end: '2026-10-10T21:00:00Z' },
+        values: { takeoffAt: '2026-10-10T15:00:00Z', landingAt: '2026-10-10T21:00:00Z' },
+      },
+    };
+    const longer = flown('2026-10-10T15:00:00Z', '2026-10-10T21:30:00Z');
+    const result = dueTimeOrTotalV1.evaluate(
+      now,
+      {
+        due: [inspection('2026-09-30T16:00:00Z', { hours: 400 })],
+        opening: [balance],
+        additions: [reported],
+        recordedAdditions: [longer],
+      },
+      clock('2026-11-23T12:00:00Z'),
+    );
+    // Six hours from the report, not six and a half from the operator's record.
+    expect(result).toMatchObject({ outcome: 'pass', details: { total: 306 } });
+    expect(result.summary).toContain(
+      `1 of the operator’s own records state times that differ from the report of the same time, which is counted instead: ${longer.id}.`,
+    );
+    expect(result.evidence).toEqual(expect.arrayContaining([reported.id, longer.id]));
+  });
+
   it('says a record with neither a due time nor due hours is incomplete, and when no inspection is on file', () => {
     expect(
       dueTimeOrTotalV1.evaluate(

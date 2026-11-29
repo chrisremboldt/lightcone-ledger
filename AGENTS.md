@@ -20,7 +20,7 @@
 }
 ```
 
-A relative file path given to a tool is read from the folder the agent started the server in.
+A relative file path given to a tool is read from the folder the agent started the server in. A path that leaves that folder, by its name or through a link, is refused: start the server in the folder that holds the organization's files, or above it.
 
 - **Reading**, marked read-only: `who_am_i`, `record_types`, `record_columns`, `record_template`, `start_mapping`, `list_records`, `subject_file` (what is on file about one subject), `list_packs`, `adopted_packs`, `show_pack`, `coverage`, `list_findings`, `show_finding` (one finding, the evaluations behind it, the records they read and what is not on file), `list_people`, `role_presets`, `draft_recordkeeping_plan`, and `flight_time_by_aircraft` and `occurrences_by_month` (a calendar month's flight time by aircraft and its occurrence records, counted from what is on file).
 - **Checking and importing**, not read-only: `check_records` (Ledger keeps the files as uploads and records nothing a rule reads), `import_records` (records rows under the client's credential, as `records import` does) and `read_flight_log` (writes a CSV beside the log and sends nothing).

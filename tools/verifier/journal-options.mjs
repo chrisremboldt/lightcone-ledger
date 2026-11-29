@@ -92,7 +92,15 @@ export async function takeJournalOptions(args) {
 export async function writeTimestamps(directory, proof) {
   const { files, commands } = timestampFiles(proof);
   await mkdir(directory, { recursive: true });
-  for (const file of files) await writeFile(join(directory, file.name), file.bytes, { flag: 'wx' });
+  for (const file of files)
+    try {
+      await writeFile(join(directory, file.name), file.bytes, { flag: 'wx' });
+    } catch (error) {
+      if (error?.code !== 'EEXIST') throw error;
+      throw refuse(
+        `${file.name} is already in ${directory} and nothing is written over a file: give --write-timestamp a folder without it`,
+      );
+    }
   return {
     directory,
     files: files.map((file) => file.name),

@@ -66,6 +66,18 @@ label.records-field > select {
 .records-table-scroll {
   overflow-x: auto;
 }
+/* A tick box with its words beside it, in a form of the records and notices screens. */
+.records-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 8px 0;
+  font-weight: 400;
+}
+.records-check input {
+  width: auto;
+  margin-top: 3px;
+}
 /* A plain table of rows, such as the notices; on a phone it scrolls sideways within its own box. */
 .records-table {
   width: 100%;

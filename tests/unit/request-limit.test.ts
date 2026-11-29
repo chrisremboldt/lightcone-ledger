@@ -137,6 +137,36 @@ describe('the API under a request limit', () => {
     expect(text).toContain('ledger_http_requests_total{method="GET",route="/healthz",status_class="2xx"} 5');
   });
 
+  it('holds the routes that take no credential to one bucket per route for every caller, and blames no credential', async () => {
+    const metrics = new MetricsRegistry();
+    app = await createApp({
+      pool,
+      env: 'test',
+      objectStore: new MemoryObjectStore(),
+      metrics,
+      requestLimit: { enabled: true, ordinary: { rate: 1, burst: 2 }, source: { rate: 1, burst: 2 } },
+    });
+    // A malformed body is refused after the bound is taken from, without reaching the database.
+    const open = (url: string) => app!.inject({ method: 'POST', url, payload: {} });
+    expect((await open('/v1/shared-records')).statusCode).toBe(400);
+    expect((await open('/v1/shared-records')).statusCode).toBe(400);
+    const refused = await open('/v1/shared-records');
+    expect(refused.statusCode).toBe(429);
+    expect(refused.headers['retry-after']).toBe('1');
+    expect(refused.json()).toMatchObject({ error: { code: 'request_limit', details: { retryAfterSeconds: 1 } } });
+    expect(refused.json().error.message).toMatch(/from everyone together/);
+    expect(refused.json().error.message).not.toMatch(/credential/);
+    // Another such route, and a signed-in person, have buckets of their own.
+    expect((await open('/v1/program-view')).statusCode).toBe(400);
+    const person = await app.inject({
+      method: 'GET',
+      url: '/v1/nothing-here',
+      headers: { authorization: 'Bearer ledger-dev-avery' },
+    });
+    expect(person.statusCode).toBe(404);
+    expect(await metrics.render()).toContain('ledger_http_requests_limited_total{kind="unauthenticated"} 1');
+  });
+
   it.each(['local', 'test'] as const)('never throttles under LEDGER_ENV=%s', async (env) => {
     app = await createApp({ pool, env, objectStore: new MemoryObjectStore() });
     for (let index = 0; index < DEFAULT_REQUEST_LIMITS.ordinary.burst + 20; index++) {

@@ -341,11 +341,13 @@ psql "$DATABASE_ADMIN_URL" -At -c "$(node tools/verifier/journal-check.mjs --que
 
 For each organization it:
 
-1. recomputes every stream's chain from the kept envelopes, as `journal-chain.mjs` does;
-2. checks that every leaf names an entry that exists with that entry hash, that each stream's leaves run from 1 without a gap, and that every entry received more than five minutes before the newest stored checkpoint was signed is a leaf;
-3. rebuilds the tree from the leaves alone and compares its root at each count with every checkpoint stored in the database and every checkpoint in the folder, after checking each one's signature;
-4. checks each kept token's imprint;
-5. reports the first entry whose time of receipt is more than five minutes earlier than the signed time of a checkpoint that does not cover it.
+1. recomputes every stream's chain from the kept envelopes, as `journal-chain.mjs` does (`journal_chain`: an entry changed where it lies fails here, and is named);
+2. checks that every leaf names an entry that exists with that entry hash, that each stream's leaves run from 1 without a gap, and that every entry received more than five minutes before the newest stored checkpoint was signed is a leaf (`journal_leaf`, `journal_uncounted`);
+3. rebuilds the tree from the leaves alone and compares its root at each count with every checkpoint stored in the database and every checkpoint in the folder, after checking each one's signature (`checkpoint_format`, `checkpoint_signature` or `checkpoint_key` for a checkpoint that is not one or was signed by another key; `checkpoint_origin` and `checkpoint_journal_mismatch` for a checkpoint of another journal; `journal_shorter` when the tree holds fewer entries than a checkpoint counts; `journal_head` when the entries no longer give a checkpoint's head);
+4. checks each kept token's imprint (`timestamp_imprint`);
+5. reports the first entry whose time of receipt is more than five minutes earlier than the signed time of a checkpoint that does not cover it (`journal_backdated`).
+
+With nothing to read it fails with `journal_empty`, which usually means the query was not run with the owner connection.
 
 It prints one line of JSON: `verified` with the counts, or `failed` with the **first disagreement**. Where a leaf and its entry differ, that is the exact entry: the organization, the stream's name, the sequence and the leaf index. Where only a root differs, a root cannot say which leaf changed, so it is a range: after the count of the last **kept** checkpoint that still matches, up to the count of the first checkpoint, kept or stored, that does not. Only a kept checkpoint bounds a change from below, because a stored one that still matches may have been signed again over the changed journal by whoever holds the key. What the stored checkpoints say is reported beside it, with that condition: where the key was not misused they narrow the range to the entries between two checkpoints, an hour of them. It exits 1 on any disagreement, and says in words when the journal holds fewer entries than a kept checkpoint counts.
 

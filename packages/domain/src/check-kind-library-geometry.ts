@@ -843,14 +843,12 @@ function assessPositions(
     );
   }
   if (params.maxHeightMeters !== undefined && details.heightsUnchecked === placed.length) {
-    const lead =
-      params.scope === 'any' ? `None of the ${placed.length} usable position(s)` : 'The newest usable position';
     return assessed(
       result(
         'insufficient',
         'pending',
         'heights_unchecked',
-        `${lead} stated a height in ${params.heightDatum}, so the height limit (${meters(params.maxHeightMeters)}) was not checked.${unusableNote}${leftOutNote}`,
+        `None of the ${placed.length} usable position(s) stated a height in ${params.heightDatum}, so the height limit (${meters(params.maxHeightMeters)}) was not checked.${unusableNote}${leftOutNote}`,
         [...found.evidence, ...(params.scope === 'latest' ? [newest.observation] : usable)],
         details,
       ),

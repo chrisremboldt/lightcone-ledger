@@ -19,7 +19,7 @@ test('a person issues a lost-link finding packet from the decision record and it
   page,
   request,
 }, testInfo) => {
-  test.setTimeout(120_000);
+  test.setTimeout(240_000);
   const identity = randomUUID();
   const sourceId = `browser-packet-${identity}`;
   const packetWrites: string[] = [];
@@ -113,7 +113,24 @@ test('a person issues a lost-link finding packet from the decision record and it
     const record = ((await issueResponse.json()) as FindingPacketResponse).record;
     expect(record).toMatchObject({ findingId, format: 'ledger.finding-packet.3' });
     expect(packetWrites).toEqual(['/v1/finding-packets']);
-    await expect(panel.getByRole('status')).toContainText('Finding packet confirmed');
+    // The line below it reads where the journal proof stands, and is a status of its own while it reads.
+    await expect(panel.getByRole('status').filter({ hasText: 'Finding packet confirmed' })).toBeVisible();
+    // The packet says where its journal proof stands, whichever stack this is: none without a signing key, in the
+    // words every other place uses, and otherwise waiting for its checkpoint or under one, with the proof to save.
+    const keys = await read<{ keys: { state: string }[] }>(request, '/v1/journal/keys');
+    const proof = panel.getByTestId('journal-proof');
+    if (keys.keys.some((key) => key.state === 'current')) {
+      await expect(async () => {
+        if ((await proof.getAttribute('data-state')) === 'waiting')
+          await proof.getByRole('button', { name: 'Check again', exact: true }).click();
+        await expect(proof).toHaveAttribute('data-state', 'ready', { timeout: 3000 });
+      }).toPass({ timeout: 120_000, intervals: [5000] });
+      await expect(proof.getByRole('button', { name: 'Download journal proof', exact: true })).toBeVisible();
+    } else {
+      await expect(proof).toHaveAttribute('data-state', 'none');
+      await expect(proof).toContainText('No checkpoint: this deployment has no signing key.');
+      await expect(proof.getByRole('button', { name: 'Download journal proof', exact: true })).toHaveCount(0);
+    }
     const shownDigest = panel.getByTestId('packet-manifest-digest');
     await expect(shownDigest).toHaveText(record.manifestDigest);
     await expect(panel.getByTestId('packet-originals')).toContainText('none left out');

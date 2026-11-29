@@ -70,6 +70,19 @@ export function requestLimitRefusal(waitSeconds: number, settings: BucketSetting
 }
 
 /**
+ * The answer to a request that takes no credential, over the bound its route keeps for every caller together. It
+ * blames no credential: the caller may have sent one request.
+ */
+export function sharedLimitRefusal(waitSeconds: number, settings: BucketSettings): DomainError {
+  return new DomainError(
+    429,
+    'request_limit',
+    `This Ledger is receiving more requests of this kind than it accepts from everyone together (${settings.burst} at once, then ${settings.rate} a second). Wait ${waitSeconds} s and send the request again.`,
+    { retryAfterSeconds: waitSeconds },
+  );
+}
+
+/**
  * A token bucket per credential, held in this process's memory only: two API processes allow twice as much. The key
  * is a digest of the credential, never the credential itself.
  */

@@ -301,7 +301,7 @@ export const dueTimeOrTotalV1: CheckKind<DueTimeOrTotalParams> = {
       );
       if (total.differing.length)
         sentences.push(
-          `${total.differing.length} operator flight record(s) differed in length from a reported flight; the reported flight was counted.`,
+          `${total.differing.length} of the operator’s own records state times that differ from the report of the same time, which is counted instead: ${total.differing.map((item) => item.id).join(', ')}.`,
         );
     }
     const boundary = moment.basis === 'now' && dueTime && !past ? dueTime.at + 1 : undefined;

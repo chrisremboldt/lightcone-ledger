@@ -371,6 +371,9 @@ describe('Produced file and its verifier', () => {
     expect(index).toContain('Replaced by rec-2');
     // A deployment with no signing key says so on the page an inspector reads, never by leaving it out.
     expect(index).toContain('<h2>Journal checkpoint</h2>');
+    // A signed checkpoint's long lines and a key's digest wrap on a narrow screen and on the printed page.
+    expect(index).toMatch(/pre\{[^}]*white-space:pre-wrap;overflow-wrap:anywhere\}/);
+    expect(index).toMatch(/code\{[^}]*overflow-wrap:anywhere\}/);
     expect(index).toContain(NO_CHECKPOINT_STATEMENT);
     const verified = verifyRecordProduction(assembled.archive, { expectedManifestDigest: assembled.manifestSha256 });
     expect(verified).toMatchObject({

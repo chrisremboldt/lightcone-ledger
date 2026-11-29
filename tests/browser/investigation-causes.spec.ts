@@ -106,7 +106,10 @@ test('an investigation from a safety report records its causes, an action agains
     .getByLabel('Statement of C1', { exact: true })
     .fill('The battery was below the stated minimum at takeoff.');
   await causes.getByRole('button', { name: 'Add a cause or contributing factor', exact: true }).click();
-  await causes.getByLabel('Kind of C2', { exact: true }).selectOption({ label: 'Contributing factor' });
+  // A label that wraps its select is matched by the select's name: the label's own text runs on into the options.
+  await causes
+    .getByRole('combobox', { name: 'Kind of C2', exact: true })
+    .selectOption({ label: 'Contributing factor' });
   await causes
     .getByLabel('Statement of C2', { exact: true })
     .fill('The preflight checklist has no line for the battery level.');
@@ -161,8 +164,9 @@ test('an investigation from a safety report records its causes, an action agains
   await expect(record.getByTestId('assurance-action-A1')).toContainText('Closed by Test Administrator');
   await expect(record.getByTestId('assurance-action-A1')).toContainText('addresses C2');
 
-  // An audit lists no causes: the same form for another kind of record does not ask for them.
-  await page.getByRole('button', { name: /^Safety assurance/ }).click();
+  // An audit lists no causes: the same form for another kind of record does not ask for them. The open record has
+  // a button back to its list under the same words, so the list's own button is the one that is current.
+  await page.getByRole('button', { name: /^Safety assurance \d+$/ }).click();
   await page.getByRole('button', { name: 'Record a safety assurance record', exact: true }).click();
   await form
     .getByLabel('Kind of record', { exact: true })

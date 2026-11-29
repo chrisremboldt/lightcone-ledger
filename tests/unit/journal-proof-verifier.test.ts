@@ -427,6 +427,21 @@ describe('a finding packet checked with the journal proof issued beside it', () 
       });
       expect(readdirSync(out).sort()).toEqual(run.result.timestampFiles.files.slice().sort());
       expect(readFileSync(join(out, run.result.timestampFiles.files[0]), 'utf8')).toBe(value.proof.checkpoint.note);
+      // Asked again for the same folder, it writes over nothing and says which file is in the way.
+      const again = verifyOffline(canonicalize(value.packet), [
+        '--journal-proof',
+        proof,
+        '--checkpoint-key',
+        keys,
+        '--write-timestamp',
+        out,
+      ]);
+      expect(again.result).toMatchObject({
+        status: 'failed',
+        issues: [
+          { code: 'cli_arguments', message: expect.stringMatching(/already in .* nothing is written over a file/) },
+        ],
+      });
       for (const key of [pem, value.signer.publicKey.toString('base64')])
         expect(
           verifyOffline(canonicalize(value.packet), ['--journal-proof', proof, '--checkpoint-key', key]),

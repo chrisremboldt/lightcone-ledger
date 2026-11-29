@@ -168,6 +168,11 @@ describe('position.in-area with a circle', () => {
     });
     expect(unchecked.details).toMatchObject({ heightsUnchecked: 1 });
     expect(unchecked.summary).toContain('was not checked');
+    // The sentence says no position stated a height, whichever positions the rule reads.
+    for (const scope of ['latest', 'any'])
+      expect(run({ ...params, scope }, [otherDatum]).summary).toMatch(
+        /^None of the 1 usable position\(s\) stated a height in wgs84_ellipsoid, so the height limit/,
+      );
     const partial = run(params, [low, otherDatum]);
     expect(partial).toMatchObject({ outcome: 'pass', reasonCode: 'positions_inside' });
     expect(partial.details).toMatchObject({ heightsUnchecked: 1 });

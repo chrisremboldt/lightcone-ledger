@@ -220,6 +220,12 @@ describe.runIf(isolated)('PostgreSQL backend acceptance, isolation and recovery'
       headers: { authorization: `Bearer ${local()}` },
     });
     expect(content.rawPayload.equals(bytes)).toBe(true);
+    // Uploaded bytes are never shown by a browser as a page of this Ledger: saved as a file, typed as stated.
+    expect(content.headers).toMatchObject({
+      'x-content-type-options': 'nosniff',
+      'content-security-policy': "default-src 'none'",
+      'content-disposition': 'attachment',
+    });
     const f = await flight('artifact');
     const receipt = await call(
       'POST',

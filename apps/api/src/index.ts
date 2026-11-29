@@ -222,6 +222,7 @@ import {
   RequestLimiter,
   requestLimitRefusal,
   requestLimitSettings,
+  sharedLimitRefusal,
   type RequestLimitSettings,
 } from './request-limit.js';
 
@@ -525,7 +526,7 @@ export async function createApp(options: AppOptions = {}) {
       if (waitSeconds !== undefined) {
         apiMetrics?.limited('unauthenticated');
         reply.header('Retry-After', String(waitSeconds));
-        throw requestLimitRefusal(waitSeconds, limiter!.settingsFor('service'));
+        throw sharedLimitRefusal(waitSeconds, limiter!.settingsFor('service'));
       }
       return;
     }

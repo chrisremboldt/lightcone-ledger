@@ -843,10 +843,9 @@ export async function addSmsAttachment(
         'Files on a restricted record must be uploaded with the same confidentiality as the record',
       );
   }
-  const label =
-    record.confidentiality === 'ordinary' && upload.confidentiality === 'ordinary'
-      ? command.attachment.label
-      : 'Restricted attachment';
+  // On an ordinary record the description is the person's own, shown to everyone who reads the record and in
+  // exports, as the form says where it is typed; only the bytes of a restricted file are kept apart.
+  const label = record.confidentiality === 'ordinary' ? command.attachment.label : 'Restricted attachment';
   const ordinary = upload.confidentiality === 'ordinary';
   const stored = (
     await client.query<StoredBytesRow>(

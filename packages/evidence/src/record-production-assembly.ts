@@ -481,7 +481,8 @@ h1{font-size:1.5rem;margin:0 0 .5rem}h2{font-size:1.1rem;margin:2rem 0 .5rem;bre
 small{font-weight:normal;color:#444}dl{display:grid;grid-template-columns:max-content 1fr;gap:.2rem 1rem}
 dt{font-weight:bold}dd{margin:0}table{border-collapse:collapse;width:100%;font-size:.8rem}
 th,td{border:1px solid #999;padding:.2rem .35rem;text-align:left;vertical-align:top;overflow-wrap:anywhere}
-thead{display:table-header-group}tr{break-inside:avoid}code{font-size:.75rem}
+thead{display:table-header-group}tr{break-inside:avoid}code{font-size:.75rem;overflow-wrap:anywhere}
+pre{font-size:.75rem;white-space:pre-wrap;overflow-wrap:anywhere}
 @page{size:landscape;margin:12mm}@media print{body{margin:0}}
 </style>
 </head>

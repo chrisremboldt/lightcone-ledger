@@ -12,6 +12,12 @@ import { plainError, saveBytes } from './sms-labels.js';
  */
 
 const when = (value: string) => `${time(value, true)} ${timeZoneLabel()}`;
+/**
+ * A statement the API composed, with each instant it states shown in the organization's time zone: the API writes
+ * instants in UTC, for any client, and a screen never shows one raw.
+ */
+const inWords = (statement: string, ...instants: (string | null | undefined)[]) =>
+  instants.reduce<string>((words, instant) => (instant ? words.replaceAll(instant, when(instant)) : words), statement);
 const entries = (count: string) => `${count} ${count === '1' ? 'entry' : 'entries'}`;
 const text = (value: unknown) => new TextEncoder().encode(typeof value === 'string' ? value : JSON.stringify(value));
 
@@ -19,7 +25,8 @@ const text = (value: unknown) => new TextEncoder().encode(typeof value === 'stri
 function CheckpointWords({ checkpoint }: { checkpoint: JournalCheckpoint }) {
   return (
     <>
-      {entries(checkpoint.treeSize)}, signed {when(checkpoint.signedAt)}. {checkpoint.timestamp.statement}
+      {entries(checkpoint.treeSize)}, signed {when(checkpoint.signedAt)}.{' '}
+      {inWords(checkpoint.timestamp.statement, checkpoint.timestamp.time)}
     </>
   );
 }
@@ -74,7 +81,8 @@ export function JournalProofLine({
         {proof && (
           <>
             Under the checkpoint of {entries(proof.checkpoint.treeSize)} signed {when(proof.checkpoint.signedAt)}. The
-            time is this deployment’s own statement. {answer.timestamp?.statement}
+            time is this deployment’s own statement.{' '}
+            {answer.timestamp && inWords(answer.timestamp.statement, answer.timestamp.time)}
           </>
         )}
       </p>
@@ -142,7 +150,7 @@ export function JournalCheckpointsPanel({ client }: { client: LedgerClient }) {
       {status && (
         <>
           <p className="records-note" data-testid="journal-checkpoints-statement">
-            {status.statement}
+            {inWords(status.statement, status.latest?.signedAt)}
           </p>
           {status.signing && (
             <>
@@ -174,33 +182,35 @@ export function JournalCheckpointsPanel({ client }: { client: LedgerClient }) {
             </Notice>
           )}
           {status.signing && checkpoints && checkpoints.length > 0 && (
-            <table className="records-table">
-              <thead>
-                <tr>
-                  <th scope="col">Checkpoint</th>
-                  <th scope="col">Posted to the webhook</th>
-                  <th scope="col">Keep a copy</th>
-                </tr>
-              </thead>
-              <tbody>
-                {checkpoints.map((checkpoint) => (
-                  <tr key={checkpoint.id} data-testid="journal-checkpoint">
-                    <td>
-                      <CheckpointWords checkpoint={checkpoint} />
-                    </td>
-                    <td>{checkpoint.webhook.statement}</td>
-                    <td>
-                      <Button type="button" onClick={() => void save(checkpoint, 'note')}>
-                        Save as text
-                      </Button>{' '}
-                      <Button type="button" onClick={() => void save(checkpoint, 'file')}>
-                        Save with its time-stamps
-                      </Button>
-                    </td>
+            <div className="records-table-scroll">
+              <table className="records-table" aria-label="Checkpoints">
+                <thead>
+                  <tr>
+                    <th scope="col">Checkpoint</th>
+                    <th scope="col">Posted to the webhook</th>
+                    <th scope="col">Keep a copy</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {checkpoints.map((checkpoint) => (
+                    <tr key={checkpoint.id} data-testid="journal-checkpoint">
+                      <td>
+                        <CheckpointWords checkpoint={checkpoint} />
+                      </td>
+                      <td>{checkpoint.webhook.statement}</td>
+                      <td>
+                        <Button type="button" onClick={() => void save(checkpoint, 'note')}>
+                          Save as text
+                        </Button>{' '}
+                        <Button type="button" onClick={() => void save(checkpoint, 'file')}>
+                          Save with its time-stamps
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </>
       )}
