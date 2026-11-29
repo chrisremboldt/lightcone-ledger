@@ -1,0 +1,33 @@
+# The list's id starts with the pack's id. Any change, even to a word, is a new version of the list; an audit
+# already recorded keeps the version it was run from, word for word.
+id: example-ridge-audits.operations-audit
+version: 1
+title: Operations audit question list (an invented example)
+description: The questions Example Ridge Survey's safety manager asks at its twice-yearly internal audit.
+sections:
+  - id: S1
+    title: Before the flight
+    questions:
+      - id: Q1
+        text: Was a preflight checklist completed and signed before each flight sampled?
+        reference: Operations Manual 4.2
+      - id: Q2
+        text: Did each flight sampled have a risk assessment made before takeoff?
+        reference: Operations Manual 4.5
+  - id: S2
+    title: Aircraft and batteries
+    questions:
+      - id: Q3
+        text: Is every battery in use entered in the battery log with its cycles?
+        reference: Operations Manual 6.1
+      - id: Q4
+        text: Were the inspections due in the period carried out and recorded?
+        reference: Operations Manual 6.3
+  - id: S3
+    title: People
+    questions:
+      - id: Q5
+        text: Does each pilot who flew in the period hold a current certificate on file?
+      - id: Q6
+        text: Has each new crew member completed the safety training the manual describes?
+        reference: Operations Manual 2.4

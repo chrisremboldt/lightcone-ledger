@@ -583,6 +583,11 @@ export const routeDescriptions: Record<string, { summary: string; description: s
     description:
       'Returns every registered control type: what a control of it applies to, the parameters it needs as a JSON Schema, and whether a deterministic check follows it against flights. A control names its type by id, version and digest. `control.described-measure` states a measure in words, owned by the control record’s owner from its effective date, with no check against flights. Private, not cached. Needs `sms:read`.',
   },
+  smsQuestionLists: {
+    summary: 'List the question lists an audit may be run from',
+    description:
+      'Returns the question lists declared by the packs the organization has adopted, each with its sections, its questions, its digest and the pack version that declares it. An audit or an evaluation of the safety program opened from one copies it whole into its record. Private, not cached. Needs `sms:read`.',
+  },
   smsRecord: {
     summary: 'Read one safety record',
     description:

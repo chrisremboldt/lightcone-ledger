@@ -6,6 +6,7 @@ import {
   listObservationTypes,
   isPackFileCheckedRule,
   PackFileSchema,
+  questionListProblems,
   type CheckedRuleLeaf,
   type DeclaredRecordType,
   type OperatorRecordDefinition,
@@ -14,7 +15,9 @@ import {
   type PackFileCoverageRule,
   type PackFileRule,
   type PackFileSource,
+  type QuestionList,
   type RulePackLeaf,
+  type RulePackQuestionList,
   type RulePackRecordType,
   type RulePackVersion,
 } from '@ledger/contracts';
@@ -197,6 +200,22 @@ export function declaredRecordTypes(
   return { recordTypes, definitions: recordTypes.map((declared) => declaredRecordDefinition(packId, declared)) };
 }
 
+/** The question lists a pack file declares, each with its digest. Throws a PackFileError naming every problem. */
+export function declaredQuestionLists(
+  packId: string,
+  lists: readonly QuestionList[] | undefined,
+): RulePackQuestionList[] {
+  const seen = new Set<string>();
+  const problems: string[] = [];
+  for (const list of lists ?? []) {
+    if (seen.has(list.id)) problems.push(`Question list ${list.id} is declared twice.`);
+    seen.add(list.id);
+    problems.push(...questionListProblems(packId, list));
+  }
+  if (problems.length) throw new PackFileError([...new Set(problems)].join(' '));
+  return (lists ?? []).map((list) => ({ ...structuredClone(list), digest: canonicalDigest(list) }));
+}
+
 /** The pack version a file's sources and rules make, without its stated digest. */
 export function packFileVersion(file: Omit<PackFile, 'digest'>): RulePackVersion {
   if (file.packId.startsWith(BUILT_IN_PACK_PREFIX))
@@ -217,8 +236,11 @@ export function packFileVersion(file: Omit<PackFile, 'digest'>): RulePackVersion
       `The waiver's stated effective dates end (${file.waiver.effective.through}) before they start (${file.waiver.effective.from})`,
     );
   const declared = declaredRecordTypes(file.packId, file.recordTypes);
-  if (!file.rules.length && !declared.recordTypes.length)
-    throw new PackFileError('The file has no rules and declares no record types; a pack file has at least one of them');
+  const questionLists = declaredQuestionLists(file.packId, file.questionLists);
+  if (!file.rules.length && !declared.recordTypes.length && !questionLists.length)
+    throw new PackFileError(
+      'The file has no rules and declares no record types or question lists; a pack file has at least one of them',
+    );
   const ids = new Set<string>();
   const leaves = file.rules.map((rule) => {
     if (!rule.id.startsWith(`${file.packId}.`))
@@ -285,6 +307,7 @@ export function packFileVersion(file: Omit<PackFile, 'digest'>): RulePackVersion
     ...(file.waiver ? { waiver: structuredClone(file.waiver) } : {}),
     // An absent section does not enter the digest, so a pack that declares nothing keeps the digest it had.
     ...(declared.recordTypes.length ? { recordTypes: declared.recordTypes } : {}),
+    ...(questionLists.length ? { questionLists } : {}),
   };
   const version = { ...content, digest: canonicalDigest(content) };
   const problem = rulePackRegistrationProblem({ packId: version.packId, versions: [version] });

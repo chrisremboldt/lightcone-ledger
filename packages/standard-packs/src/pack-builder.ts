@@ -1,5 +1,6 @@
 import {
   DeclaredRecordTypeSchema,
+  QuestionListSchema,
   isPackFileCheckedRule,
   PACK_FILE_FORMAT,
   smsRecordKindValues,
@@ -7,6 +8,7 @@ import {
   PackFileCheckedRuleSchema,
   PackFileCoverageRuleSchema,
   type DeclaredRecordType,
+  type QuestionList,
   type OperatorRecordDefinition,
   type PackFile,
   type PackFilePurpose,
@@ -223,6 +225,18 @@ interface BuildContext {
 }
 
 const validDeclaration = ajv.compile(structuredClone(DeclaredRecordTypeSchema));
+const validQuestionList = ajv.compile(structuredClone(QuestionListSchema));
+
+/** The question lists a description declares, as a pack file writes them: the same shape, checked the same way. */
+function questionListsOfDescription(value: unknown): QuestionList[] {
+  return asList(value, 'questionLists').map((fields, index) => {
+    const where = `questionLists item ${index + 1}${typeof fields.id === 'string' ? ` (${fields.id})` : ''}`;
+    if (validQuestionList(fields)) return fields as QuestionList;
+    const error = validQuestionList.errors![0]!;
+    const extra = error.params && 'additionalProperty' in error.params ? ` (${error.params.additionalProperty})` : '';
+    throw new PackFileError(`${where}: ${error.instancePath || 'the list'} ${error.message ?? 'is not valid'}${extra}`);
+  });
+}
 
 /** The record types a description declares, as a pack file writes them: the same shape, checked the same way. */
 function recordTypesOfDescription(value: unknown): DeclaredRecordType[] {
@@ -680,18 +694,28 @@ export function buildPackFile(description: unknown, sourceText: string): BuiltPa
     );
   const unknown = Object.keys(top).find(
     (name) =>
-      !['pack', 'source', 'waiver', 'sections', 'provisions', 'rules', 'purposes', 'records', 'recordTypes'].includes(
-        name,
-      ),
+      ![
+        'pack',
+        'source',
+        'waiver',
+        'sections',
+        'provisions',
+        'rules',
+        'purposes',
+        'records',
+        'recordTypes',
+        'questionLists',
+      ].includes(name),
   );
   if (unknown)
     throw new PackFileError(
-      `The description has ${unknown}, which is not pack, source, waiver, sections, provisions, rules, purposes, records or recordTypes`,
+      `The description has ${unknown}, which is not pack, source, waiver, sections, provisions, rules, purposes, records, recordTypes or questionLists`,
     );
   if (sourceKind === 'operator_procedure' && top.waiver !== undefined)
     throw new PackFileError('A procedure has no waiver section; only a description of kind waiver states one');
   refuseUnsettled(top);
   const recordTypes = recordTypesOfDescription(top.recordTypes);
+  const questionLists = questionListsOfDescription(top.questionLists);
   const context: BuildContext = {
     packId: pack.id as string,
     declared: declaredRecordTypes(pack.id as string, recordTypes).definitions,
@@ -705,9 +729,9 @@ export function buildPackFile(description: unknown, sourceText: string): BuiltPa
     ...asList(top.rules, 'rules').map((fields, index) => ruleReport(context, fields, index)),
   ];
   const rules = reports.map((report) => report.rule);
-  if (rules.length === 0 && recordTypes.length === 0)
+  if (rules.length === 0 && recordTypes.length === 0 && questionLists.length === 0)
     throw new PackFileError(
-      'The description makes no rules and declares no record types: list provisions, rules or recordTypes',
+      'The description makes no rules and declares no record types or question lists: list provisions, rules, recordTypes or questionLists',
     );
   // Purposes the description declares come first; a provision's obligation adds the one it looks for once.
   const purposes: PackFilePurpose[] = [];
@@ -741,6 +765,7 @@ export function buildPackFile(description: unknown, sourceText: string): BuiltPa
     ...(requiredRecords.length ? { requiredRecords } : {}),
     ...(context.waiver ? { waiver: context.waiver } : {}),
     ...(recordTypes.length ? { recordTypes } : {}),
+    ...(questionLists.length ? { questionLists } : {}),
   };
   const file: PackFile = { ...content, digest: packFileVersion(content).digest };
   // The written file is verified as startup verifies it.
@@ -769,5 +794,36 @@ export function buildPackFolder(folder: string): BuiltPack {
   } catch {
     throw new PackFileError(`${sourceName} is not UTF-8 text; save it as UTF-8`);
   }
-  return buildPackFile(description, text);
+  return buildPackFile(withQuestionListFiles(description, folder), text);
+}
+
+/**
+ * The description with each question list it names by file read from that file: `questionLists: [{ file: name }]`
+ * takes the list from a YAML or JSON file in the folder, so a list kept as a file of its own is brought in as it is.
+ */
+function withQuestionListFiles(description: unknown, folder: string): unknown {
+  const lists = (description as { questionLists?: unknown } | null)?.questionLists;
+  if (!Array.isArray(lists)) return description;
+  const read = lists.map((entry: unknown, index) => {
+    const name = (entry as { file?: unknown } | null)?.file;
+    if (name === undefined) return entry;
+    const where = `questionLists item ${index + 1}`;
+    if (
+      typeof name !== 'string' ||
+      name.includes('/') ||
+      name.includes('\\') ||
+      Object.keys(entry as object).length > 1
+    )
+      throw new PackFileError(
+        `${where} needs file alone: the name of a YAML or JSON file in this folder holding the list`,
+      );
+    const path = join(folder, name);
+    if (!existsSync(path)) throw new PackFileError(`${where}: ${folder} has no ${name}`);
+    try {
+      return parse(readFileSync(path, 'utf8'), { prettyErrors: true }) as unknown;
+    } catch (error) {
+      throw new PackFileError(`${name} is not valid YAML or JSON: ${(error as Error).message}`);
+    }
+  });
+  return { ...(description as object), questionLists: read };
 }

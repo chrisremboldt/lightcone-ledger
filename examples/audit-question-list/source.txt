@@ -1,0 +1,9 @@
+Example Ridge Survey Operations Manual (invented)
+
+9. Internal audits
+
+9.1 The safety manager audits the operation twice a year from the operations audit question list.
+
+9.2 Each question is answered. A question the auditor did not look at is recorded as not looked at.
+
+9.3 Each thing found is recorded as a finding of the audit, against the question it came from.

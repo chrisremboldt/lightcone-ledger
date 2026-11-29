@@ -11,6 +11,7 @@ import {
   type LocalReauthentication,
   type LocalReauthenticationResponse,
   type ReauthenticationEvidence,
+  type QuestionListsResponse,
   type SmsControlTypeListResponse,
   type SmsExportCreate,
   type SmsRegisterQuery,
@@ -27,6 +28,7 @@ import {
   getSmsSigningPreview,
   type SmsRegisterPage,
   listControlTypes,
+  organizationQuestionLists,
   readSmsAttachmentObject,
   type Reauthenticate,
 } from '@ledger/domain';
@@ -163,6 +165,11 @@ export function registerSmsRoutes(
   app.get('/v1/sms/home', privately, async (request) => read(request, undefined, getSmsHome));
   app.get('/v1/sms/control-types', privately, async (request) =>
     read(request, 'sms:read', async (): Promise<SmsControlTypeListResponse> => ({ controlTypes: listControlTypes() })),
+  );
+  app.get('/v1/sms/question-lists', privately, async (request) =>
+    read(request, 'sms:read', async (client, who): Promise<QuestionListsResponse> => ({
+      lists: await organizationQuestionLists(client, who.tenantId),
+    })),
   );
   app.get('/v1/organization/document-purposes', privately, async (request) =>
     read(request, 'sms:read', (client, who) => adoptedDocumentPurposes(client, who.tenantId)),

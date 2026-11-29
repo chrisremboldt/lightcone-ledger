@@ -207,6 +207,7 @@ export {
   type RulePackRegistration,
 } from './rule-pack-registry.js';
 export { listRulePackVersions, rulePackOrigin } from './rule-pack-registry.js';
+export { declaredQuestionListsProblem, organizationQuestionLists } from './question-lists.js';
 export {
   declaredRecordTypesProblem,
   intakeRegistry,

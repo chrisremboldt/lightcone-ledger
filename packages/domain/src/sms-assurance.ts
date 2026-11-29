@@ -1,10 +1,14 @@
 import {
   assuranceBodyProblems,
+  assuranceQuestions,
   assuranceTypes,
   type AssuranceAction,
   type AssuranceBody,
+  type AssuranceCheckResult,
+  type SmsActionCheckOutcome,
   type SmsActionCloseOutcome,
   type SmsAssuranceActionDue,
+  type SmsAssuranceEarlierAnswers,
   type SmsAssuranceSignOutcome,
   type SmsAssuranceSummary,
   type SmsAssuranceView,
@@ -16,6 +20,7 @@ import {
 import { canonicalDigest } from '@ledger/integrity';
 import { DomainError, type AuthContext, type PoolClient } from '@ledger/persistence';
 import type { SmsRecordRow } from './sms-envelope.js';
+import { requireQuestionList } from './question-lists.js';
 
 // Safety assurance records (docs/design/assurance-records.md). An action is set when a version listing it is signed,
 // and closed by an `action.close` decision. Days are the organization's own: an action is overdue from the start of
@@ -50,7 +55,9 @@ export async function dayStart(client: PoolClient, day: string, timeZone: string
 }
 
 async function requireActionOwners(client: PoolClient, tenantId: string, actions: AssuranceAction[]): Promise<void> {
-  const ids = [...new Set(actions.map((action) => action.ownerId))].sort();
+  const ids = [
+    ...new Set(actions.flatMap((action) => [action.ownerId, ...(action.checkOwnerId ? [action.checkOwnerId] : [])])),
+  ].sort();
   if (!ids.length) return;
   const found = await client.query<{ id: string }>(
     "SELECT id FROM principals WHERE tenant_id=$1 AND id=ANY($2) AND active AND kind='human'",
@@ -63,6 +70,13 @@ async function requireActionOwners(client: PoolClient, tenantId: string, actions
       400,
       'action_owner_unavailable',
       `The owner of action ${missing.id} must be an active person in your organization`,
+    );
+  const unchecked = actions.find((action) => action.checkOwnerId && !active.has(action.checkOwnerId));
+  if (unchecked)
+    throw new DomainError(
+      400,
+      'action_owner_unavailable',
+      `The person who checks the effect of action ${unchecked.id} must be an active person in your organization`,
     );
 }
 
@@ -93,6 +107,7 @@ export async function requireAssuranceDraft(
     }
   }
   await requireActionOwners(client, tenantId, body.actions);
+  await requireQuestionList(client, tenantId, body, previous?.body);
   if (!body.fromReport) return draft.links;
   const report = (
     await client.query<{ kind: string }>('SELECT kind FROM sms_records WHERE tenant_id=$1 AND id=$2', [
@@ -116,13 +131,49 @@ function actionFacts(action: AssuranceAction): SmsActionCloseOutcome['action'] {
     dueOn: action.dueOn,
     findingId: action.findingId ?? null,
     causeId: action.causeId ?? null,
+    checkBy: action.checkBy ?? null,
+    checkOwnerId: action.checkOwnerId ?? null,
+    followsActionId: action.followsActionId ?? null,
   };
 }
 
 /** The action a closing kept. A closing recorded before actions could name a cause names none. */
 function closedActionFacts(closing: SmsDecisionRecord): SmsActionCloseOutcome['action'] {
   const kept = (closing.outcome as SmsActionCloseOutcome).action;
-  return { ...kept, causeId: kept.causeId ?? null };
+  return {
+    ...kept,
+    causeId: kept.causeId ?? null,
+    checkBy: kept.checkBy ?? null,
+    checkOwnerId: kept.checkOwnerId ?? null,
+    followsActionId: kept.followsActionId ?? null,
+  };
+}
+
+/** The checks of each closed action's effect, by action id, oldest first. */
+export async function actionChecks(
+  client: PoolClient,
+  tenantId: string,
+  recordId: string,
+): Promise<Map<string, SmsDecisionRecord[]>> {
+  const checks = new Map<string, SmsDecisionRecord[]>();
+  for (const decision of await decisionsOf(client, tenantId, recordId, 'action.check')) {
+    const { actionId } = decision.outcome as SmsActionCheckOutcome;
+    checks.set(actionId, [...(checks.get(actionId) ?? []), decision]);
+  }
+  return checks;
+}
+
+/**
+ * Where the check of a closed action's effect stands: settled by a check that said it had the effect or had not, or
+ * still to be made, by the day the latest "could not be told yet" names, else the day the action states, else no day.
+ */
+export function checkStanding(
+  action: Pick<SmsActionCloseOutcome['action'], 'checkBy'>,
+  checks: readonly SmsDecisionRecord[],
+): { settled: 'effective' | 'not_effective' | null; dueOn: string | null } {
+  const latest = checks.at(-1)?.outcome as SmsActionCheckOutcome | undefined;
+  if (latest && latest.result !== 'not_yet') return { settled: latest.result, dueOn: null };
+  return { settled: null, dueOn: latest?.lookAgainOn ?? action.checkBy };
 }
 
 async function decisionsOf(client: PoolClient, tenantId: string, recordId: string, kind: string) {
@@ -180,6 +231,8 @@ export interface SettledAction {
   setIn: { versionNumber: number; bodyDigest: string };
   setAt: string;
   closed: SmsDecisionRecord | null;
+  /** The checks of its effect recorded after it was closed, oldest first. */
+  checks: SmsDecisionRecord[];
 }
 
 /**
@@ -187,7 +240,11 @@ export interface SettledAction {
  * stands as the latest signed version holds it. One a later signed version no longer lists is gone, unless it was
  * closed; a closed one stands as it was closed.
  */
-export function settledActions(signed: SignedVersion[], closes: Map<string, SmsDecisionRecord>): SettledAction[] {
+export function settledActions(
+  signed: SignedVersion[],
+  closes: Map<string, SmsDecisionRecord>,
+  checks: Map<string, SmsDecisionRecord[]> = new Map(),
+): SettledAction[] {
   const first = new Map<string, SignedVersion>();
   for (const version of signed)
     for (const action of version.body.actions) if (!first.has(action.id)) first.set(action.id, version);
@@ -205,6 +262,7 @@ export function settledActions(signed: SignedVersion[], closes: Map<string, SmsD
         : { versionNumber: setBy.versionNumber, bodyDigest: setBy.bodyDigest },
       setAt: setBy.signedAt,
       closed: closing,
+      checks: closing ? (checks.get(id) ?? []) : [],
     });
   }
   return settled;
@@ -235,6 +293,61 @@ export async function prepareActionClose(
   return { actionId: id, action, setIn: settled.setIn };
 }
 
+/**
+ * What a check of a closed action records. The action is closed and no check has yet said whether it worked; the day
+ * the person looked is not in the future; "could not be told yet" names a later day to look again, and only it does.
+ */
+export async function prepareActionCheck(
+  client: PoolClient,
+  actor: AuthContext,
+  record: SmsRecordRow,
+  decision: { actionId: string; checkedOn: string; result: AssuranceCheckResult; lookAgainOn?: string },
+): Promise<SmsActionCheckOutcome> {
+  if (record.kind !== 'assurance')
+    throw new DomainError(400, 'unsupported_decision', 'Only a safety assurance record has actions');
+  const settled = settledActions(
+    await signedVersions(client, record.tenant_id, record.id),
+    await closedActions(client, record.tenant_id, record.id),
+    await actionChecks(client, record.tenant_id, record.id),
+  ).find((entry) => entry.action.id === decision.actionId);
+  if (!settled?.closed)
+    throw new DomainError(
+      409,
+      'action_not_closed',
+      `Action ${decision.actionId} is not closed: its effect is checked after it is closed`,
+    );
+  if (checkStanding(settled.action, settled.checks).settled)
+    throw new DomainError(
+      409,
+      'action_checked',
+      `A check of action ${decision.actionId} already says whether it had its effect; a further action is a new version of the record`,
+    );
+  if (![settled.action.ownerId, settled.action.checkOwnerId, record.owner_id].includes(actor.id))
+    throw new DomainError(
+      403,
+      'owner_required',
+      'The action’s owner, the person it names to check its effect, or the record’s owner records the check',
+    );
+  const { today } = await organizationDay(client, record.tenant_id);
+  if (decision.checkedOn > today)
+    throw new DomainError(400, 'invalid_action_check', 'The day you looked cannot be in the future');
+  if (decision.result === 'not_yet' && (!decision.lookAgainOn || decision.lookAgainOn <= decision.checkedOn))
+    throw new DomainError(400, 'invalid_action_check', 'Give the day to look again, after the day you looked');
+  if (decision.result !== 'not_yet' && decision.lookAgainOn)
+    throw new DomainError(
+      400,
+      'invalid_action_check',
+      'A day to look again goes only with a check that could not tell yet',
+    );
+  return {
+    actionId: decision.actionId,
+    closingId: settled.closed.id,
+    checkedOn: decision.checkedOn,
+    result: decision.result,
+    lookAgainOn: decision.lookAgainOn ?? null,
+  };
+}
+
 interface ActionRow {
   record_id: string;
   title: string;
@@ -260,16 +373,46 @@ export async function assuranceView(
   current: AssuranceBody,
 ): Promise<SmsAssuranceView> {
   const signed = await signedVersions(client, record.tenant_id, record.id);
-  const settled = settledActions(signed, await closedActions(client, record.tenant_id, record.id));
+  const settled = settledActions(
+    signed,
+    await closedActions(client, record.tenant_id, record.id),
+    await actionChecks(client, record.tenant_id, record.id),
+  );
   const { today } = await organizationDay(client, record.tenant_id);
   const signedNow = record.status === 'signed';
   const proposed = signedNow
     ? []
     : current.actions.filter((action) => !settled.some((entry) => entry.action.id === action.id));
   const directory = await names(client, record.tenant_id, [
-    ...settled.flatMap((entry) => [entry.action.ownerId, ...(entry.closed ? [entry.closed.actor.principalId] : [])]),
-    ...proposed.map((action) => action.ownerId),
+    ...settled.flatMap((entry) => [
+      entry.action.ownerId,
+      ...(entry.action.checkOwnerId ? [entry.action.checkOwnerId] : []),
+      ...(entry.closed ? [entry.closed.actor.principalId] : []),
+      ...entry.checks.map((check) => check.actor.principalId),
+    ]),
+    ...proposed.flatMap((action) => [action.ownerId, ...(action.checkOwnerId ? [action.checkOwnerId] : [])]),
   ]);
+  const mayDecide = principal.capabilities.includes('sms:write') && principal.capabilities.includes('decision:write');
+  const canCheck = (entry: SettledAction) =>
+    !entry.closed
+      ? { available: false, reason: 'An action’s effect is checked after it is closed.' }
+      : checkStanding(entry.action, entry.checks).settled
+        ? { available: false, reason: 'A check already says whether this action had its effect.' }
+        : !mayDecide
+          ? {
+              available: false,
+              reason: 'Recording a check needs permission to edit safety records and record decisions.',
+            }
+          : ![entry.action.ownerId, entry.action.checkOwnerId, record.owner_id].includes(principal.id)
+            ? {
+                available: false,
+                reason: 'The action’s owner, the person it names to check, or the record’s owner records the check.',
+              }
+            : { available: true };
+  const checkDue = (entry: SettledAction) => {
+    const on = entry.closed ? checkStanding(entry.action, entry.checks).dueOn : null;
+    return on ? { on, overdue: on < today } : null;
+  };
   const canClose = (ownerId: string) =>
     !principal.capabilities.includes('sms:write') || !principal.capabilities.includes('decision:write')
       ? { available: false, reason: 'Closing an action needs permission to edit safety records and record decisions.' }
@@ -310,6 +453,23 @@ export async function assuranceView(
             }
           : null,
         close: entry.closed ? { available: false, reason: 'This action is closed.' } : canClose(entry.action.ownerId),
+        checkBy: entry.action.checkBy,
+        checkOwner: person(directory, entry.action.checkOwnerId ?? entry.action.ownerId),
+        followsActionId: entry.action.followsActionId,
+        checks: entry.checks.map((check) => {
+          const outcome = check.outcome as SmsActionCheckOutcome;
+          return {
+            decisionId: check.id,
+            by: person(directory, check.actor.principalId),
+            at: check.recordedAt,
+            checkedOn: outcome.checkedOn,
+            result: outcome.result,
+            lookAgainOn: outcome.lookAgainOn,
+            note: check.note,
+          };
+        }),
+        checkDue: checkDue(entry),
+        check: canCheck(entry),
       })),
       ...proposed.map((action) => ({
         id: action.id,
@@ -323,13 +483,49 @@ export async function assuranceView(
         setIn: null,
         closed: null,
         close: { available: false, reason: 'An action is set when a version listing it is signed.' },
+        checkBy: action.checkBy ?? null,
+        checkOwner: person(directory, action.checkOwnerId ?? action.ownerId),
+        followsActionId: action.followsActionId ?? null,
+        checks: [],
+        checkDue: null,
+        check: { available: false, reason: 'An action’s effect is checked after it is closed.' },
       })),
     ],
     hazards: hazards.rows.map((row) => ({
       item: row.origin.item,
       record: { id: row.id, title: row.title, status: row.status },
     })),
+    ...(current.questionList ? { earlierFromList: await earlierFromList(client, record, current) } : {}),
   };
+}
+
+/** The other records run from a list of the same id, performed no later than this one, the latest first. */
+async function earlierFromList(
+  client: PoolClient,
+  record: SmsRecordRow,
+  current: AssuranceBody,
+): Promise<SmsAssuranceEarlierAnswers[]> {
+  const rows = await client.query<{ id: string; title: string; status: string; opened_at: Date; body: AssuranceBody }>(
+    `SELECT r.id,r.title,r.status,r.opened_at,v.body FROM sms_records r
+     JOIN sms_record_versions v ON v.tenant_id=r.tenant_id AND v.record_id=r.id AND v.version_number=r.version_number
+     WHERE r.tenant_id=$1 AND r.kind='assurance' AND r.id<>$2 AND v.body#>>'{questionList,id}'=$3
+     ORDER BY v.body->>'performedOn' DESC,r.opened_at DESC,r.id`,
+    [record.tenant_id, record.id, current.questionList!.id],
+  );
+  return rows.rows
+    .filter(
+      (row) =>
+        row.body.performedOn < current.performedOn ||
+        (row.body.performedOn === current.performedOn && row.opened_at < record.opened_at),
+    )
+    .map((row) => ({
+      record: { id: row.id, title: row.title, status: row.status },
+      performedOn: row.body.performedOn,
+      listVersion: row.body.questionList!.version,
+      answers: Object.fromEntries(
+        assuranceQuestions(row.body).map((question) => [question.id, question.answer ?? null]),
+      ),
+    }));
 }
 
 /** The type and the open and overdue action counts of each assurance record, by record id. */
@@ -403,6 +599,19 @@ export interface OpenAssuranceAction extends Omit<OpenAction, 'owner'> {
 
 /** Every open action of the organization's signed assurance records. */
 export async function openAssuranceActions(client: PoolClient, tenantId: string): Promise<OpenAssuranceAction[]> {
+  return (await signedAssuranceActions(client, tenantId))
+    .filter((action) => action.open)
+    .map(({ open: _open, ...action }) => action);
+}
+
+/**
+ * Every action a signature set: the open ones with their due day, and the closed ones whose effect is still to be
+ * checked by a day, with that day as `dueOn` and the person who checks as the owner.
+ */
+async function signedAssuranceActions(
+  client: PoolClient,
+  tenantId: string,
+): Promise<(OpenAssuranceAction & { open: boolean })[]> {
   const records = await client.query<
     ActionRow & { body: AssuranceBody; reference: string | null; confidentiality: string }
   >(
@@ -412,22 +621,26 @@ export async function openAssuranceActions(client: PoolClient, tenantId: string)
        AND EXISTS(SELECT 1 FROM decisions d WHERE d.tenant_id=r.tenant_id AND d.subject_id=r.id AND d.kind='assurance.sign')`,
     [tenantId],
   );
-  const open: OpenAssuranceAction[] = [];
+  const open: (OpenAssuranceAction & { open: boolean })[] = [];
   for (const record of records.rows) {
     const settled = settledActions(
       await signedVersions(client, tenantId, record.record_id),
       await closedActions(client, tenantId, record.record_id),
+      await actionChecks(client, tenantId, record.record_id),
     );
-    for (const entry of settled.filter((item) => !item.closed))
+    for (const entry of settled) {
+      const checkOn = entry.closed ? checkStanding(entry.action, entry.checks).dueOn : null;
+      if (entry.closed && !checkOn) continue;
       open.push({
+        open: !entry.closed,
         recordId: record.record_id,
         recordTitle: record.title,
         assuranceType: record.body.assuranceType,
         actionId: entry.action.id,
         what: entry.action.what,
-        dueOn: entry.action.dueOn,
+        dueOn: checkOn ?? entry.action.dueOn,
         overdue: false,
-        ownerId: entry.action.ownerId,
+        ownerId: entry.closed ? (entry.action.checkOwnerId ?? entry.action.ownerId) : entry.action.ownerId,
         record: {
           id: record.record_id,
           kind: 'assurance',
@@ -436,26 +649,34 @@ export async function openAssuranceActions(client: PoolClient, tenantId: string)
           confidentiality: record.confidentiality,
         },
       });
+    }
   }
   return open;
 }
 
-/** The Safety home's list: open actions of every signed assurance record due within 30 days or overdue, by owner. */
-export async function assuranceActionsDue(
+/** The Safety home's lists: open actions, and checks of closed actions' effect, due within 30 days or overdue. */
+export async function assuranceWorkDue(
   client: PoolClient,
   tenantId: string,
-): Promise<{ owner: SmsPersonRef; actions: SmsAssuranceActionDue[] }[]> {
-  const open = await openAssuranceActions(client, tenantId);
+): Promise<Record<'actions' | 'checks', { owner: SmsPersonRef; actions: SmsAssuranceActionDue[] }[]>> {
+  const all = await signedAssuranceActions(client, tenantId);
   const directory = await names(
     client,
     tenantId,
-    open.map((action) => action.ownerId),
+    all.map((action) => action.ownerId),
   );
   const { today } = await organizationDay(client, tenantId);
-  return actionsDueByOwner(
-    open.map(({ ownerId, record: _record, ...action }) => ({ ...action, owner: person(directory, ownerId) })),
-    today,
-  );
+  const byOwner = (open: boolean) =>
+    actionsDueByOwner(
+      all
+        .filter((action) => action.open === open)
+        .map(({ ownerId, record: _record, open: _open, ...action }) => ({
+          ...action,
+          owner: person(directory, ownerId),
+        })),
+      today,
+    );
+  return { actions: byOwner(true), checks: byOwner(false) };
 }
 
 /** The plain words for an assurance record's type. */

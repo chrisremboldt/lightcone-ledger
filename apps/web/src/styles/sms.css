@@ -1257,6 +1257,16 @@
   padding: 0;
   font-weight: 400;
 }
+.assurance-question-section h4 {
+  margin: 8px 0 4px;
+  font-size: 12.5px;
+}
+.assurance-item > p {
+  margin: 0;
+}
+.assurance-answer {
+  font-weight: 600;
+}
 .assurance-list {
   display: grid;
   gap: 10px;

@@ -6,6 +6,9 @@ import {
   AssuranceItemIdSchema,
   AssuranceItemRefSchema,
   assuranceTypeValues,
+  assuranceCheckResultValues,
+  type AssuranceAnswer,
+  type AssuranceCheckResult,
   type AssuranceItemRef,
   type AssuranceType,
 } from './sms-assurance.js';
@@ -569,6 +572,25 @@ export const SmsActionCloseDecisionSchema = strict(
   },
   'Record what was done on an open action of a safety assurance record and close it. Its owner or the record’s owner closes it.',
 );
+export const SmsActionCheckDecisionSchema = strict(
+  {
+    kind: Type.Literal('action.check'),
+    note: Text(4000, { description: 'What the person looked at.' }),
+    actionId: AssuranceItemIdSchema,
+    checkedOn: Type.String({
+      format: 'date',
+      description: 'The day the person looked, in the organization’s time zone.',
+    }),
+    result: literals(assuranceCheckResultValues, {
+      description:
+        'effective: what was done had the effect intended. not_effective: it did not. not_yet: it could not be told yet.',
+    }),
+    lookAgainOn: Type.Optional(
+      Type.String({ format: 'date', description: 'With not_yet, and only then: the day to look again.' }),
+    ),
+  },
+  'Record a check of whether a closed action of a safety assurance record had the effect intended. The closed action is not changed. Recorded by the action’s owner, the person it names to check, or the record’s owner.',
+);
 export const SmsDocumentReviewDecisionSchema = strict({
   kind: Type.Literal('document.review'),
   note: Text(4000),
@@ -634,6 +656,7 @@ export const SmsDecisionCommandSchema = strict(
       SmsDocumentPeriodicReviewDecisionSchema,
       SmsAssuranceSignDecisionSchema,
       SmsActionCloseDecisionSchema,
+      SmsActionCheckDecisionSchema,
       SmsStatusDecisionSchema,
     ]),
   },
@@ -758,8 +781,26 @@ export interface SmsAssuranceSignOutcome {
 export interface SmsActionCloseOutcome {
   actionId: string;
   /** The action as the signed version that set it holds it. */
-  action: { what: string; ownerId: string; dueOn: string; findingId: string | null; causeId: string | null };
+  action: {
+    what: string;
+    ownerId: string;
+    dueOn: string;
+    findingId: string | null;
+    causeId: string | null;
+    checkBy: string | null;
+    checkOwnerId: string | null;
+    followsActionId: string | null;
+  };
   setIn: { versionNumber: number; bodyDigest: string };
+}
+export interface SmsActionCheckOutcome {
+  actionId: string;
+  /** The closing the check is about. */
+  closingId: string;
+  checkedOn: string;
+  result: AssuranceCheckResult;
+  /** With not_yet: the day to look again. */
+  lookAgainOn: string | null;
 }
 export interface SmsDocumentReviewOutcome {
   document: MatrixVersionRef;
@@ -838,6 +879,7 @@ export interface SmsDecisionRecord {
     | 'document.periodic-review'
     | 'assurance.sign'
     | 'action.close'
+    | 'action.check'
     | 'record.close'
     | 'record.reopen';
   note: string;
@@ -855,6 +897,7 @@ export interface SmsDecisionRecord {
     | SmsDocumentPeriodicReviewOutcome
     | SmsAssuranceSignOutcome
     | SmsActionCloseOutcome
+    | SmsActionCheckOutcome
     | SmsStatusOutcome;
   actor: SmsAuthoritySnapshot;
   dependencyBasis: string;
@@ -1052,6 +1095,28 @@ export interface SmsAssuranceActionView {
   setIn: number | null;
   closed: { decisionId: string; by: SmsPersonRef; at: string; note: string } | null;
   close: SmsAction;
+  /** The day by which the action's effect is to be checked, when the action states one. */
+  checkBy: string | null;
+  /** Who checks the effect: the person the action names, else its owner. */
+  checkOwner: SmsPersonRef;
+  /** The earlier action this one follows. */
+  followsActionId: string | null;
+  /** The checks recorded after it was closed, oldest first. */
+  checks: SmsAssuranceCheckView[];
+  /** Present on a closed action no check has settled, when a day is set: the day a check is due and whether it is past. */
+  checkDue: { on: string; overdue: boolean } | null;
+  check: SmsAction;
+}
+/** A check that a closed action had its effect, as the record's page shows it. */
+export interface SmsAssuranceCheckView {
+  decisionId: string;
+  by: SmsPersonRef;
+  at: string;
+  checkedOn: string;
+  result: AssuranceCheckResult;
+  lookAgainOn: string | null;
+  /** What the person looked at. */
+  note: string;
 }
 export interface SmsAssuranceView {
   assuranceType: AssuranceType;
@@ -1060,6 +1125,17 @@ export interface SmsAssuranceView {
   actions: SmsAssuranceActionView[];
   /** Hazards opened from a finding or an action of this record. */
   hazards: { item: AssuranceItemRef; record: { id: string; title: string; status: string } }[];
+  /**
+   * Present on a record run from a question list: the other records run from a list of the same id and performed no
+   * later than this one, the latest first, each with the answer it gives to each question by the question's id.
+   */
+  earlierFromList?: SmsAssuranceEarlierAnswers[];
+}
+export interface SmsAssuranceEarlierAnswers {
+  record: { id: string; title: string; status: string };
+  performedOn: string;
+  listVersion: number;
+  answers: Record<string, AssuranceAnswer | null>;
 }
 /** An open action due within 30 days or overdue, as the Safety home lists it under its owner. */
 export interface SmsAssuranceActionDue {
@@ -1305,6 +1381,11 @@ export interface SmsHomeResponse {
   reviewsDue?: SmsDocumentReviewDue[];
   /** Open safety assurance actions due within 30 days or overdue, by owner, the owners with overdue actions first. */
   assuranceActions: { owner: SmsPersonRef; actions: SmsAssuranceActionDue[] }[];
+  /**
+   * Checks of closed actions' effect due within 30 days or overdue, by the person who checks, listed as actions are:
+   * `dueOn` is the day the check is due.
+   */
+  assuranceChecks: { owner: SmsPersonRef; actions: SmsAssuranceActionDue[] }[];
   /** The reporting links that take reports now, by label. */
   reportLinks: SafetyReportLinkInForce[];
   capabilities: string[];
@@ -1613,6 +1694,10 @@ export const SmsHomeResponseSchema = strict({
   reviewsDue: Type.Optional(Type.Array(SmsDocumentReviewDueSchema)),
   assuranceActions: Type.Array(strict({ owner: PersonRefSchema, actions: Type.Array(SmsAssuranceActionDueSchema) }), {
     description: 'Open safety assurance actions due within 30 days or overdue, by owner.',
+  }),
+  assuranceChecks: Type.Array(strict({ owner: PersonRefSchema, actions: Type.Array(SmsAssuranceActionDueSchema) }), {
+    description:
+      'Checks of the effect of closed safety assurance actions due within 30 days or overdue, by the person who checks. dueOn is the day the check is due.',
   }),
   reportLinks: Type.Array(SafetyReportLinkInForceSchema),
   capabilities: Type.Array(Type.String()),

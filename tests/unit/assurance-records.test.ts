@@ -6,12 +6,20 @@ import {
   type AssuranceBody,
   type SmsDecisionRecord,
 } from '../../packages/contracts/src/index.js';
-import { actionsDueByOwner, settledActions, type OpenAction } from '../../packages/domain/src/sms-assurance.js';
+import {
+  actionsDueByOwner,
+  checkStanding,
+  settledActions,
+  type OpenAction,
+  type SettledAction,
+} from '../../packages/domain/src/sms-assurance.js';
+import { closedActionList } from '../../packages/domain/src/reports.js';
 import { recordsCountedV1 } from '../../packages/domain/src/check-kind-library-on-file.js';
 import {
   assuranceDraft,
   assuranceFieldsAsked,
   assuranceFormFrom,
+  emptyActionRow,
   emptyAssuranceForm,
   nextItemId,
 } from '../../apps/web/src/assurance-form.js';
@@ -221,6 +229,90 @@ describe('causes and contributing factors', () => {
   });
 });
 
+describe('a check that an action worked', () => {
+  const check = (result: string, recordedAt: string, lookAgainOn: string | null = null) =>
+    ({
+      id: `check-${recordedAt}`,
+      recordedAt,
+      outcome: { actionId: 'A1', result, lookAgainOn },
+    }) as unknown as SmsDecisionRecord;
+
+  it('is due by the day the action states until a check settles it, or by the day a check says to look again', () => {
+    expect(checkStanding({ checkBy: '2026-12-20' }, [])).toEqual({ settled: null, dueOn: '2026-12-20' });
+    expect(checkStanding({ checkBy: null }, [])).toEqual({ settled: null, dueOn: null });
+    const later = check('not_yet', '2026-12-21T10:00:00.000Z', '2027-01-10');
+    expect(checkStanding({ checkBy: '2026-12-20' }, [later])).toEqual({ settled: null, dueOn: '2027-01-10' });
+    expect(
+      checkStanding({ checkBy: '2026-12-20' }, [later, check('not_effective', '2027-01-09T10:00:00.000Z')]),
+    ).toEqual({ settled: 'not_effective', dueOn: null });
+  });
+
+  it('puts a closed action on the summary’s lists by the checks recorded before the end of the period', () => {
+    const entry = (checks: SmsDecisionRecord[]) =>
+      ({
+        action: { id: 'A1', checkBy: null },
+        closed: { recordedAt: '2026-12-01T10:00:00.000Z' },
+        checks,
+      }) as unknown as SettledAction;
+    const end = new Date('2027-01-01T00:00:00.000Z');
+    expect(closedActionList(entry([]), new Date('2026-12-01T00:00:00.000Z'))).toBeNull();
+    expect(closedActionList(entry([]), end)).toBe('closedUnchecked');
+    expect(closedActionList(entry([check('effective', '2026-12-10T10:00:00.000Z')]), end)).toBe('closedChecked');
+    expect(closedActionList(entry([check('not_yet', '2026-12-10T10:00:00.000Z', '2027-01-10')]), end)).toBe(
+      'closedChecked',
+    );
+    expect(closedActionList(entry([check('not_effective', '2026-12-10T10:00:00.000Z')]), end)).toBe(
+      'closedNotEffective',
+    );
+    // A check recorded after the end is not yet counted at it.
+    expect(closedActionList(entry([check('effective', '2027-01-02T10:00:00.000Z')]), end)).toBe('closedUnchecked');
+  });
+
+  it('asks for a check day no earlier than the due date, and a followed action the record holds', () => {
+    const action = audit.actions[0]!;
+    expect(
+      assuranceBodyProblems(
+        {
+          ...audit,
+          actions: [
+            { ...action, checkBy: '2026-11-30' },
+            { ...action, id: 'A2', followsActionId: 'A2' },
+            { ...action, id: 'A3', followsActionId: 'A9', checkBy: '2027-01-15' },
+          ],
+        },
+        today,
+      ),
+    ).toEqual([
+      'The effect of action A1 cannot be checked before the action is due.',
+      'Action A2 cannot follow itself.',
+      'Action A3 follows action A9, which this record does not hold.',
+    ]);
+  });
+
+  it('is followed by a further action the form starts, linked to the first, and read back with its check day', () => {
+    const recorded = assuranceFormFrom('Preflight records audit', audit);
+    const further = {
+      ...emptyActionRow('A2', 'A1'),
+      what: 'Brief again.',
+      ownerId: 'avery',
+      dueOn: '2026-12-10',
+      checkBy: '2027-01-10',
+      checkOwnerId: 'avery',
+    };
+    const draft = assuranceDraft({ ...recorded, actions: [...recorded.actions, further] }, today);
+    expect(draft.problems).toEqual([]);
+    expect(draft.body.actions[1]).toEqual({
+      id: 'A2',
+      what: 'Brief again.',
+      ownerId: 'avery',
+      dueOn: '2026-12-10',
+      checkBy: '2027-01-10',
+      followsActionId: 'A1',
+    });
+    expect(assuranceDraft(assuranceFormFrom('Preflight records audit', draft.body), today).body).toEqual(draft.body);
+  });
+});
+
 describe('the Safety home’s list of actions due', () => {
   const owner = (name: string) => ({ id: name.toLowerCase().replace(' ', '-'), name });
   const action = (who: string, actionId: string, dueOn: string): OpenAction => ({
@@ -318,6 +410,9 @@ describe('the actions a signature sets', () => {
       dueOn: '2026-12-01',
       findingId: 'F1',
       causeId: null,
+      checkBy: null,
+      checkOwnerId: null,
+      followsActionId: null,
     });
   });
 });

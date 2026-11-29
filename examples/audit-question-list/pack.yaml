@@ -1,0 +1,17 @@
+# A question list as data in a pack file: an audit is run from it once the pack is adopted. Everything here is
+# invented: the operator, its manual and its questions. It is an example of the format and nothing more: it is no
+# standard's and no regulator's list, and answering it says nothing about any requirement.
+pack:
+  id: example-ridge-audits
+  version: 1
+  title: Example Ridge Survey internal audit question list (an invented example)
+
+source:
+  file: source.txt
+  kind: procedure
+  reference: Example Ridge Survey Operations Manual (invented), section 9
+
+# A pack may hold question lists and no rules. A list is written here in full, or kept in a file of its own in this
+# folder and named by file, as this one is.
+questionLists:
+  - file: operations-audit.yaml

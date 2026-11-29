@@ -255,6 +255,21 @@ actions:
 
 `kind` is `cause` or `contributing_factor`; left out, it is `cause`. The other types list no causes, and a file that gives them one is refused. `safety check` counts the causes it read, and `safety close-action` prints the cause the action addresses.
 
+An audit or an evaluation of the safety program may be run from a question list that a pack the organization has adopted declares ([`examples/audit-question-list`](../../examples/audit-question-list/README.md) has an invented one). The file names the list and gives the answers; the client copies the questions from Ledger, so the file never retypes them:
+
+```yaml
+type: audit
+questionList: { id: example-ridge-audits.operations-audit, version: 1 }
+answers:
+  - { question: Q1, answer: nothing_found }
+  - { question: Q3, answer: something_found, note: Two batteries are not in the log. }
+  - { question: Q4, answer: not_looked_at, note: The inspection records were at the other site. }
+findings:
+  - { id: F1, text: Two batteries in use are not in the battery log., question: Q3 }
+```
+
+`answer` is `nothing_found`, `something_found`, `not_looked_at` or `does_not_apply`. A question the file leaves out stays unanswered and the draft is saved part way; a person answers the rest on the record's page. Before the record can be signed every question has an answer and each "something found" has a finding that names its question. The signed record lists what was not looked at.
+
 ```sh
 pnpm ledger safety draft assurance examples/first-operator/safety/internal-audit.yaml
 pnpm ledger safety sign ERS-IA-2026-1 --reason "The audit as completed"                      # a person who may adopt; signed
@@ -264,6 +279,14 @@ pnpm ledger safety close-action ERS-IA-2026-1 A1 --reason "Briefed every pilot o
 ```http
 POST /v1/commands  { "kind": "decision.record", ..., "decision": { "kind": "action.close", "note": "Briefed every pilot on 2026-03-10", "actionId": "A1" } }
 ```
+
+Later, a person who may close the action records whether what was done had the effect intended, with what they looked at as the reason:
+
+```sh
+pnpm ledger safety check-action ERS-IA-2026-1 A1 --result effective --on 2026-04-20 --reason "Twelve checklists of April, all signed"
+```
+
+`--result` is `effective`, `not_effective` or `not_yet`; `not_yet` takes `--again <date>`, the day to look again. The closed action is not changed. An action in a file may state the day by which its effect is to be checked (`checkBy: 2026-04-30`), who checks it when that is not its owner (`checkOwner`), and the earlier action it follows (`follows: A1`), which is how a further action is written after a check that found no effect. The Safety home lists the checks due and overdue under the person who checks.
 
 Signing sets the record's actions. An action not closed by its due date is listed as overdue under its owner on the Safety home. An action is closed by its owner or the record's owner, with their own credential, saying what was done.
 
@@ -339,6 +362,7 @@ New reports come in through Ledger itself: anyone signed in reports from any scr
 | `pnpm ledger safety adopt matrix\|document <id>` | The same, adopting | `decision:write`, `sms:adopt`, a person |
 | `pnpm ledger safety review <document>` / `issue <document> --recipient ...` | Reviews or issues a document revision, only with `--reason` | `decision:write`, `sms:write`, a person |
 | `pnpm ledger safety sign <assurance record>` | Signs it, which sets its actions, only with `--reason` | `decision:write`, `sms:adopt`, a person |
+| `pnpm ledger safety check-action <assurance record> <action> --result <result>` | Records whether a closed action had the effect intended, only with `--reason`: what was looked at | `decision:write`, `sms:write`, the action's owner, the person it names to check, or the record's owner |
 | `pnpm ledger safety close-action <assurance record> <action>` | Closes an action, only with `--reason`: what was done | `decision:write`, `sms:write`, the action's or the record's owner |
 
 `<id>` is the organization's own id or the Ledger id. Add `--json` to any command for the API's data. Printed without `--reason`, a decision is only shown, and the command exits with 0 whatever credential runs it, yours included: its last line says who sends it and how. This holds for every command that prepares a person's decision, `packs adopt`, `people add`, `people set`, `people token` and `findings take` and `close` as well as the safety ones. A command exits with code 1 when Ledger refused something or the client would not send what it was asked to send (a decision with `--reason` under a service's credential, a row of a file with a problem), and with 2 for a mistake in the command.

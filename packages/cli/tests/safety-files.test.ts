@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { RiskMatrixBodySchema, riskMatrixProblems } from '@ledger/contracts';
+import {
+  assuranceSigningProblems,
+  RiskMatrixBodySchema,
+  riskMatrixProblems,
+  type AssuranceBody,
+  type OrganizationQuestionList,
+} from '@ledger/contracts';
 import Ajv from 'ajv';
 import addFormats from 'ajv-formats';
 import {
@@ -146,7 +152,8 @@ causes:
 findings:
   - { id: F1, text: The aircraft took off at 31 percent., causes: [C1, C2] }
 actions:
-  - { id: A1, what: Add the line., owner: Rowan Example, due: 2026-12-15, finding: F1, cause: C2 }
+  - { id: A1, what: Add the line., owner: Rowan Example, due: 2026-12-15, finding: F1, cause: C2, checkBy: 2027-01-15, checkOwner: Jordan Example }
+  - { id: A2, what: Brief the crews., owner: Rowan Example, due: 2026-12-20, follows: A1, checkOwner: Rowan Example }
 `;
     const item = readSafetyFile('assurance', file, 'investigation.yaml', context).items[0]!;
     expect(item.problems).toEqual([]);
@@ -157,11 +164,18 @@ actions:
         { id: 'C3', kind: 'cause', statement: 'The spare battery was at the other site.' },
       ],
       findings: [{ id: 'F1', causeIds: ['C1', 'C2'] }],
-      actions: [{ id: 'A1', ownerId: 'person-rowan', findingId: 'F1', causeId: 'C2' }],
+      actions: [
+        { id: 'A1', ownerId: 'person-rowan', findingId: 'F1', causeId: 'C2' },
+        { id: 'A2', followsActionId: 'A1' },
+      ],
     });
+    // The day its effect is to be checked and who checks it; a checker who is the owner is not written twice.
+    const actions = (item.draft!.body as AssuranceBody).actions;
+    expect(actions[0]).toMatchObject({ checkBy: '2027-01-15', checkOwnerId: 'person-jordan' });
+    expect(actions[1]).not.toHaveProperty('checkOwnerId');
     const wrong = readSafetyFile(
       'assurance',
-      file.replace('kind: contributing_factor', 'kind: root').replace('cause: C2 }', 'cause: C8 }'),
+      file.replace('kind: contributing_factor', 'kind: root').replace('cause: C2,', 'cause: C8,'),
       'investigation.yaml',
       context,
     ).items[0]!;
@@ -177,6 +191,96 @@ actions:
       context,
     ).items[0]!;
     expect(audit.problems).toEqual(['An audit of operational processes and systems does not record causes.']);
+  });
+
+  it('reads an audit run from a question list: the list copied whole, the answers given and a finding from a question', () => {
+    const questionLists: OrganizationQuestionList[] = [
+      {
+        id: 'example-ridge-audits.operations-audit',
+        version: 1,
+        title: 'Operations audit question list (an invented example)',
+        digest: 'a'.repeat(64),
+        pack: { id: 'example-ridge-audits', version: 1, title: 'Example Ridge Survey internal audit question list' },
+        sections: [
+          {
+            id: 'S1',
+            title: 'Before the flight',
+            questions: [
+              { id: 'Q1', text: 'Was a preflight checklist completed?', reference: 'Operations Manual 4.2' },
+              { id: 'Q2', text: 'Did each flight have a risk assessment?' },
+              { id: 'Q3', text: 'Is every battery in the battery log?' },
+            ],
+          },
+        ],
+      },
+    ];
+    const file = `id: IA-7
+title: Operations audit
+owner: Avery Example
+type: audit
+performedOn: 2026-11-20
+scope: The survey operation.
+examined: Ten flight records and the battery log.
+questionList: { id: example-ridge-audits.operations-audit, version: 1 }
+answers:
+  - { question: Q1, answer: nothing_found }
+  - { question: Q3, answer: something_found, note: Two batteries are not in the log. }
+findings:
+  - { id: F1, text: Two batteries in use are not in the battery log., question: Q3 }
+actions: []
+`;
+    const withLists = { ...context, questionLists };
+    const item = readSafetyFile('assurance', file, 'audit.yaml', withLists).items[0]!;
+    expect(item.problems).toEqual([]);
+    const body = item.draft!.body as AssuranceBody;
+    expect(body.questionList).toMatchObject({
+      id: 'example-ridge-audits.operations-audit',
+      version: 1,
+      digest: 'a'.repeat(64),
+      pack: { id: 'example-ridge-audits', version: 1 },
+    });
+    expect(body.questionList!.sections[0]!.questions).toEqual([
+      {
+        id: 'Q1',
+        text: 'Was a preflight checklist completed?',
+        reference: 'Operations Manual 4.2',
+        answer: 'nothing_found',
+      },
+      { id: 'Q2', text: 'Did each flight have a risk assessment?' },
+      {
+        id: 'Q3',
+        text: 'Is every battery in the battery log?',
+        answer: 'something_found',
+        note: 'Two batteries are not in the log.',
+      },
+    ]);
+    expect(body.findings).toEqual([
+      { id: 'F1', text: 'Two batteries in use are not in the battery log.', questionId: 'Q3' },
+    ]);
+    // A draft may be saved part way; what stands before the signature is said apart.
+    expect(assuranceSigningProblems(body)).toEqual([
+      'Question Q2 has no answer. Answer each; one not looked at is answered so.',
+    ]);
+    const wrong = readSafetyFile(
+      'assurance',
+      file.replace('answer: nothing_found', 'answer: fine').replace('question: Q3 }', 'question: Q8 }'),
+      'audit.yaml',
+      withLists,
+    ).items[0]!;
+    expect(wrong.problems).toEqual([
+      'Give the answer to question Q1: one of nothing_found, something_found, not_looked_at, does_not_apply.',
+      'Finding F1 comes from question Q8, which the list does not hold.',
+    ]);
+    expect(readSafetyFile('assurance', file, 'audit.yaml', context).items[0]!.problems).toEqual([
+      'Question list example-ridge-audits.operations-audit is not one a pack your organization has adopted declares. Give questionList as { id, version }.',
+      'Finding F1 names question Q3, and this record was not run from a list.',
+    ]);
+    expect(
+      readSafetyFile('assurance', file.replace('version: 1 }', 'version: 3 }'), 'audit.yaml', withLists).items[0]!
+        .problems[0],
+    ).toBe(
+      'Question list example-ridge-audits.operations-audit has no version 3 among the packs your organization has adopted; it has 1.',
+    );
   });
 
   it('reads a report and never quotes it in a problem', () => {

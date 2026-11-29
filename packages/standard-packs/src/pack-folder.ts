@@ -7,7 +7,7 @@ import {
   listRulePackVersions,
   registerRulePack,
 } from '@ledger/domain/rule-pack-registry';
-import { declaredRecordTypesProblem } from '@ledger/domain';
+import { declaredQuestionListsProblem, declaredRecordTypesProblem } from '@ledger/domain';
 import { PackFileError, verifiedPackFile } from './pack-files.js';
 
 /** One verified pack file: its name in the folder, its content and the pack version it makes. */
@@ -93,7 +93,8 @@ function declarationChanges(loaded: readonly LoadedPackFile[]): void {
   for (const files of byPack.values()) {
     const ordered = [...files].sort((left, right) => left.version.version - right.version.version);
     for (const [index, file] of ordered.entries()) {
-      const problem = declaredRecordTypesProblem(ordered.slice(0, index + 1).map((item) => item.version));
+      const versions = ordered.slice(0, index + 1).map((item) => item.version);
+      const problem = declaredRecordTypesProblem(versions) ?? declaredQuestionListsProblem(versions);
       if (problem) throw new PackFileError(`Pack file ${file.name} was refused. ${problem}`);
     }
   }

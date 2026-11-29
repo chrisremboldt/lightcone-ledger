@@ -114,6 +114,19 @@ function declarationLines(file: PackFile): string[] {
   ]);
 }
 
+/** The question lists the pack declares: each section with how many questions it holds. */
+function questionListLines(file: PackFile): string[] {
+  return (file.questionLists ?? []).flatMap((list) => [
+    `Question list ${list.id} version ${list.version}: ${list.title}`,
+    ...list.sections.map(
+      (section) =>
+        `  ${section.id} ${section.title}: ${section.questions.length} question${section.questions.length === 1 ? '' : 's'} (${section.questions.map((question) => question.id).join(', ')})`,
+    ),
+    '  Once the pack is adopted, an audit or an evaluation of the safety program can be run from it.',
+    '',
+  ]);
+}
+
 /** The stored unit a parameter is kept in: the one the rule's check states, else the hours a duration's name says. */
 const unitOf = (rule: PackFileCheckedRule, name: string) =>
   typeof rule.check.params.unit === 'string' ? ` ${rule.check.params.unit}` : /Hours$/u.test(name) ? ' h' : '';
@@ -168,9 +181,13 @@ function coverageCounts(file: PackFile): string {
     .map((coverage) => [coverage, count(coverage)] as const)
     .filter(([, total]) => total > 0)
     .map(([coverage, total]) => `${total} ${coverageWords[coverage].toLowerCase()}`);
-  const declared = file.recordTypes?.length
-    ? `, ${file.recordTypes.length} record type${file.recordTypes.length === 1 ? '' : 's'} declared`
+  const lists = file.questionLists?.length
+    ? `, ${file.questionLists.length} question list${file.questionLists.length === 1 ? '' : 's'} declared`
     : '';
+  const declared =
+    (file.recordTypes?.length
+      ? `, ${file.recordTypes.length} record type${file.recordTypes.length === 1 ? '' : 's'} declared`
+      : '') + lists;
   if (!file.rules.length) return `no rules${declared}`;
   return `${file.rules.length} rule${file.rules.length === 1 ? '' : 's'} (${parts.join(', ')})${declared}`;
 }
@@ -214,6 +231,7 @@ function build(args: string[]): void {
       ...built.reports.map((report) => `${describeReport(report)}\n`),
       ...recordLines(built.file),
       ...declarationLines(built.file),
+      ...questionListLines(built.file),
       `Wrote ${target}`,
       'Copy it into the folder LEDGER_PACKS_DIR names and restart the API and the workers.',
     ].join('\n'),
@@ -241,6 +259,7 @@ function check(args: string[]): void {
       }),
       ...recordLines(file),
       ...declarationLines(file),
+      ...questionListLines(file),
     ].join('\n'),
   );
 }

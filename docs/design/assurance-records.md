@@ -1,6 +1,6 @@
 # Safety assurance records
 
-Design note. Builds on the safety record envelope (`sms-envelope.ts`, migrations 0040 to 0042), hazard origins (`one-hazard-model.md`, migration 0050), on-file checks (`on-file-checks.md`), the decision basis (`decision-basis.md`) and the lock order (`lock-order.md`). Migration 0085.
+Design note. Builds on the safety record envelope (`sms-envelope.ts`, migrations 0040 to 0042), hazard origins (`one-hazard-model.md`, migration 0050), on-file checks (`on-file-checks.md`), the decision basis (`decision-basis.md`) and the lock order (`lock-order.md`). Migrations 0085 and 0096.
 
 ## The gap
 
@@ -33,7 +33,7 @@ Every type records:
 - **scope**: what it covered.
 - **examined**: what it looked at: the processes, records, flights, places or people.
 - **findings**: what it found, each with a short id (`F1`, `F2`) and its text. None is allowed: an audit can find nothing. A finding may name the causes behind it (`causeIds`).
-- **actions**: what it set, each with a short id (`A1`), what is to be done, an owner (an active person of the organization) and a due date. An action may name the finding it answers (`findingId`) and the cause it addresses (`causeId`).
+- **actions**: what it set, each with a short id (`A1`), what is to be done, an owner (an active person of the organization) and a due date. An action may name the finding it answers (`findingId`), the cause it addresses (`causeId`), the day by which its effect is to be checked (`checkBy`, no earlier than its due date), who checks it when that is not its owner (`checkOwnerId`) and the earlier action of the record it follows (`followsActionId`).
 
 The type selects the fields the form asks for, beside those:
 
@@ -44,6 +44,7 @@ The type selects the fields the form asks for, beside those:
 | `change_assessment` | the system or change described (`system`, required) |
 | `hazard_notice_sent`, `hazard_notice_received` | the other organization (`counterpart`, required) |
 | `occurrence_investigation`, `noncompliance_investigation`, `change_assessment` | causes and contributing factors, optional (`causes`) |
+| `audit`, `program_evaluation` | the question list it was run from, optional, with the answer to each question (`questionList`); a finding may name the question it came from (`questionId`). [An audit run from a list of questions](audit-question-lists.md) |
 
 **Causes.** A cause has a short id (`C1`), a statement and a kind a person chooses from two words: `cause` or `contributing_factor`. The statement is the person's own: Ledger offers no list of categories, asks no chain of questions and draws no diagram. It gives the result of whatever method the organization uses a place to stand, as separate statements that a finding and an action can point at. The two investigations and the assessment of a change list them, because those are the records that ask why something happened or could; an audit, an evaluation, a review and a hazard notice do not, and a body of one of those types that carries causes is refused. A record with no causes leaves the list out, so there is one way to write "none" and a body's digest does not depend on which was chosen. The signature binds the version's body, so it covers the causes as it covers everything else, and the signing screen shows them. An export carries them in the record's body, with nothing added to its format.
 
@@ -115,13 +116,18 @@ No new lock is taken in a new place, so no new ordering test is needed.
 
 Nothing is rewritten and no old row needs changing.
 
-## 10. A check that an action worked: designed, not built
+## 10. A check that an action worked
 
-An action is closed when it is done. Whether what was done had the effect intended is a second fact, recorded later by a person who went back and looked, and it has no place yet. The design, so that the next change does not have to find it again:
+An action is closed when it is done. Whether what was done had the effect intended is a second fact, recorded later by a person who went back and looked.
 
-- It is a decision of its own, `action.check`, on the assurance record, as the closing is: the action's id, the day the person looked, what they looked at, and one of three results (it had the effect intended; it did not; it could not be told yet, with a day to look again). It is recorded by a person who holds what closing needs (`sms:write` and `decision:write`, the action's owner or the record's owner), who may be the person who closed it: Ledger records who, and an organization that wants a second person says so in its own procedure. It changes no version, so the signature stays current, and it never reopens or edits the closed action. A check that found no effect is followed by a further action in the record's next version, which names the first by id.
-- An action may state a day by which its effect is to be checked. The Safety home would list checks due and overdue beside actions due, by owner, and the summary of a period would count closed actions with a check, with none, and with a check that found no effect.
-- **It needs a migration, which is why it is not built.** The table of decisions admits a decision on a safety record only when its kind is one of a list (the `decisions_target` check, last replaced in migration 0085). A new kind is refused by the database until a migration replaces that check with the same one plus `action.check`. Nothing else is needed: no table, no column, no change to a recorded row. The alternatives were weighed and left: keeping the check in the record's body would change a signed version or force a new signature for a fact recorded after it; keeping it only as a command in the journal would leave it out of the decisions an export carries and of the basis a decision pins; recording it under the closing's kind would make one kind mean two things.
+- **A decision of its own**, `action.check`, on the assurance record, as the closing is: the action's id, the day the person looked (`checkedOn`, not in the future), what they looked at (the decision's note) and one of three results: `effective` (it had the effect intended), `not_effective` (it did not) or `not_yet` (it could not be told yet), which names a later day to look again (`lookAgainOn`) and is the only one that does. The outcome names the closing it is about. The words are the person's finding, not a result of Ledger's.
+- **Who.** A person who holds what closing needs, `sms:write` and `decision:write`, and is the action's owner, the person the action names to check it, or the record's owner. That may be the person who closed it: Ledger records who, and an organization that wants a second person says so in its own procedure and names that person on the action.
+- **Nothing else changes.** A check records no version, so the signature stays current, and it never reopens or edits the closed action: the closing stays as it was recorded. It puts nothing in or out of force, so it restates no on-file observation and takes only the locks every decision on a safety record takes.
+- **Until it is settled.** A check that says the action had its effect or had not settles it, and a further check is refused. After "could not be told yet" another check is recorded when the person looks again.
+- **A further action.** When a check found no effect, the record's page offers "Set a further action": a new version of the record with one more action that names the first (`followsActionId`), signed like any other version. A closed action is kept as it was closed, so the day its effect is to be checked and who checks it are fixed with it.
+- **When a check is due.** A closed action that no check has settled is due for one by the day its latest "could not be told yet" names, else the day the action states; with neither, no day is set and it is listed nowhere as due, though a check may still be recorded. The Safety home lists the checks due in the next 30 days and the overdue ones under the person who checks, beside the actions due.
+- **Counted.** The summary of a period gives, for the actions closed by its end: those with a check recorded by then, those with none, and those whose latest check by then found no effect, each number opening its list of actions (`reports.md`).
+- **Migration 0096** restates the check on a decision's target as 0085 left it, with `action.check` added to the kinds a decision on a safety record may have. No table, no column and no recorded row changes. Keeping the check in the record's body was weighed and left: it would change a signed version, or force a new signature, for a fact recorded after it. So was keeping it only as a command in the journal, which would leave it out of the decisions an export carries and of the basis a decision pins.
 
 ## 11. Not done here
 

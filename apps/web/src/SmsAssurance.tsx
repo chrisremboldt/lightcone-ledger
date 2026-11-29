@@ -1,12 +1,25 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import type { LedgerClient } from '@ledger/contracts/client';
 import {
   assuranceCauseKindValues,
   assuranceCauseKindWords,
+  assuranceAnswerValues,
+  assuranceAnswerWords,
+  assuranceCheckResultValues,
+  assuranceCheckResultWords,
+  assuranceQuestions,
+  assuranceSigningProblems,
   assuranceTypeListsCauses,
   assuranceTypes,
+  assuranceTypeTakesQuestionList,
   assuranceTypeValues,
+  questionListForRecord,
+  questionsNotLookedAt,
+  type AssuranceAnswer,
   type AssuranceBody,
+  type AssuranceCheckResult,
+  type OrganizationQuestionList,
+  type QuestionListsResponse,
   type AssuranceCauseKind,
   type AssuranceItemRef,
   type AssuranceType,
@@ -24,9 +37,12 @@ import { ctDay, time, timeZoneLabel } from './format.js';
 import {
   assuranceDraft,
   assuranceFieldsAsked,
+  answersCompared,
   assuranceFormFrom,
+  emptyActionRow,
   emptyAssuranceForm,
   nextItemId,
+  withQuestionAnswer,
   type AssuranceFormState,
 } from './assurance-form.js';
 import { FailureNotice, useCommand } from './SmsForms.js';
@@ -173,6 +189,7 @@ export function AssuranceForm({
   principal,
   reports = [],
   revising,
+  furtherFrom,
   onRecorded,
   onCancel,
 }: {
@@ -181,12 +198,18 @@ export function AssuranceForm({
   principal: Principal;
   reports?: SmsRecordSummary[];
   revising?: SmsRecordDetailResponse;
+  /** When revising: an action that did not have its effect, which a new action of this version follows. */
+  furtherFrom?: string;
   onRecorded: (id: string) => void;
   onCancel: () => void;
 }) {
-  const [state, setState] = useState<AssuranceFormState>(() =>
-    revising ? assuranceFormFrom(revising.current.title, revising.current.body as AssuranceBody) : emptyAssuranceForm(),
-  );
+  const [state, setState] = useState<AssuranceFormState>(() => {
+    if (!revising) return emptyAssuranceForm();
+    const recorded = assuranceFormFrom(revising.current.title, revising.current.body as AssuranceBody);
+    return furtherFrom
+      ? { ...recorded, actions: [...recorded.actions, emptyActionRow(nextItemId('A', recorded.actions), furtherFrom)] }
+      : recorded;
+  });
   const [basis] = useState(revising?.basis);
   const [shown, setShown] = useState(false);
   const command = useCommand(client);
@@ -199,6 +222,11 @@ export function AssuranceForm({
   const closed = new Set(
     (revising?.assurance?.actions ?? []).filter((action) => action.state === 'closed').map((action) => action.id),
   );
+  const takesList = assuranceTypeTakesQuestionList(state.assuranceType);
+  // A record keeps the list it was run from; one is chosen only while the record has none.
+  const listFixed = Boolean((revising?.current.body as AssuranceBody | undefined)?.questionList);
+  const offered = useQuestionLists(client, takesList && !listFixed);
+  const list = takesList ? state.questionList : null;
   const listsCauses = assuranceTypeListsCauses(state.assuranceType);
   const causesNamed = listsCauses ? state.causes.filter((cause) => cause.statement.trim()) : [];
 
@@ -355,6 +383,105 @@ export function AssuranceForm({
         </fieldset>
       )}
 
+      {takesList && !listFixed && (
+        <label>
+          Question list (optional)
+          <select
+            value={list ? `${list.id}@${list.version}` : ''}
+            onChange={(event) => {
+              const chosen = (offered ?? []).find((entry) => `${entry.id}@${entry.version}` === event.target.value);
+              set('questionList', chosen ? questionListForRecord(chosen) : null);
+            }}
+          >
+            <option value="">No list</option>
+            {(offered ?? []).map((entry) => (
+              <option key={`${entry.id}@${entry.version}`} value={`${entry.id}@${entry.version}`}>
+                {entry.title}, version {entry.version}
+              </option>
+            ))}
+          </select>
+          <small className="safety-form-note">
+            {offered && offered.length === 0
+              ? 'No pack your organization has adopted declares a question list.'
+              : 'The record copies the list as it is now and keeps it, whatever becomes of the list.'}
+          </small>
+        </label>
+      )}
+      {list && (
+        <fieldset className="assurance-items" data-testid="assurance-questions-form">
+          <legend>
+            Questions of {list.title}, version {list.version}
+          </legend>
+          <p className="safety-form-note">
+            The answers are yours. A draft can be saved part way; every question is answered before it is signed, and
+            one you did not look at is answered so.
+          </p>
+          {list.sections.map((section) => (
+            <div key={section.id} className="assurance-question-section">
+              <h4>{section.title}</h4>
+              {section.questions.map((question) => {
+                const linked = state.findings.some((finding) => finding.questionId === question.id);
+                return (
+                  <div key={question.id} className="assurance-item">
+                    <p>
+                      <strong>{question.id}</strong> {question.text}
+                      {question.reference && <small className="muted"> · {question.reference}</small>}
+                    </p>
+                    <div className="safety-form-grid">
+                      <label>
+                        Answer to {question.id}
+                        <select
+                          value={question.answer ?? ''}
+                          onChange={(event) =>
+                            set(
+                              'questionList',
+                              withQuestionAnswer(list, question.id, {
+                                answer: event.target.value as AssuranceAnswer | '',
+                              }),
+                            )
+                          }
+                        >
+                          <option value="">Not answered yet</option>
+                          {assuranceAnswerValues.map((answer) => (
+                            <option key={answer} value={answer}>
+                              {assuranceAnswerWords[answer]}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        Note on {question.id} (optional)
+                        <input
+                          value={question.note ?? ''}
+                          maxLength={2000}
+                          onChange={(event) =>
+                            set('questionList', withQuestionAnswer(list, question.id, { note: event.target.value }))
+                          }
+                        />
+                      </label>
+                    </div>
+                    {question.answer === 'something_found' && !linked && (
+                      <Button
+                        type="button"
+                        kind="quiet"
+                        onClick={() =>
+                          set('findings', [
+                            ...state.findings,
+                            { id: nextItemId('F', state.findings), text: '', causeIds: [], questionId: question.id },
+                          ])
+                        }
+                      >
+                        Add a finding from {question.id}
+                      </Button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+        </fieldset>
+      )}
+
       <fieldset className="assurance-items">
         <legend>What it found</legend>
         {state.findings.length === 0 && <p className="safety-form-note">No findings. An audit can find nothing.</p>}
@@ -373,6 +500,29 @@ export function AssuranceForm({
                 }
               />
             </label>
+            {list && (
+              <label>
+                Question finding {finding.id} came from (optional)
+                <select
+                  value={finding.questionId}
+                  onChange={(event) =>
+                    set(
+                      'findings',
+                      state.findings.map((row, at) =>
+                        at === index ? { ...row, questionId: event.target.value } : row,
+                      ),
+                    )
+                  }
+                >
+                  <option value="">None</option>
+                  {assuranceQuestions({ questionList: list }).map((question) => (
+                    <option key={question.id} value={question.id}>
+                      {question.id}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             {causesNamed.length > 0 && (
               <fieldset className="assurance-causes-behind">
                 <legend>Causes behind finding {finding.id} (optional)</legend>
@@ -420,7 +570,10 @@ export function AssuranceForm({
           type="button"
           kind="quiet"
           onClick={() =>
-            set('findings', [...state.findings, { id: nextItemId('F', state.findings), text: '', causeIds: [] }])
+            set('findings', [
+              ...state.findings,
+              { id: nextItemId('F', state.findings), text: '', causeIds: [], questionId: '' },
+            ])
           }
         >
           Add a finding
@@ -493,6 +646,51 @@ export function AssuranceForm({
                   </select>
                 </label>
               )}
+              <div className="safety-form-grid">
+                <label>
+                  Check the effect of action {action.id} by (optional)
+                  <input
+                    type="date"
+                    value={action.checkBy}
+                    disabled={locked}
+                    onChange={(event) => change({ checkBy: event.target.value })}
+                  />
+                </label>
+                <label>
+                  Who checks the effect of action {action.id}
+                  <select
+                    value={action.checkOwnerId}
+                    disabled={locked}
+                    onChange={(event) => change({ checkOwnerId: event.target.value })}
+                  >
+                    <option value="">The action’s owner</option>
+                    {owners.map((person) => (
+                      <option key={person.id} value={person.id}>
+                        {person.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              {state.actions.length > 1 && (
+                <label>
+                  Earlier action that action {action.id} follows (optional)
+                  <select
+                    value={action.followsActionId}
+                    disabled={locked}
+                    onChange={(event) => change({ followsActionId: event.target.value })}
+                  >
+                    <option value="">None</option>
+                    {state.actions
+                      .filter((other) => other.id !== action.id)
+                      .map((other) => (
+                        <option key={other.id} value={other.id}>
+                          {other.id}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              )}
               {causesNamed.length > 0 && (
                 <label>
                   Cause action {action.id} addresses (optional)
@@ -532,12 +730,7 @@ export function AssuranceForm({
         <Button
           type="button"
           kind="quiet"
-          onClick={() =>
-            set('actions', [
-              ...state.actions,
-              { id: nextItemId('A', state.actions), what: '', ownerId: '', dueOn: '', findingId: '', causeId: '' },
-            ])
-          }
+          onClick={() => set('actions', [...state.actions, emptyActionRow(nextItemId('A', state.actions))])}
         >
           Add an action
         </Button>
@@ -573,6 +766,7 @@ export function AssuranceSections({
   principal,
   onOpen,
   onRecorded,
+  onFurtherAction,
 }: {
   client: LedgerClient;
   detail: SmsRecordDetailResponse;
@@ -580,7 +774,10 @@ export function AssuranceSections({
   principal: Principal;
   onOpen: (record: SmsLinkedRecord) => void;
   onRecorded: () => void;
+  /** Starts a new version with a further action that follows this one. Absent when the person may not revise. */
+  onFurtherAction?: (actionId: string) => void;
 }) {
+  const [checking, setChecking] = useState<string | null>(null);
   const body = detail.current.body as AssuranceBody;
   const view = detail.assurance;
   const [hazardFrom, setHazardFrom] = useState<AssuranceItemRef | null>(null);
@@ -667,6 +864,11 @@ export function AssuranceSections({
         </section>
       )}
 
+      {body.questionList && <QuestionsAnswered body={body} />}
+      {body.questionList && view?.earlierFromList?.length ? (
+        <ComparedWithEarlier body={body} earlier={view.earlierFromList} onOpen={onOpen} />
+      ) : null}
+
       <section className="safety-section" aria-label="What it found">
         <h3>What it found</h3>
         {body.findings.length === 0 && <p className="sms-empty">No findings recorded.</p>}
@@ -674,6 +876,7 @@ export function AssuranceSections({
           {body.findings.map((finding) => (
             <li key={finding.id} data-testid={`assurance-finding-${finding.id}`}>
               <strong>{finding.id}</strong> {finding.text}
+              {finding.questionId ? <small className="muted"> · from question {finding.questionId}</small> : null}
               {finding.causeIds?.length ? <small className="muted"> · from {listOfIds(finding.causeIds)}</small> : null}
               <HazardLinks hazards={hazardsOf({ kind: 'finding', id: finding.id })} onOpen={onOpen} />
               {hazardButton({ kind: 'finding', id: finding.id })}
@@ -709,8 +912,36 @@ export function AssuranceSections({
                   {action.closed.note}
                 </p>
               )}
+              {action.checks.map((check) => (
+                <p key={check.decisionId} className="muted" data-testid={`assurance-check-${action.id}`}>
+                  Effect checked {check.checkedOn} by {check.by.name}: {assuranceCheckResultWords[check.result]}
+                  {check.lookAgainOn ? `; to look again by ${check.lookAgainOn}` : ''}. Looked at: {check.note}
+                </p>
+              ))}
+              {action.checkDue && (
+                <p className="muted">
+                  Effect to be checked by {action.checkDue.on}, by {action.checkOwner.name}{' '}
+                  {action.checkDue.overdue && <Badge tone="attention">Check overdue</Badge>}
+                </p>
+              )}
               <HazardLinks hazards={hazardsOf({ kind: 'action', id: action.id })} onOpen={onOpen} />
               <div className="sms-rail-buttons">
+                {action.state === 'closed' && action.check.available && (
+                  <Button
+                    kind="quiet"
+                    aria-expanded={checking === action.id}
+                    onClick={() => setChecking(checking === action.id ? null : action.id)}
+                  >
+                    Record a check of action {action.id}
+                  </Button>
+                )}
+                {action.checks.at(-1)?.result === 'not_effective' &&
+                  onFurtherAction &&
+                  !(view?.actions ?? []).some((other) => other.followsActionId === action.id) && (
+                    <Button kind="quiet" onClick={() => onFurtherAction(action.id)}>
+                      Set a further action after {action.id}
+                    </Button>
+                  )}
                 {action.state === 'open' &&
                   (action.close.available ? (
                     <Button
@@ -725,6 +956,17 @@ export function AssuranceSections({
                   ))}
                 {action.state !== 'proposed' && hazardButton({ kind: 'action', id: action.id })}
               </div>
+              {checking === action.id && (
+                <CheckActionForm
+                  client={client}
+                  detail={detail}
+                  action={action}
+                  onRecorded={() => {
+                    setChecking(null);
+                    onRecorded();
+                  }}
+                />
+              )}
               {closing === action.id && (
                 <CloseActionForm
                   client={client}
@@ -760,6 +1002,154 @@ export function AssuranceSections({
 
 const listOfIds = (ids: string[]) => ids.join(', ');
 
+/** The question lists the organization's adopted packs declare, read when a form may choose one. */
+function useQuestionLists(client: LedgerClient, wanted: boolean): OrganizationQuestionList[] | null {
+  const [lists, setLists] = useState<OrganizationQuestionList[] | null>(null);
+  useEffect(() => {
+    if (!wanted || lists) return;
+    let current = true;
+    client
+      .request<QuestionListsResponse>('/v1/sms/question-lists')
+      .then((response) => current && setLists(response.lists))
+      .catch(() => current && setLists([]));
+    return () => {
+      current = false;
+    };
+  }, [client, wanted, lists]);
+  return lists;
+}
+
+const answerWords = (answer: AssuranceAnswer | null | undefined) =>
+  answer ? assuranceAnswerWords[answer] : answer === null ? 'Not answered yet' : 'Not asked';
+
+/**
+ * Every question of the list the record was run from with the auditor's answer, then what was not looked at as a
+ * list of its own: the screen, and the page a person prints from it.
+ */
+export function QuestionsAnswered({ body }: { body: AssuranceBody }) {
+  const list = body.questionList!;
+  const notLookedAt = questionsNotLookedAt(body);
+  const waiting = assuranceSigningProblems(body);
+  return (
+    <>
+      <section className="safety-section" aria-label="Questions and answers" data-testid="assurance-questions">
+        <h3>Questions and answers</h3>
+        <p className="muted">
+          Run from {list.title}, version {list.version}, as it was when this record was opened. The answers are the
+          auditor’s own.
+        </p>
+        {list.sections.map((section) => (
+          <div key={section.id}>
+            <h4 className="sms-subhead">{section.title}</h4>
+            <ul className="assurance-list">
+              {section.questions.map((question) => {
+                const findings = body.findings
+                  .filter((finding) => finding.questionId === question.id)
+                  .map((finding) => finding.id);
+                return (
+                  <li key={question.id} data-testid={`assurance-question-${question.id}`}>
+                    <strong>{question.id}</strong> {question.text}
+                    {question.reference && <small className="muted"> · {question.reference}</small>}
+                    <br />
+                    <span className="assurance-answer">{answerWords(question.answer ?? null)}</span>
+                    {question.note ? `: ${question.note}` : ''}
+                    {findings.length > 0 && <small className="muted"> · finding {listOfIds(findings)}</small>}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+        {waiting.length > 0 && (
+          <ul className="muted" data-testid="assurance-questions-waiting">
+            {waiting.map((problem) => (
+              <li key={problem}>{problem}</li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <section className="safety-section" aria-label="Not looked at" data-testid="assurance-not-looked-at">
+        <h3>Not looked at</h3>
+        {notLookedAt.length === 0 ? (
+          <p className="sms-empty">No question is answered “not looked at”.</p>
+        ) : (
+          <ul className="assurance-list">
+            {notLookedAt.map((question) => (
+              <li key={question.id}>
+                <strong>{question.id}</strong> {question.text}
+                <small className="muted"> · {question.section}</small>
+                {question.note ? `: ${question.note}` : ''}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </>
+  );
+}
+
+/** For each question, the answer of an earlier audit from the same list and the answer of this one. */
+function ComparedWithEarlier({
+  body,
+  earlier,
+  onOpen,
+}: {
+  body: AssuranceBody;
+  earlier: NonNullable<NonNullable<SmsRecordDetailResponse['assurance']>['earlierFromList']>;
+  onOpen: (record: SmsLinkedRecord) => void;
+}) {
+  const [chosen, setChosen] = useState(earlier[0]!.record.id);
+  const against = earlier.find((entry) => entry.record.id === chosen) ?? earlier[0]!;
+  const rows = answersCompared(body, against.answers);
+  const changed = rows.filter((row) => row.before !== row.now).length;
+  return (
+    <section className="safety-section" aria-label="Compared with an earlier audit" data-testid="assurance-compared">
+      <h3>Compared with an earlier audit</h3>
+      <label>
+        Earlier record run from this list
+        <select value={against.record.id} onChange={(event) => setChosen(event.target.value)}>
+          {earlier.map((entry) => (
+            <option key={entry.record.id} value={entry.record.id}>
+              {entry.record.title}, performed {entry.performedOn}, list version {entry.listVersion}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="muted">
+        {changed === 0
+          ? 'Every question has the answer it had last time.'
+          : `${changed} of ${rows.length} ${rows.length === 1 ? 'question has' : 'questions have'} another answer than last time.`}{' '}
+        <Button
+          kind="quiet"
+          onClick={() => onOpen({ ...against.record, kind: 'assurance', confidentiality: 'ordinary' })}
+        >
+          Open the earlier record
+        </Button>
+      </p>
+      <table className="sms-ledger-table">
+        <thead>
+          <tr>
+            <th scope="col">Question</th>
+            <th scope="col">Last time</th>
+            <th scope="col">This time</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.id} data-testid={`assurance-compared-${row.id}`}>
+              <th scope="row">
+                {row.id} <span className="muted">{row.text}</span>
+              </th>
+              <td>{answerWords(row.before)}</td>
+              <td>{row.before !== row.now ? <strong>{answerWords(row.now)}</strong> : answerWords(row.now)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
 /** Which findings name a cause and which actions address it, as the end of its line. */
 function causeMentions(body: AssuranceBody, causeId: string): string {
   const findings = body.findings.filter((finding) => finding.causeIds?.includes(causeId)).map((finding) => finding.id);
@@ -783,6 +1173,8 @@ function ActionLine({ action }: { action: SmsAssuranceActionView }) {
         · {action.owner.name} · due {action.dueOn}
         {action.findingId ? ` · answers ${action.findingId}` : ''}
         {action.causeId ? ` · addresses ${action.causeId}` : ''}
+        {action.followsActionId ? ` · follows ${action.followsActionId}` : ''}
+        {action.state !== 'closed' && action.checkBy ? ` · effect to be checked by ${action.checkBy}` : ''}
       </small>{' '}
       <Badge tone={state.tone}>{state.label}</Badge>
     </p>
@@ -857,6 +1249,91 @@ function CloseActionForm({
       <FailureNotice failure={command.failure} />
       <Button kind="primary" type="submit" disabled={command.pending || !note.trim()}>
         {command.pending ? 'Recording…' : `Close action ${action.id}`}
+      </Button>
+    </form>
+  );
+}
+
+/** Records a check of whether a closed action had the effect intended. The closed action is not changed. */
+function CheckActionForm({
+  client,
+  detail,
+  action,
+  onRecorded,
+}: {
+  client: LedgerClient;
+  detail: SmsRecordDetailResponse;
+  action: SmsAssuranceActionView;
+  onRecorded: () => void;
+}) {
+  const [basis] = useState(detail.basis);
+  const [checkedOn, setCheckedOn] = useState(today());
+  const [result, setResult] = useState<AssuranceCheckResult | ''>('');
+  const [lookAgainOn, setLookAgainOn] = useState('');
+  const [note, setNote] = useState('');
+  const command = useCommand(client);
+  const ready = Boolean(result && checkedOn && note.trim() && (result !== 'not_yet' || lookAgainOn > checkedOn));
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (!result) return;
+    const sent = await command.submit({
+      kind: 'decision.record',
+      subject: { kind: 'sms', id: detail.record.id },
+      expectedRevision: basis.revision,
+      expectedDependencyBasis: basis.dependencyBasis,
+      decision: {
+        kind: 'action.check',
+        actionId: action.id,
+        note: note.trim(),
+        checkedOn,
+        result,
+        ...(result === 'not_yet' ? { lookAgainOn } : {}),
+      },
+    });
+    if (sent) onRecorded();
+  }
+  return (
+    <form
+      className="action-form safety-form"
+      onSubmit={(event) => void save(event)}
+      aria-label={`Record a check of action ${action.id}`}
+    >
+      <label>
+        The day you looked
+        <input type="date" value={checkedOn} max={today()} onChange={(event) => setCheckedOn(event.target.value)} />
+      </label>
+      <label htmlFor={`check-note-${action.id}`}>What you looked at</label>
+      <textarea
+        id={`check-note-${action.id}`}
+        rows={3}
+        value={note}
+        onChange={(event) => setNote(event.target.value)}
+        required
+      />
+      <label>
+        What was done
+        <select value={result} onChange={(event) => setResult(event.target.value as AssuranceCheckResult | '')}>
+          <option value="">Choose</option>
+          {assuranceCheckResultValues.map((value) => (
+            <option key={value} value={value}>
+              {assuranceCheckResultWords[value]}
+            </option>
+          ))}
+        </select>
+      </label>
+      {result === 'not_yet' && (
+        <label>
+          Look again by
+          <input type="date" value={lookAgainOn} onChange={(event) => setLookAgainOn(event.target.value)} />
+        </label>
+      )}
+      <p className="safety-form-note">
+        The check is recorded under your name beside the closed action, which stays as it was closed. If it did not have
+        its effect, set a further action in a new version of this record.
+      </p>
+      <FailureNotice failure={command.failure} />
+      <Button kind="primary" type="submit" disabled={command.pending || !ready}>
+        {command.pending ? 'Recording…' : `Record the check of action ${action.id}`}
       </Button>
     </form>
   );
@@ -981,27 +1458,45 @@ export function AssuranceNextStep({ detail, onSign }: { detail: SmsRecordDetailR
 /** The Safety home's list: open actions due in the next 30 days and overdue ones, by owner. */
 export function AssuranceActionsDue({
   groups,
+  checks = false,
   onOpen,
 }: {
   groups: SmsHomeResponse['assuranceActions'];
+  /** The list of checks of closed actions' effect, by the person who checks, in place of open actions. */
+  checks?: boolean;
   onOpen: (recordId: string) => void;
 }) {
+  const words = checks
+    ? {
+        title: 'Checks of an action’s effect due',
+        intro:
+          'Closed actions whose effect is to be checked in the next 30 days, and those past that day, by the person who checks.',
+        none: 'No check of an action’s effect is due in the next 30 days or overdue.',
+        due: 'check by',
+        testid: 'checks-due',
+      }
+    : {
+        title: 'Safety assurance actions due',
+        intro: 'Open actions due in the next 30 days, and those past their due date, by owner.',
+        none: 'No safety assurance action is due in the next 30 days or overdue.',
+        due: 'due',
+        testid: 'actions-due',
+      };
   const count = groups.reduce((sum, group) => sum + group.actions.length, 0);
   const overdue = groups.reduce((sum, group) => sum + group.actions.filter((action) => action.overdue).length, 0);
   return (
-    <section className="safety-section sms-attention" aria-label="Safety assurance actions due">
+    <section className="safety-section sms-attention" aria-label={words.title}>
       <div className="safety-section-heading">
         <h3>
-          Safety assurance actions due{' '}
-          <span className={overdue ? 'sms-count' : 'sms-count sms-count--quiet'}>{count}</span>
+          {words.title} <span className={overdue ? 'sms-count' : 'sms-count sms-count--quiet'}>{count}</span>
         </h3>
       </div>
-      <p className="muted">Open actions due in the next 30 days, and those past their due date, by owner.</p>
+      <p className="muted">{words.intro}</p>
       {count === 0 ? (
-        <p className="sms-empty">No safety assurance action is due in the next 30 days or overdue.</p>
+        <p className="sms-empty">{words.none}</p>
       ) : (
         groups.map((group) => (
-          <div key={group.owner.id} className="assurance-owner" data-testid={`actions-due-${group.owner.id}`}>
+          <div key={group.owner.id} className="assurance-owner" data-testid={`${words.testid}-${group.owner.id}`}>
             <h4>{group.owner.name}</h4>
             <ul className="assurance-list">
               {group.actions.map((action) => (
@@ -1012,7 +1507,7 @@ export function AssuranceActionsDue({
                         {action.actionId} · {action.what}
                       </strong>
                       <small>
-                        {action.recordTitle} · {assuranceTypeLabel(action.assuranceType)} · due {action.dueOn}
+                        {action.recordTitle} · {assuranceTypeLabel(action.assuranceType)} · {words.due} {action.dueOn}
                       </small>
                     </span>
                     <span className="sms-row-facts">

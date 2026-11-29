@@ -74,6 +74,11 @@ const NotReadableSchema = Type.Object(
   Closed,
 );
 /** A part of a report: its counts, or that the reader may not read what it counts, which is never shown as zero. */
+const ClosedActionSchema = Type.Object(
+  { recordId: Id, recordTitle: Type.String(), actionId: Type.String(), what: Type.String() },
+  { ...Closed, description: 'A closed action of a safety assurance record, as a list names it.' },
+);
+
 function part<Properties extends TProperties>(counts: TObject<Properties>, description: string) {
   return Type.Union([Type.Object({ readable: Type.Literal(true), ...counts.properties }, Closed), NotReadableSchema], {
     description,
@@ -159,8 +164,24 @@ export const PeriodSummarySchema = Type.Object(
       'Actions planned on counted findings, open at the end of the period and of those overdue. Needs evidence:read.',
     ),
     assuranceActions: part(
-      Type.Object({ open: Count, overdue: Count }, Closed),
-      'Actions of signed safety assurance records, open at the end of the period and of those overdue. Needs sms:read.',
+      Type.Object(
+        {
+          open: Count,
+          overdue: Count,
+          closedChecked: Type.Array(ClosedActionSchema, {
+            description: 'Actions closed by the end with a check of their effect recorded by then.',
+          }),
+          closedUnchecked: Type.Array(ClosedActionSchema, {
+            description: 'Actions closed by the end with no check of their effect recorded by then.',
+          }),
+          closedNotEffective: Type.Array(ClosedActionSchema, {
+            description:
+              'Of those checked, the actions whose latest check by the end found they had not had the effect intended.',
+          }),
+        },
+        Closed,
+      ),
+      'Actions of signed safety assurance records: open at the end of the period and of those overdue, and the closed ones by whether a check of their effect is recorded. Each list is counted by its length. Needs sms:read.',
     ),
     hazards: part(
       Type.Object(

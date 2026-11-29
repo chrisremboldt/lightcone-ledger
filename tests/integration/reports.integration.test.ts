@@ -199,7 +199,14 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('Reports of what is on file
     expect(certificate!.packTitle).toBe(getRulePackVersion('ledger.part107', 2)!.title);
     expect(counted.findings.total.opened).toBe(counted.findings.rules.reduce((sum, rule) => sum + rule.opened, 0));
     expect(counted.findingActions).toEqual({ readable: true, open: 1, overdue: 1 });
-    expect(counted.assuranceActions).toEqual({ readable: true, open: 0, overdue: 0 });
+    expect(counted.assuranceActions).toEqual({
+      readable: true,
+      open: 0,
+      overdue: 0,
+      closedChecked: [],
+      closedUnchecked: [],
+      closedNotEffective: [],
+    });
     expect(counted.hazards).toEqual({ readable: true, levels: [], notAssessed: 1, total: 1 });
   });
 

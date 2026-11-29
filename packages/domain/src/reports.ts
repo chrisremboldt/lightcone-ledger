@@ -16,7 +16,14 @@ import { findIndicatorDefinition } from './indicators.js';
 import { countedOpenByRule, readOpenFindingEntries, validDay } from './open-findings.js';
 import { operatorRecordObservationTypes, RECORD_TYPE_SQL } from './operator-record-reads.js';
 import { getRulePackVersion } from './rule-pack-registry.js';
-import { closedActions, settledActions, signedVersions, type SettledAction } from './sms-assurance.js';
+import {
+  actionChecks,
+  checkStanding,
+  closedActions,
+  settledActions,
+  signedVersions,
+  type SettledAction,
+} from './sms-assurance.js';
 
 /**
  * Reports: a summary of a period, findings opened and closed per month by rule, and an indicator's recorded results
@@ -256,27 +263,66 @@ export function actionsOpenAt(actions: readonly SettledAction[], asOf: Date, asO
 }
 
 async function assuranceActionCounts(client: PoolClient, tenantId: string, bounds: Bounds) {
-  const records = await client.query<{ id: string }>(
-    `SELECT r.id FROM sms_records r WHERE r.tenant_id=$1 AND r.kind='assurance'
+  const records = await client.query<{ id: string; title: string }>(
+    `SELECT r.id,r.title FROM sms_records r WHERE r.tenant_id=$1 AND r.kind='assurance'
        AND EXISTS(SELECT 1 FROM decisions d WHERE d.tenant_id=r.tenant_id AND d.subject_id=r.id
          AND d.kind='assurance.sign' AND d.recorded_at<$2)
      ORDER BY r.id`,
     [tenantId, bounds.asOf],
   );
   const counts = { open: 0, overdue: 0 };
+  const closed: Record<'closedChecked' | 'closedUnchecked' | 'closedNotEffective', ClosedAction[]> = {
+    closedChecked: [],
+    closedUnchecked: [],
+    closedNotEffective: [],
+  };
   for (const record of records.rows) {
     const signed = (await signedVersions(client, tenantId, record.id)).filter(
       (version) => Date.parse(version.signedAt) < bounds.asOf.getTime(),
     );
-    const found = actionsOpenAt(
-      settledActions(signed, await closedActions(client, tenantId, record.id)),
-      bounds.asOf,
-      bounds.asOfDay,
+    const settled = settledActions(
+      signed,
+      await closedActions(client, tenantId, record.id),
+      await actionChecks(client, tenantId, record.id),
     );
+    const found = actionsOpenAt(settled, bounds.asOf, bounds.asOfDay);
     counts.open += found.open;
     counts.overdue += found.overdue;
+    for (const entry of settled) {
+      const list = closedActionList(entry, bounds.asOf);
+      const named = {
+        recordId: record.id,
+        recordTitle: record.title,
+        actionId: entry.action.id,
+        what: entry.action.what,
+      };
+      if (list) closed[list === 'closedUnchecked' ? list : 'closedChecked'].push(named);
+      if (list === 'closedNotEffective') closed.closedNotEffective.push(named);
+    }
   }
-  return { readable: true as const, ...counts };
+  return { readable: true as const, ...counts, ...closed };
+}
+
+interface ClosedAction {
+  recordId: string;
+  recordTitle: string;
+  actionId: string;
+  what: string;
+}
+
+/**
+ * Which list a closed action is on at an instant, by the checks of its effect recorded before it: unchecked, checked,
+ * or checked with the latest check finding it had not had its effect (which is also checked). An action not closed
+ * by then is on none.
+ */
+export function closedActionList(
+  entry: SettledAction,
+  asOf: Date,
+): 'closedChecked' | 'closedUnchecked' | 'closedNotEffective' | null {
+  if (!entry.closed || Date.parse(entry.closed.recordedAt) >= asOf.getTime()) return null;
+  const checks = entry.checks.filter((check) => Date.parse(check.recordedAt) < asOf.getTime());
+  if (!checks.length) return 'closedUnchecked';
+  return checkStanding(entry.action, checks).settled === 'not_effective' ? 'closedNotEffective' : 'closedChecked';
 }
 
 /** A hazard as it stood at an instant: whether a close was its latest close or reopening, and its latest assessment. */

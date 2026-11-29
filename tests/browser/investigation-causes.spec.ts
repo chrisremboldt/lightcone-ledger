@@ -2,9 +2,10 @@ import { test, expect, type Page } from '@playwright/test';
 import { openAccount } from './account-fixture.js';
 
 /**
- * An investigation walked on the screens from a safety report to a closed action (docs/design/assurance-records.md):
+ * An investigation walked on the screens from a safety report to a checked action (docs/design/assurance-records.md):
  * its causes and contributing factors, a finding that names the causes behind it, an action that names the cause it
- * addresses, the signature that binds them, and the closing. For a new organization made with `pnpm org:create`; its
+ * addresses, the signature that binds them, the closing, a check that found the action had not had its effect, and
+ * the further action that follows it. For a new organization made with `pnpm org:create`; its
  * people sign in through the test issuer, so it needs a stack of its own, set up as first-day-safety.spec.ts
  * describes, on a database no other spec that signs in through the issuer used:
  *
@@ -66,7 +67,7 @@ function day(offset: number): string {
 
 test.skip(!issuer, 'Set LEDGER_BROWSER_TEST_ISSUER to run against a stack configured with the test issuer');
 
-test('an investigation from a safety report records its causes, an action against one of them, and its closing', async ({
+test('an investigation from a safety report records its causes, an action against one of them, its closing and a check of its effect', async ({
   page,
 }) => {
   test.setTimeout(240_000);
@@ -124,6 +125,7 @@ test('an investigation from a safety report records its causes, an action agains
     .getByRole('combobox', { name: 'Owner of action A1', exact: true })
     .selectOption({ label: 'Test Administrator' });
   await form.getByLabel('Due date of action A1', { exact: true }).fill(day(7));
+  await form.getByLabel('Check the effect of action A1 by (optional)', { exact: true }).fill(day(20));
   await form
     .getByRole('combobox', { name: 'Finding action A1 answers (optional)', exact: true })
     .selectOption({ label: 'F1' });
@@ -163,6 +165,49 @@ test('an investigation from a safety report records its causes, an action agains
   await close.getByRole('button', { name: 'Close action A1', exact: true }).click();
   await expect(record.getByTestId('assurance-action-A1')).toContainText('Closed by Test Administrator');
   await expect(record.getByTestId('assurance-action-A1')).toContainText('addresses C2');
+  await expect(record.getByTestId('assurance-action-A1')).toContainText(
+    `Effect to be checked by ${day(20)}, by Test Administrator`,
+  );
+
+  // The Safety home lists the check under the person who makes it, beside the actions due.
+  await page.getByRole('button', { name: /^Safety home/ }).click();
+  const checksDue = page.getByRole('region', { name: 'Checks of an action’s effect due', exact: true });
+  await expect(checksDue.getByRole('heading', { name: 'Test Administrator', exact: true })).toBeVisible();
+  await expect(checksDue.getByRole('button').first()).toContainText(
+    'A1 · Add the battery level to the preflight checklist.',
+  );
+  await checksDue.getByRole('button').first().click();
+
+  // The check: what was looked at and what it showed. The closed action stays as it was closed.
+  await record.getByRole('button', { name: 'Record a check of action A1', exact: true }).click();
+  const check = record.getByRole('form', { name: 'Record a check of action A1', exact: true });
+  await check.getByLabel('What you looked at', { exact: true }).fill('Ten checklists of the following fortnight.');
+  await expect(check.getByRole('button', { name: 'Record the check of action A1', exact: true })).toBeDisabled();
+  await check.getByLabel('What was done', { exact: true }).selectOption({ label: 'Did not have the effect intended' });
+  await check.getByRole('button', { name: 'Record the check of action A1', exact: true }).click();
+  const checked = record.getByTestId('assurance-action-A1');
+  await expect(checked.getByTestId('assurance-check-A1')).toContainText(
+    'by Test Administrator: Did not have the effect intended. Looked at: Ten checklists of the following fortnight.',
+  );
+  await expect(checked).toContainText('Closed by Test Administrator');
+  await expect(record.getByTestId('assurance-facts')).toContainText('Version 1 signed');
+  await expect(record.getByRole('button', { name: 'Record a check of action A1', exact: true })).toHaveCount(0);
+
+  // A further action, linked to the first, in the record's next version.
+  await record.getByRole('button', { name: 'Set a further action after A1', exact: true }).click();
+  const revise = page.getByRole('form', { name: 'Revise the safety assurance record', exact: true });
+  await expect(
+    revise.getByRole('combobox', { name: 'Earlier action that action A2 follows (optional)', exact: true }),
+  ).toHaveValue('A1');
+  await revise.getByLabel('Action A2', { exact: true }).fill('Brief each crew on the new checklist line.');
+  await revise
+    .getByRole('combobox', { name: 'Owner of action A2', exact: true })
+    .selectOption({ label: 'Test Administrator' });
+  await revise.getByLabel('Due date of action A2', { exact: true }).fill(day(14));
+  await revise.getByRole('button', { name: 'Record the new version', exact: true }).click();
+  await expect(record.getByTestId('assurance-action-A2')).toContainText('follows A1');
+  await expect(record.getByTestId('assurance-action-A2')).toContainText('Set when signed');
+  await expect(record.getByTestId('assurance-action-A1')).toContainText('Closed by Test Administrator');
 
   // An audit lists no causes: the same form for another kind of record does not ask for them. The open record has
   // a button back to its list under the same words, so the list's own button is the one that is current.

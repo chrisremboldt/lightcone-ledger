@@ -9,6 +9,7 @@ import {
 import { canonicalDigest, sha256 } from '@ledger/integrity';
 import { checkedPackProblem } from './checked-rules.js';
 import { declaredRecordTypesProblem, registerDeclaredRecordTypes } from './organization-record-types.js';
+import { declaredQuestionListsProblem } from './question-lists.js';
 import { packSectionsProblem } from './rule-pack-sections.js';
 
 export interface RetainedRuleSource {
@@ -125,7 +126,8 @@ function verifiedRegistration(registration: RulePackRegistration) {
         `Rule pack ${registration.packId} version ${version.version} carries labels only the accepted-controls pack carries`,
       );
   const versions = verifiedVersions(registration);
-  const declarations = declaredRecordTypesProblem([...versions.values()]);
+  const declarations =
+    declaredRecordTypesProblem([...versions.values()]) ?? declaredQuestionListsProblem([...versions.values()]);
   if (declarations) throw new Error(`Rule pack ${registration.packId}: ${declarations}`);
   verifyReliefs(registration.packId, versions.values());
   const sources = verifiedSources(registration);

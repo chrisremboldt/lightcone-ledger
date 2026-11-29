@@ -17,7 +17,7 @@ Each kind has one file format, written in the organization's own ids. `pnpm ledg
 | `matrix` | YAML or JSON | One risk matrix: its name, five severities, five likelihoods, two to six levels with who may accept each, and the level of each cell, as a grid (one row per likelihood, one level per severity) or a list of cells |
 | `hazards` | CSV | A hazard register: one row per hazard, its mitigations in one column separated by `;`, and the before and after positions a person assesses with |
 | `document` | Text or Markdown, with a few stated values in a front matter block between `---` lines | One document revision: its type, number, revision, summary, reason for the revision, review date and purposes, and its text |
-| `assurance` | YAML or JSON | One safety assurance record: its type, dates, scope, what it examined, its findings and its actions with owners and due dates; for an investigation or an assessment of a change, its causes and contributing factors (`causes`, each with `id`, `kind` and `statement`), the causes behind a finding (`causes: [C1]`) and the cause an action addresses (`cause: C1`) |
+| `assurance` | YAML or JSON | One safety assurance record: its type, dates, scope, what it examined, its findings and its actions with owners and due dates; for an investigation or an assessment of a change, its causes and contributing factors (`causes`, each with `id`, `kind` and `statement`), the causes behind a finding (`causes: [C1]`) and the cause an action addresses (`cause: C1`); on any action, the day by which its effect is to be checked (`checkBy`), who checks it (`checkOwner`) and the earlier action it follows (`follows: A1`); for an audit or an evaluation of the safety program, the question list it was run from (`questionList: { id, version }`), the answers (`answers`, each with `question`, `answer` and optionally `note`) and the question a finding came from (`question: Q3`) |
 | `report` | Text or Markdown, with stated values in a front matter block | One safety report received before Ledger: how and when it was received, and its narrative |
 
 A person is named by their Ledger id or by their full name exactly as `pnpm ledger people list` shows it; a name that matches nobody, or more than one active person, is refused. A date is a day in the organization's time zone or a time with its offset. Severity, likelihood and level are named by the matrix's id or its label.
@@ -71,6 +71,7 @@ These are sent only with a person's credential. The client prints exactly what t
 | `safety issue <document> --to ...` | `document.issue` | no |
 | `safety sign <assurance record>` | `assurance.sign` | yes |
 | `safety close-action <assurance record> <action>` | `action.close` | no |
+| `safety check-action <assurance record> <action> --result ...` | `action.check` | no |
 | `safety draft report <file>` | opens a safety report | no; needs `sms:report:read` |
 
 With a service's credential each prints the decision and refuses to send it.

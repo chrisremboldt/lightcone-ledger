@@ -1,8 +1,11 @@
 import {
   assuranceBodyProblems,
   assuranceTypeListsCauses,
+  assuranceTypeTakesQuestionList,
   assuranceTypes,
+  type AssuranceAnswer,
   type AssuranceBody,
+  type AssuranceQuestionList,
   type AssuranceCauseKind,
   type AssuranceType,
   type AssuranceTypeField,
@@ -21,6 +24,8 @@ export interface AssuranceFindingRow {
   text: string;
   /** The causes behind the finding. */
   causeIds: string[];
+  /** The question of the record's list the finding came from, or none. */
+  questionId: string;
 }
 export interface AssuranceActionRow {
   id: string;
@@ -29,6 +34,27 @@ export interface AssuranceActionRow {
   dueOn: string;
   findingId: string;
   causeId: string;
+  /** The day by which the action's effect is to be checked, or none. */
+  checkBy: string;
+  /** Who checks the effect when it is not the owner, or none. */
+  checkOwnerId: string;
+  /** The earlier action this one follows, or none. */
+  followsActionId: string;
+}
+
+/** A new action row with nothing typed, following an earlier action when one is named. */
+export function emptyActionRow(id: string, followsActionId = ''): AssuranceActionRow {
+  return {
+    id,
+    what: '',
+    ownerId: '',
+    dueOn: '',
+    findingId: '',
+    causeId: '',
+    checkBy: '',
+    checkOwnerId: '',
+    followsActionId,
+  };
 }
 export interface AssuranceFormState {
   assuranceType: AssuranceType;
@@ -42,6 +68,8 @@ export interface AssuranceFormState {
   system: string;
   counterpart: string;
   causes: AssuranceCauseRow[];
+  /** The list the record is run from, with the answers and notes typed so far, or none. */
+  questionList: AssuranceQuestionList | null;
   findings: AssuranceFindingRow[];
   actions: AssuranceActionRow[];
 }
@@ -59,6 +87,7 @@ export function emptyAssuranceForm(assuranceType: AssuranceType = 'audit'): Assu
     system: '',
     counterpart: '',
     causes: [],
+    questionList: null,
     findings: [],
     actions: [],
   };
@@ -78,11 +107,19 @@ export function assuranceFormFrom(title: string, body: AssuranceBody): Assurance
     system: body.system ?? '',
     counterpart: body.counterpart ?? '',
     causes: (body.causes ?? []).map((cause) => ({ ...cause })),
-    findings: body.findings.map((finding) => ({ ...finding, causeIds: [...(finding.causeIds ?? [])] })),
+    questionList: body.questionList ? structuredClone(body.questionList) : null,
+    findings: body.findings.map((finding) => ({
+      ...finding,
+      causeIds: [...(finding.causeIds ?? [])],
+      questionId: finding.questionId ?? '',
+    })),
     actions: body.actions.map((action) => ({
       ...action,
       findingId: action.findingId ?? '',
       causeId: action.causeId ?? '',
+      checkBy: action.checkBy ?? '',
+      checkOwnerId: action.checkOwnerId ?? '',
+      followsActionId: action.followsActionId ?? '',
     })),
   };
 }
@@ -128,11 +165,20 @@ export function assuranceDraft(
         .map((cause) => ({ id: cause.id.trim(), kind: cause.kind, statement: cause.statement.trim() }))
     : [];
   const held = new Set(causes.map((cause) => cause.id));
+  const questionList =
+    state.questionList && assuranceTypeTakesQuestionList(state.assuranceType)
+      ? trimmedQuestionList(state.questionList)
+      : undefined;
   const findings = state.findings
     .filter((finding) => !blank(finding.text))
     .map((finding) => {
       const causeIds = finding.causeIds.filter((id) => held.has(id));
-      return { id: finding.id.trim(), text: finding.text.trim(), ...(causeIds.length ? { causeIds } : {}) };
+      return {
+        id: finding.id.trim(),
+        text: finding.text.trim(),
+        ...(causeIds.length ? { causeIds } : {}),
+        ...(questionList && finding.questionId ? { questionId: finding.questionId } : {}),
+      };
     });
   const actions = state.actions
     .filter((action) => !blank(action.what) || action.dueOn)
@@ -143,6 +189,9 @@ export function assuranceDraft(
       dueOn: action.dueOn,
       ...(action.findingId ? { findingId: action.findingId } : {}),
       ...(held.has(action.causeId) ? { causeId: action.causeId } : {}),
+      ...(action.checkBy ? { checkBy: action.checkBy } : {}),
+      ...(action.checkOwnerId && action.checkOwnerId !== action.ownerId ? { checkOwnerId: action.checkOwnerId } : {}),
+      ...(action.followsActionId ? { followsActionId: action.followsActionId } : {}),
     }));
   for (const action of actions) {
     if (!action.what) problems.push(`Say what action ${action.id} is to do.`);
@@ -165,6 +214,7 @@ export function assuranceDraft(
     scope: state.scope.trim(),
     examined: state.examined.trim(),
     ...(causes.length ? { causes } : {}),
+    ...(questionList ? { questionList } : {}),
     findings,
     actions,
     ...optional('occurredOn'),
@@ -175,4 +225,62 @@ export function assuranceDraft(
   // Shape problems above are said first; the shared check adds what only the whole body shows.
   const shared = state.performedOn && actions.every((action) => action.dueOn) ? assuranceBodyProblems(body, today) : [];
   return { title, body, problems: [...new Set([...problems, ...shared])] };
+}
+
+/** The list as it is recorded: each note trimmed, and a blank note or an answer not yet given left out. */
+function trimmedQuestionList(list: AssuranceQuestionList): AssuranceQuestionList {
+  return {
+    ...list,
+    sections: list.sections.map((section) => ({
+      ...section,
+      questions: section.questions.map(({ answer, note, ...question }) => ({
+        ...question,
+        ...(answer ? { answer } : {}),
+        ...(note?.trim() ? { note: note.trim() } : {}),
+      })),
+    })),
+  };
+}
+
+/** The form's list with one question's answer or note changed. An answer of '' takes the answer away. */
+export function withQuestionAnswer(
+  list: AssuranceQuestionList,
+  questionId: string,
+  change: { answer?: AssuranceAnswer | ''; note?: string },
+): AssuranceQuestionList {
+  return {
+    ...list,
+    sections: list.sections.map((section) => ({
+      ...section,
+      questions: section.questions.map((question) => {
+        if (question.id !== questionId) return question;
+        const { answer, note, ...rest } = question;
+        const nextAnswer = change.answer === undefined ? answer : change.answer || undefined;
+        const nextNote = change.note === undefined ? note : change.note;
+        return { ...rest, ...(nextAnswer ? { answer: nextAnswer } : {}), ...(nextNote ? { note: nextNote } : {}) };
+      }),
+    })),
+  };
+}
+
+/** For each question of a later audit: its answer last time and this time. A question the earlier list lacked has none. */
+export function answersCompared(
+  body: AssuranceBody,
+  earlier: Record<string, AssuranceAnswer | null>,
+): {
+  id: string;
+  text: string;
+  section: string;
+  before: AssuranceAnswer | null | undefined;
+  now: AssuranceAnswer | null;
+}[] {
+  return (body.questionList?.sections ?? []).flatMap((section) =>
+    section.questions.map((question) => ({
+      id: question.id,
+      text: question.text,
+      section: section.title,
+      before: earlier[question.id],
+      now: question.answer ?? null,
+    })),
+  );
 }

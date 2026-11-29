@@ -2,12 +2,18 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import {
   assuranceCauseKindWords,
+  assuranceCheckResultValues,
+  assuranceCheckResultWords,
+  type AssuranceCheckResult,
+  assuranceQuestions,
+  questionsNotLookedAt,
   REAUTHENTICATION_HEADER,
   type AssuranceBody,
   type Command,
   type CommandResponse,
   type CurrentPrincipalResponse,
   type LocalReauthenticationResponse,
+  type QuestionListsResponse,
   type RiskAcceptance,
   type RiskMatrixBody,
   type SigningMeaning,
@@ -48,6 +54,10 @@ export interface SafetyRequest {
   /** --recipient: who an issued document goes to, by name or id, or everyone. */
   recipients: string[];
   from?: string;
+  /** check-action: the result, the day the person looked and, when it could not be told yet, the day to look again. */
+  result?: string;
+  on?: string;
+  again?: string;
   out?: string;
   /** The credential the client sends: a local re-authentication is asked with it and kept nowhere. */
   credential: string;
@@ -143,6 +153,13 @@ function readFile(path: string): string {
   }
 }
 
+/** The context with the organization's question lists, which only an assurance file reads. */
+async function withQuestionLists(context: Context, kind: SafetyFileKind, files: FileContext): Promise<FileContext> {
+  if (kind !== 'assurance') return files;
+  const read = await context.client.request<QuestionListsResponse>('/v1/sms/question-lists').catch(() => undefined);
+  return { ...files, questionLists: read?.lists ?? [] };
+}
+
 function readItems(kind: SafetyFileKind, path: string, files: FileContext) {
   try {
     return readSafetyFile(kind, readFile(path), path, files);
@@ -235,6 +252,16 @@ export async function safetyHome(context: Context): Promise<Output> {
       lines.push(
         `  ${action.actionId} of “${action.recordTitle}”: ${action.what} Owner ${group.owner.name}, due ${action.dueOn}${action.overdue ? ', overdue' : ''}.`,
       );
+  const checks = home.assuranceChecks ?? [];
+  lines.push(
+    '',
+    `Checks of a closed action’s effect due within 30 days or overdue: ${checks.length ? '' : 'none.'}`.trimEnd(),
+  );
+  for (const group of checks)
+    for (const action of group.actions)
+      lines.push(
+        `  ${action.actionId} of “${action.recordTitle}”: ${action.what} ${group.owner.name} checks by ${action.dueOn}${action.overdue ? ', overdue' : ''}.`,
+      );
   return { data: { home, documents: documents.records }, lines };
 }
 
@@ -306,7 +333,7 @@ export async function safetyDraft(
 ): Promise<Output> {
   const kind = kindOf(kindName);
   const { who, files } = await orient(context);
-  const read = readItems(kind, path, files);
+  const read = readItems(kind, path, await withQuestionLists(context, kind, files));
   const lines: string[] = [];
   const results: Drafted[] = [];
   if (kind === 'report' && open) {
@@ -412,7 +439,12 @@ function draftWords(item: DraftItem): string {
   if (draft.kind === 'document') return 'a draft document revision, to be reviewed, adopted and issued by a person';
   if (draft.kind === 'assurance') {
     const causes = draft.body.causes?.length ?? 0;
-    return `a draft safety assurance record with ${causes ? `${causes} causes or contributing factors, ` : ''}${draft.body.findings.length} findings and ${draft.body.actions.length} actions, to be signed by a person`;
+    const questions = assuranceQuestions(draft.body);
+    const answered = questions.filter((question) => question.answer).length;
+    const from = draft.body.questionList
+      ? `run from ${draft.body.questionList.title}, version ${draft.body.questionList.version}, with ${answered} of ${questions.length} questions answered and ${questionsNotLookedAt(draft.body).length} not looked at, `
+      : '';
+    return `a draft safety assurance record ${from}with ${causes ? `${causes} causes or contributing factors, ` : ''}${draft.body.findings.length} findings and ${draft.body.actions.length} actions, to be signed by a person`;
   }
   return 'a received safety report';
 }
@@ -839,8 +871,47 @@ export async function runSafety(context: Context, request: SafetyRequest): Promi
           `Close: action ${action.id} of ${recordName(shown.record)}: ${action.what}`,
           `Owner: ${action.owner.name}.`,
           ...addressedCause(shown, action.causeId),
+          ...(action.checkBy
+            ? [`Its effect is to be checked by ${action.checkBy}, by ${action.checkOwner.name}.`]
+            : []),
         ],
         (note) => ({ kind: 'action.close', note, actionId: action.id }),
+      );
+    }
+    case 'check-action': {
+      only(2, 'the safety assurance record and the action');
+      const shown = await recordOf(context, 'assurance', first);
+      const action = shown.assurance?.actions.find((candidate) => candidate.id === second);
+      if (!action) throw new RefusalError(`${recordName(shown.record)} sets no action ${second}.`);
+      if (action.state !== 'closed')
+        throw new RefusalError(`Action ${action.id} is not closed. Its effect is checked after it is closed.`);
+      const result = request.result as AssuranceCheckResult | undefined;
+      if (!result || !(assuranceCheckResultValues as readonly string[]).includes(result))
+        throw new UsageError(`Give --result: one of ${assuranceCheckResultValues.join(', ')}.`);
+      const zone = (await orient(context)).files.zone;
+      const checkedOn = request.on ?? today(zone);
+      if (result === 'not_yet' && !request.again)
+        throw new UsageError('A check that could not tell yet gives the day to look again: --again <date>.');
+      if (result !== 'not_yet' && request.again) throw new UsageError('--again goes only with --result not_yet.');
+      return decide(
+        context,
+        request,
+        shown,
+        'Recording a check of an action’s effect',
+        [
+          `Check: action ${action.id} of ${recordName(shown.record)}: ${action.what}`,
+          `Closed by ${action.closed!.by.name}: ${action.closed!.note}`,
+          `Looked on ${checkedOn}: ${assuranceCheckResultWords[result]}${request.again ? `; to look again by ${request.again}` : ''}.`,
+          'The reason given is what you looked at.',
+        ],
+        (note) => ({
+          kind: 'action.check',
+          note,
+          actionId: action.id,
+          checkedOn,
+          result,
+          ...(request.again ? { lookAgainOn: request.again } : {}),
+        }),
       );
     }
     default:

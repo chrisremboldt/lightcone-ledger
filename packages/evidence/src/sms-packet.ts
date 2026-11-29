@@ -123,6 +123,7 @@ const DECISION: Record<string, string> = {
   'document.periodic-review': 'Periodic review',
   'assurance.sign': 'Safety assurance record signed',
   'action.close': 'Action closed',
+  'action.check': 'Effect of a closed action checked',
   'record.close': 'Closed',
   'record.reopen': 'Reopened',
 };
@@ -287,6 +288,12 @@ function decisionSummary(decision: PacketDecision): string {
   if (decision.kind === 'assurance.sign') return `Signed version ${outcome.assurance?.versionNumber}.`;
   if (decision.kind === 'action.close')
     return `Closed action ${outcome.actionId}, set by version ${outcome.setIn?.versionNumber}: ${outcome.action?.what}`;
+  if (decision.kind === 'action.check')
+    return `Checked the effect of action ${outcome.actionId} on ${outcome.checkedOn}: ${
+      { effective: 'it had the effect intended', not_effective: 'it did not have the effect intended' }[
+        String(outcome.result)
+      ] ?? `it could not be told yet; to look again by ${outcome.lookAgainOn}`
+    }.`;
   if (decision.kind === 'document.periodic-review')
     return `Confirmed version ${outcome.versionNumber} in force remains current. Next review due ${time(outcome.nextReviewDueAt)}.`;
   return `${STATUS[outcome.priorStatus] ?? humanize(String(outcome.priorStatus))} to ${STATUS[outcome.status] ?? humanize(String(outcome.status))}.`;

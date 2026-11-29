@@ -63,7 +63,7 @@ import { lockSubjects } from './cuts.js';
 
 import { documentAcknowledgements, projectDocumentControl } from './sms-documents.js';
 import { documentReading, documentSummaries } from './sms-reading.js';
-import { assuranceActionsDue, assuranceSummaries, assuranceView } from './sms-assurance.js';
+import { assuranceSummaries, assuranceView, assuranceWorkDue } from './sms-assurance.js';
 
 const REGISTER_LIMIT = 200;
 const restrictedContentReason: Record<SmsConfidentiality, string> = {
@@ -447,6 +447,7 @@ async function documentReaderHome(client: PoolClient, principal: AuthContext): P
       overdue: [],
     },
     assuranceActions: [],
+    assuranceChecks: [],
     reportLinks: [],
     capabilities: principal.capabilities,
     computedAt: now.toISOString(),
@@ -465,6 +466,7 @@ export async function getSmsHome(client: PoolClient, principal: AuthContext): Pr
   const records = rows.rows.map((row) => summary(row, principal, matrix));
   const hazards = records.filter((record) => record.kind === 'hazard');
   const directory = await people(client, principal.tenantId);
+  const assuranceWork = await assuranceWorkDue(client, principal.tenantId);
   return {
     ...(await documentReading(client, principal)),
     program: { active: Boolean(matrix), matrix: await matrixView(client, principal, matrix) },
@@ -493,7 +495,8 @@ export async function getSmsHome(client: PoolClient, principal: AuthContext): Pr
           }
         : {}),
     },
-    assuranceActions: await assuranceActionsDue(client, principal.tenantId),
+    assuranceActions: assuranceWork.actions,
+    assuranceChecks: assuranceWork.checks,
     reportLinks: await reportLinksInForce(client, principal.tenantId),
     capabilities: principal.capabilities,
     computedAt: rows.rows[0]?.now.toISOString() ?? new Date().toISOString(),

@@ -327,6 +327,42 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('Safety records brought in 
     expect(
       await ok(rowan, 'safety', 'close-action', 'ERS-IA-2026-1', 'A1', '--reason', 'Briefed every pilot on 2026-03-10'),
     ).toContain('Recorded.');
+    // Later the owner records whether what was done had its effect; the client prints the check before it is sent.
+    const prepared = await ok(
+      rowan,
+      'safety',
+      'check-action',
+      'ERS-IA-2026-1',
+      'A1',
+      '--result',
+      'effective',
+      '--on',
+      '2026-04-20',
+    );
+    expect(prepared).toContain('Looked on 2026-04-20: Had the effect intended.');
+    expect(prepared).toContain('Not sent.');
+    expect(
+      await ok(
+        rowan,
+        'safety',
+        'check-action',
+        'ERS-IA-2026-1',
+        'A1',
+        '--result',
+        'effective',
+        '--on',
+        '2026-04-20',
+        '--reason',
+        'Twelve checklists of April, all signed',
+      ),
+    ).toContain('Recorded.');
+    const afterCheck = await read<SmsRecordDetailResponse>(
+      rowan,
+      `/v1/sms/records/${(await byReference(rowan, 'assurance', 'ERS-IA-2026-1'))[0]!.id}`,
+    );
+    expect(afterCheck.assurance!.actions.find((action) => action.id === 'A1')!.checks).toMatchObject([
+      { result: 'effective', checkedOn: '2026-04-20', note: 'Twelve checklists of April, all signed' },
+    ]);
 
     // The home read: what is on file, what waits for a person, and what is overdue.
     const home = await ok(rowan, 'safety', 'home');

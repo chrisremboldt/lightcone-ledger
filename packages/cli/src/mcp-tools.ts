@@ -619,16 +619,23 @@ export const tools: LedgerTool[] = [
     name: 'prepare_safety_decision',
     title: 'Prepare a safety decision',
     description:
-      'Prepares one of a person’s safety decisions exactly as the client prints it, and sends nothing: assess (arguments: the hazard register file), accept (the hazard), adopt (matrix or document, then its id), review (the document), issue (the document; recipients and from), sign (the document or assurance record) or close-action (the assurance record and the action). The result gives the command the person runs with their own credential and reason; a signature on a deployment is made in the browser.',
+      'Prepares one of a person’s safety decisions exactly as the client prints it, and sends nothing: assess (arguments: the hazard register file), accept (the hazard), adopt (matrix or document, then its id), review (the document), issue (the document; recipients and from), sign (the document or assurance record), close-action (the assurance record and the action) or check-action (the assurance record and the closed action, with result, and on and again as its description says). The result gives the command the person runs with their own credential and reason; a signature on a deployment is made in the browser.',
     input: Type.Object(
       {
         decision: Type.Union(
-          ['assess', 'accept', 'adopt', 'review', 'issue', 'sign', 'close-action'].map((value) => Type.Literal(value)),
+          ['assess', 'accept', 'adopt', 'review', 'issue', 'sign', 'close-action', 'check-action'].map((value) =>
+            Type.Literal(value),
+          ),
         ),
         arguments: Strings('What the decision is about, in order, as the description says for each decision'),
         hazards: Type.Optional(Strings('For assess: only these hazards of the file')),
         recipients: Type.Optional(Strings('For issue: who it goes to, by name or id, or everyone')),
         from: Type.Optional(Text('For issue: the day it takes effect')),
+        result: Type.Optional(
+          Text('For check-action: effective, not_effective or not_yet, as the person found the action’s effect'),
+        ),
+        on: Type.Optional(Text('For check-action: the day the person looked; today when left out')),
+        again: Type.Optional(Text('For check-action with not_yet: the day to look again')),
       },
       Closed,
     ),
@@ -641,6 +648,9 @@ export const tools: LedgerTool[] = [
           hazards: input.hazards ?? [],
           recipients: input.recipients ?? [],
           from: input.from,
+          result: input.result,
+          on: input.on,
+          again: input.again,
           // Sent only with a reason, which no tool takes; never the client's own credential.
           credential: '',
           path: files.path,
@@ -652,6 +662,9 @@ export const tools: LedgerTool[] = [
           ...flags('--hazard', input.hazards),
           ...flags('--recipient', input.recipients),
           ...flag('--from', input.from),
+          ...flag('--result', input.result),
+          ...flag('--on', input.on),
+          ...flag('--again', input.again),
         ],
       ),
   }),

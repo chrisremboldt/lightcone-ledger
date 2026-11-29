@@ -1,4 +1,5 @@
 import { Type, type Static, type TLiteral, type TUnion } from '@sinclair/typebox';
+import type { OrganizationQuestionList, QuestionList } from './question-lists.js';
 
 // Safety assurance records (docs/design/assurance-records.md): one record kind whose type selects the fields it asks
 // for. The validation here is the one the web form and the domain both use.
@@ -37,6 +38,8 @@ export interface AssuranceTypeDefinition {
   fields: Partial<Record<AssuranceTypeField, 'required' | 'optional'>>;
   /** Whether a record of this type lists causes and contributing factors. */
   causes?: true;
+  /** Whether a record of this type may be run from a question list. */
+  questionList?: true;
 }
 
 export const assuranceTypes: Record<AssuranceType, AssuranceTypeDefinition> = {
@@ -44,11 +47,13 @@ export const assuranceTypes: Record<AssuranceType, AssuranceTypeDefinition> = {
     title: 'Audit of operational processes and systems',
     recordClass: 'safety_assurance_output',
     fields: {},
+    questionList: true,
   },
   program_evaluation: {
     title: 'Evaluation of the safety program',
     recordClass: 'safety_assurance_output',
     fields: {},
+    questionList: true,
   },
   occurrence_investigation: {
     title: 'Investigation of an incident or accident',
@@ -112,6 +117,12 @@ export const AssuranceFindingSchema = strict({
   causeIds: Type.Optional(
     Type.Array(AssuranceItemIdSchema, { minItems: 1, maxItems: 50, description: 'The causes behind the finding.' }),
   ),
+  questionId: Type.Optional(
+    Type.String({
+      pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$',
+      description: 'The question of the record’s list the finding came from.',
+    }),
+  ),
 });
 export type AssuranceFinding = Static<typeof AssuranceFindingSchema>;
 
@@ -123,10 +134,76 @@ export const AssuranceActionSchema = strict(
     dueOn: Day,
     findingId: Type.Optional(AssuranceItemIdSchema),
     causeId: Type.Optional(AssuranceItemIdSchema),
+    checkBy: Type.Optional(
+      Type.String({ format: 'date', description: 'The day by which the action’s effect is to be checked.' }),
+    ),
+    checkOwnerId: Type.Optional(
+      Type.String({
+        minLength: 1,
+        maxLength: 200,
+        description: 'Who checks the effect, when it is not the action’s owner.',
+      }),
+    ),
+    followsActionId: Type.Optional(
+      Type.String({
+        pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$',
+        description:
+          'The earlier action of this record this one follows: a further action after one that did not work.',
+      }),
+    ),
   },
-  'An action the record sets: what is to be done, by whom, by when, and optionally the finding it answers and the cause it addresses.',
+  'An action the record sets: what is to be done, by whom, by when, and optionally the finding it answers, the cause it addresses, the day by which its effect is to be checked and the earlier action it follows.',
 );
+
+export const assuranceCheckResultValues = ['effective', 'not_effective', 'not_yet'] as const;
+export type AssuranceCheckResult = (typeof assuranceCheckResultValues)[number];
+/** The result of a check, as a person reads it. The words are the person's own finding, never a result of Ledger's. */
+export const assuranceCheckResultWords: Record<AssuranceCheckResult, string> = {
+  effective: 'Had the effect intended',
+  not_effective: 'Did not have the effect intended',
+  not_yet: 'Could not be told yet',
+};
 export type AssuranceAction = Static<typeof AssuranceActionSchema>;
+
+export const assuranceAnswerValues = ['nothing_found', 'something_found', 'not_looked_at', 'does_not_apply'] as const;
+export type AssuranceAnswer = (typeof assuranceAnswerValues)[number];
+/** An answer as a person reads it. The words are the auditor's own answer, never a result of Ledger's. */
+export const assuranceAnswerWords: Record<AssuranceAnswer, string> = {
+  nothing_found: 'Looked at, nothing found',
+  something_found: 'Looked at, something found',
+  not_looked_at: 'Not looked at',
+  does_not_apply: 'Does not apply here',
+};
+
+export const AssuranceQuestionSchema = strict({
+  id: AssuranceItemIdSchema,
+  text: Text(2000),
+  reference: Type.Optional(Text(400)),
+  answer: Type.Optional(literals(assuranceAnswerValues)),
+  note: Type.Optional(Text(2000, 'The auditor’s note on the question.')),
+});
+export type AssuranceQuestion = Static<typeof AssuranceQuestionSchema>;
+
+export const AssuranceQuestionListSchema = strict(
+  {
+    id: Type.String({ pattern: '^[a-z][a-z0-9-]*(\\.[a-z0-9][a-z0-9-]*)+$', maxLength: 200 }),
+    version: Type.Integer({ minimum: 1, maximum: 100000 }),
+    digest: Type.String({ pattern: '^[a-f0-9]{64}$', description: 'The digest of the list as its pack declares it.' }),
+    title: Text(200),
+    description: Type.Optional(Text(2000)),
+    pack: strict({ id: Type.String({ minLength: 1, maxLength: 200 }), version: Type.Integer({ minimum: 1 }) }),
+    sections: Type.Array(
+      strict({
+        id: AssuranceItemIdSchema,
+        title: Text(200),
+        questions: Type.Array(AssuranceQuestionSchema, { minItems: 1, maxItems: 200 }),
+      }),
+      { minItems: 1, maxItems: 50 },
+    ),
+  },
+  'The question list the record was run from, copied whole when the list was chosen, with the answer and note given to each question. The record stands by itself whatever becomes of the list.',
+);
+export type AssuranceQuestionList = Static<typeof AssuranceQuestionListSchema>;
 
 export const AssuranceBodySchema = strict(
   {
@@ -143,6 +220,7 @@ export const AssuranceBodySchema = strict(
           'Causes and contributing factors, on the types that list them. A record with none leaves this out.',
       }),
     ),
+    questionList: Type.Optional(AssuranceQuestionListSchema),
     findings: Type.Array(AssuranceFindingSchema, { maxItems: 50 }),
     actions: Type.Array(AssuranceActionSchema, { maxItems: 50 }),
     occurredOn: Type.Optional(Day),
@@ -208,6 +286,18 @@ export function assuranceBodyProblems(body: AssuranceBody, today: string): strin
     for (const id of new Set(finding.causeIds ?? []))
       if (!causes.has(id)) problems.push(`Finding ${finding.id} names cause ${id}, which this record does not hold.`);
   }
+  if (body.questionList && !definition.questionList)
+    problems.push(`${withArticle(definition.title)} is not run from a question list.`);
+  const questions = new Set(assuranceQuestions(body).map((question) => question.id));
+  for (const id of duplicates(assuranceQuestions(body).map((question) => question.id)))
+    problems.push(`Two questions of the list are numbered ${id}.`);
+  for (const finding of body.findings)
+    if (finding.questionId && !questions.has(finding.questionId))
+      problems.push(
+        body.questionList
+          ? `Finding ${finding.id} comes from question ${finding.questionId}, which the list does not hold.`
+          : `Finding ${finding.id} names question ${finding.questionId}, and this record was not run from a list.`,
+      );
   const findings = new Set(body.findings.map((finding) => finding.id));
   for (const action of body.actions) {
     if (!validDay(action.dueOn)) problems.push(`Give action ${action.id} a due date.`);
@@ -215,8 +305,93 @@ export function assuranceBodyProblems(body: AssuranceBody, today: string): strin
       problems.push(`Action ${action.id} answers finding ${action.findingId}, which this record does not hold.`);
     if (action.causeId && !causes.has(action.causeId))
       problems.push(`Action ${action.id} addresses cause ${action.causeId}, which this record does not hold.`);
+    if (action.checkBy !== undefined && !validDay(action.checkBy))
+      problems.push(`Give the day by which the effect of action ${action.id} is to be checked as a date.`);
+    else if (action.checkBy !== undefined && validDay(action.dueOn) && action.checkBy < action.dueOn)
+      problems.push(`The effect of action ${action.id} cannot be checked before the action is due.`);
+    if (action.followsActionId === action.id) problems.push(`Action ${action.id} cannot follow itself.`);
+    else if (action.followsActionId && !body.actions.some((other) => other.id === action.followsActionId))
+      problems.push(`Action ${action.id} follows action ${action.followsActionId}, which this record does not hold.`);
   }
   return problems;
+}
+
+/** Whether a record of this type may be run from a question list. */
+export function assuranceTypeTakesQuestionList(type: AssuranceType): boolean {
+  return assuranceTypes[type]?.questionList === true;
+}
+
+/** Every question of the list a record was run from, in the list's order, with its section's title. */
+export function assuranceQuestions(
+  body: Pick<AssuranceBody, 'questionList'>,
+): (AssuranceQuestion & { section: string })[] {
+  return (body.questionList?.sections ?? []).flatMap((section) =>
+    section.questions.map((question) => ({ ...question, section: section.title })),
+  );
+}
+
+/** The questions answered "not looked at": what the record says the audit did not cover. */
+export function questionsNotLookedAt(body: Pick<AssuranceBody, 'questionList'>) {
+  return assuranceQuestions(body).filter((question) => question.answer === 'not_looked_at');
+}
+
+/**
+ * What stands between a record run from a list and its signature, in plain words, or nothing: a question with no
+ * answer, and a question answered "something found" that no finding comes from. A draft may be saved with both.
+ */
+export function assuranceSigningProblems(body: AssuranceBody): string[] {
+  const questions = assuranceQuestions(body);
+  const unanswered = questions.filter((question) => !question.answer).map((question) => question.id);
+  const linked = new Set(body.findings.flatMap((finding) => (finding.questionId ? [finding.questionId] : [])));
+  return [
+    ...(unanswered.length
+      ? [
+          `${unanswered.length === 1 ? 'Question' : 'Questions'} ${unanswered.join(', ')} ${unanswered.length === 1 ? 'has' : 'have'} no answer. Answer each; one not looked at is answered so.`,
+        ]
+      : []),
+    ...questions
+      .filter((question) => question.answer === 'something_found' && !linked.has(question.id))
+      .map(
+        (question) =>
+          `Question ${question.id} says something was found. Record the finding and link it to the question.`,
+      ),
+  ];
+}
+
+/** The list a record carries, without the answers and notes: what the list's digest is taken over. */
+export function questionListOfRecord(list: AssuranceQuestionList): QuestionList {
+  return {
+    id: list.id,
+    version: list.version,
+    title: list.title,
+    ...(list.description ? { description: list.description } : {}),
+    sections: list.sections.map((section) => ({
+      id: section.id,
+      title: section.title,
+      questions: section.questions.map(({ id, text, reference }) => ({
+        id,
+        text,
+        ...(reference ? { reference } : {}),
+      })),
+    })),
+  };
+}
+
+/** A list as a record opened from it carries it: every question copied, none answered yet. */
+export function questionListForRecord(list: OrganizationQuestionList): AssuranceQuestionList {
+  return {
+    id: list.id,
+    version: list.version,
+    digest: list.digest,
+    title: list.title,
+    ...(list.description ? { description: list.description } : {}),
+    pack: { id: list.pack.id, version: list.pack.version },
+    sections: list.sections.map((section) => ({
+      id: section.id,
+      title: section.title,
+      questions: section.questions.map((question) => ({ ...question })),
+    })),
+  };
 }
 
 /** Whether a record of this type lists causes and contributing factors. */

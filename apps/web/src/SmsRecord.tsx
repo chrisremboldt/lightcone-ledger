@@ -108,6 +108,8 @@ export function SmsRecordView({
   const [error, setError] = useState<string | null>(null);
   const [signing, setSigning] = useState<SigningMeaning | 'pending' | null>(startSigning ? 'pending' : null);
   const [form, setForm] = useState<RailForm>(null);
+  // An action of an assurance record that did not have its effect, which the version being written follows.
+  const [furtherFrom, setFurtherFrom] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [reading, setReading] = useState<ReaderSource | null>(
     startReading && startIssueId ? { issueId: startIssueId } : null,
@@ -305,9 +307,17 @@ export function SmsRecordView({
                   client={client}
                   home={home}
                   principal={principal}
+                  key={furtherFrom ?? 'revise'}
                   revising={detail}
-                  onRecorded={recorded}
-                  onCancel={() => setForm(null)}
+                  furtherFrom={furtherFrom ?? undefined}
+                  onRecorded={() => {
+                    setFurtherFrom(null);
+                    recorded();
+                  }}
+                  onCancel={() => {
+                    setFurtherFrom(null);
+                    setForm(null);
+                  }}
                 />
               )}
               <AssuranceSections
@@ -318,6 +328,14 @@ export function SmsRecordView({
                 principal={principal}
                 onOpen={onOpen}
                 onRecorded={refresh}
+                onFurtherAction={
+                  detail.actions.revise.available
+                    ? (actionId) => {
+                        setFurtherFrom(actionId);
+                        setForm('edit');
+                      }
+                    : undefined
+                }
               />
             </>
           ) : (

@@ -67044,6 +67044,113 @@
                                   }
                                 }
                               },
+                              "questionLists": {
+                                "minItems": 1,
+                                "maxItems": 20,
+                                "description": "The question lists the pack declares, each with its digest; an adoption pins them with the rules. Absent on packs that declare none.",
+                                "type": "array",
+                                "items": {
+                                  "additionalProperties": false,
+                                  "description": "A question list the pack version declares, with its digest.",
+                                  "type": "object",
+                                  "required": [
+                                    "id",
+                                    "version",
+                                    "title",
+                                    "sections",
+                                    "digest"
+                                  ],
+                                  "properties": {
+                                    "id": {
+                                      "pattern": "^[a-z][a-z0-9-]*(\\.[a-z0-9][a-z0-9-]*)+$",
+                                      "maxLength": 200,
+                                      "description": "The pack’s id, a dot and the list’s own name, such as example-ridge-audits.operations-audit.",
+                                      "type": "string"
+                                    },
+                                    "version": {
+                                      "minimum": 1,
+                                      "maximum": 100000,
+                                      "type": "integer"
+                                    },
+                                    "title": {
+                                      "minLength": 1,
+                                      "maxLength": 200,
+                                      "pattern": "\\S",
+                                      "type": "string"
+                                    },
+                                    "description": {
+                                      "minLength": 1,
+                                      "maxLength": 2000,
+                                      "pattern": "\\S",
+                                      "type": "string"
+                                    },
+                                    "sections": {
+                                      "minItems": 1,
+                                      "maxItems": 50,
+                                      "type": "array",
+                                      "items": {
+                                        "additionalProperties": false,
+                                        "type": "object",
+                                        "required": [
+                                          "id",
+                                          "title",
+                                          "questions"
+                                        ],
+                                        "properties": {
+                                          "id": {
+                                            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$",
+                                            "type": "string"
+                                          },
+                                          "title": {
+                                            "minLength": 1,
+                                            "maxLength": 200,
+                                            "pattern": "\\S",
+                                            "type": "string"
+                                          },
+                                          "questions": {
+                                            "minItems": 1,
+                                            "maxItems": 200,
+                                            "type": "array",
+                                            "items": {
+                                              "additionalProperties": false,
+                                              "type": "object",
+                                              "required": [
+                                                "id",
+                                                "text"
+                                              ],
+                                              "properties": {
+                                                "id": {
+                                                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$",
+                                                  "type": "string"
+                                                },
+                                                "text": {
+                                                  "minLength": 1,
+                                                  "maxLength": 2000,
+                                                  "pattern": "\\S",
+                                                  "description": "The question, in the organization’s own words.",
+                                                  "type": "string"
+                                                },
+                                                "reference": {
+                                                  "minLength": 1,
+                                                  "maxLength": 400,
+                                                  "pattern": "\\S",
+                                                  "description": "The passage of the organization’s own manual or procedure the question asks about.",
+                                                  "type": "string"
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "digest": {
+                                      "pattern": "^[a-f0-9]{64}$",
+                                      "description": "ledger.v6.sha256.jcs.1 over the list without its digest. A record run from the list names it.",
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              },
                               "digest": {
                                 "pattern": "^[a-f0-9]{64}$",
                                 "type": "string"
@@ -79957,6 +80064,113 @@
                                 "pattern": "^[a-f0-9]{64}$",
                                 "type": "string",
                                 "description": "ledger.v6.sha256.jcs.1 over the declaration without its digest. A record names it."
+                              }
+                            }
+                          }
+                        },
+                        "questionLists": {
+                          "minItems": 1,
+                          "maxItems": 20,
+                          "description": "The question lists the pack declares, each with its digest; an adoption pins them with the rules. Absent on packs that declare none.",
+                          "type": "array",
+                          "items": {
+                            "additionalProperties": false,
+                            "description": "A question list the pack version declares, with its digest.",
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "version",
+                              "title",
+                              "sections",
+                              "digest"
+                            ],
+                            "properties": {
+                              "id": {
+                                "pattern": "^[a-z][a-z0-9-]*(\\.[a-z0-9][a-z0-9-]*)+$",
+                                "maxLength": 200,
+                                "description": "The pack’s id, a dot and the list’s own name, such as example-ridge-audits.operations-audit.",
+                                "type": "string"
+                              },
+                              "version": {
+                                "minimum": 1,
+                                "maximum": 100000,
+                                "type": "integer"
+                              },
+                              "title": {
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "pattern": "\\S",
+                                "type": "string"
+                              },
+                              "description": {
+                                "minLength": 1,
+                                "maxLength": 2000,
+                                "pattern": "\\S",
+                                "type": "string"
+                              },
+                              "sections": {
+                                "minItems": 1,
+                                "maxItems": 50,
+                                "type": "array",
+                                "items": {
+                                  "additionalProperties": false,
+                                  "type": "object",
+                                  "required": [
+                                    "id",
+                                    "title",
+                                    "questions"
+                                  ],
+                                  "properties": {
+                                    "id": {
+                                      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$",
+                                      "type": "string"
+                                    },
+                                    "title": {
+                                      "minLength": 1,
+                                      "maxLength": 200,
+                                      "pattern": "\\S",
+                                      "type": "string"
+                                    },
+                                    "questions": {
+                                      "minItems": 1,
+                                      "maxItems": 200,
+                                      "type": "array",
+                                      "items": {
+                                        "additionalProperties": false,
+                                        "type": "object",
+                                        "required": [
+                                          "id",
+                                          "text"
+                                        ],
+                                        "properties": {
+                                          "id": {
+                                            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$",
+                                            "type": "string"
+                                          },
+                                          "text": {
+                                            "minLength": 1,
+                                            "maxLength": 2000,
+                                            "pattern": "\\S",
+                                            "description": "The question, in the organization’s own words.",
+                                            "type": "string"
+                                          },
+                                          "reference": {
+                                            "minLength": 1,
+                                            "maxLength": 400,
+                                            "pattern": "\\S",
+                                            "description": "The passage of the organization’s own manual or procedure the question asks about.",
+                                            "type": "string"
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              },
+                              "digest": {
+                                "pattern": "^[a-f0-9]{64}$",
+                                "description": "ledger.v6.sha256.jcs.1 over the list without its digest. A record run from the list names it.",
+                                "type": "string"
                               }
                             }
                           }
@@ -131524,7 +131738,7 @@
                       ]
                     },
                     "assuranceActions": {
-                      "description": "Actions of signed safety assurance records, open at the end of the period and of those overdue. Needs sms:read.",
+                      "description": "Actions of signed safety assurance records: open at the end of the period and of those overdue, and the closed ones by whether a check of their effect is recorded. Each list is counted by its length. Needs sms:read.",
                       "anyOf": [
                         {
                           "additionalProperties": false,
@@ -131532,7 +131746,10 @@
                           "required": [
                             "readable",
                             "open",
-                            "overdue"
+                            "overdue",
+                            "closedChecked",
+                            "closedUnchecked",
+                            "closedNotEffective"
                           ],
                           "properties": {
                             "readable": {
@@ -131546,6 +131763,99 @@
                             "overdue": {
                               "minimum": 0,
                               "type": "integer"
+                            },
+                            "closedChecked": {
+                              "description": "Actions closed by the end with a check of their effect recorded by then.",
+                              "type": "array",
+                              "items": {
+                                "additionalProperties": false,
+                                "description": "A closed action of a safety assurance record, as a list names it.",
+                                "type": "object",
+                                "required": [
+                                  "recordId",
+                                  "recordTitle",
+                                  "actionId",
+                                  "what"
+                                ],
+                                "properties": {
+                                  "recordId": {
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "type": "string"
+                                  },
+                                  "recordTitle": {
+                                    "type": "string"
+                                  },
+                                  "actionId": {
+                                    "type": "string"
+                                  },
+                                  "what": {
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            },
+                            "closedUnchecked": {
+                              "description": "Actions closed by the end with no check of their effect recorded by then.",
+                              "type": "array",
+                              "items": {
+                                "additionalProperties": false,
+                                "description": "A closed action of a safety assurance record, as a list names it.",
+                                "type": "object",
+                                "required": [
+                                  "recordId",
+                                  "recordTitle",
+                                  "actionId",
+                                  "what"
+                                ],
+                                "properties": {
+                                  "recordId": {
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "type": "string"
+                                  },
+                                  "recordTitle": {
+                                    "type": "string"
+                                  },
+                                  "actionId": {
+                                    "type": "string"
+                                  },
+                                  "what": {
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            },
+                            "closedNotEffective": {
+                              "description": "Of those checked, the actions whose latest check by the end found they had not had the effect intended.",
+                              "type": "array",
+                              "items": {
+                                "additionalProperties": false,
+                                "description": "A closed action of a safety assurance record, as a list names it.",
+                                "type": "object",
+                                "required": [
+                                  "recordId",
+                                  "recordTitle",
+                                  "actionId",
+                                  "what"
+                                ],
+                                "properties": {
+                                  "recordId": {
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "type": "string"
+                                  },
+                                  "recordTitle": {
+                                    "type": "string"
+                                  },
+                                  "actionId": {
+                                    "type": "string"
+                                  },
+                                  "what": {
+                                    "type": "string"
+                                  }
+                                }
+                              }
                             }
                           }
                         },
@@ -142265,6 +142575,151 @@
                                       }
                                     }
                                   },
+                                  "questionList": {
+                                    "additionalProperties": false,
+                                    "description": "The question list the record was run from, copied whole when the list was chosen, with the answer and note given to each question. The record stands by itself whatever becomes of the list.",
+                                    "type": "object",
+                                    "required": [
+                                      "id",
+                                      "version",
+                                      "digest",
+                                      "title",
+                                      "pack",
+                                      "sections"
+                                    ],
+                                    "properties": {
+                                      "id": {
+                                        "pattern": "^[a-z][a-z0-9-]*(\\.[a-z0-9][a-z0-9-]*)+$",
+                                        "maxLength": 200,
+                                        "type": "string"
+                                      },
+                                      "version": {
+                                        "minimum": 1,
+                                        "maximum": 100000,
+                                        "type": "integer"
+                                      },
+                                      "digest": {
+                                        "pattern": "^[a-f0-9]{64}$",
+                                        "description": "The digest of the list as its pack declares it.",
+                                        "type": "string"
+                                      },
+                                      "title": {
+                                        "minLength": 1,
+                                        "maxLength": 200,
+                                        "pattern": "\\S",
+                                        "type": "string"
+                                      },
+                                      "description": {
+                                        "minLength": 1,
+                                        "maxLength": 2000,
+                                        "pattern": "\\S",
+                                        "type": "string"
+                                      },
+                                      "pack": {
+                                        "additionalProperties": false,
+                                        "type": "object",
+                                        "required": [
+                                          "id",
+                                          "version"
+                                        ],
+                                        "properties": {
+                                          "id": {
+                                            "minLength": 1,
+                                            "maxLength": 200,
+                                            "type": "string"
+                                          },
+                                          "version": {
+                                            "minimum": 1,
+                                            "type": "integer"
+                                          }
+                                        }
+                                      },
+                                      "sections": {
+                                        "minItems": 1,
+                                        "maxItems": 50,
+                                        "type": "array",
+                                        "items": {
+                                          "additionalProperties": false,
+                                          "type": "object",
+                                          "required": [
+                                            "id",
+                                            "title",
+                                            "questions"
+                                          ],
+                                          "properties": {
+                                            "id": {
+                                              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$",
+                                              "type": "string"
+                                            },
+                                            "title": {
+                                              "minLength": 1,
+                                              "maxLength": 200,
+                                              "pattern": "\\S",
+                                              "type": "string"
+                                            },
+                                            "questions": {
+                                              "minItems": 1,
+                                              "maxItems": 200,
+                                              "type": "array",
+                                              "items": {
+                                                "additionalProperties": false,
+                                                "type": "object",
+                                                "required": [
+                                                  "id",
+                                                  "text"
+                                                ],
+                                                "properties": {
+                                                  "id": {
+                                                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$",
+                                                    "type": "string"
+                                                  },
+                                                  "text": {
+                                                    "minLength": 1,
+                                                    "maxLength": 2000,
+                                                    "pattern": "\\S",
+                                                    "type": "string"
+                                                  },
+                                                  "reference": {
+                                                    "minLength": 1,
+                                                    "maxLength": 400,
+                                                    "pattern": "\\S",
+                                                    "type": "string"
+                                                  },
+                                                  "answer": {
+                                                    "anyOf": [
+                                                      {
+                                                        "const": "nothing_found",
+                                                        "type": "string"
+                                                      },
+                                                      {
+                                                        "const": "something_found",
+                                                        "type": "string"
+                                                      },
+                                                      {
+                                                        "const": "not_looked_at",
+                                                        "type": "string"
+                                                      },
+                                                      {
+                                                        "const": "does_not_apply",
+                                                        "type": "string"
+                                                      }
+                                                    ]
+                                                  },
+                                                  "note": {
+                                                    "minLength": 1,
+                                                    "maxLength": 2000,
+                                                    "pattern": "\\S",
+                                                    "description": "The auditor’s note on the question.",
+                                                    "type": "string"
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  },
                                   "findings": {
                                     "maxItems": 50,
                                     "type": "array",
@@ -142295,6 +142750,11 @@
                                             "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$",
                                             "type": "string"
                                           }
+                                        },
+                                        "questionId": {
+                                          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$",
+                                          "description": "The question of the record’s list the finding came from.",
+                                          "type": "string"
                                         }
                                       }
                                     }
@@ -142304,7 +142764,7 @@
                                     "type": "array",
                                     "items": {
                                       "additionalProperties": false,
-                                      "description": "An action the record sets: what is to be done, by whom, by when, and optionally the finding it answers and the cause it addresses.",
+                                      "description": "An action the record sets: what is to be done, by whom, by when, and optionally the finding it answers, the cause it addresses, the day by which its effect is to be checked and the earlier action it follows.",
                                       "type": "object",
                                       "required": [
                                         "id",
@@ -142340,6 +142800,22 @@
                                         },
                                         "causeId": {
                                           "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$",
+                                          "type": "string"
+                                        },
+                                        "checkBy": {
+                                          "format": "date",
+                                          "description": "The day by which the action’s effect is to be checked.",
+                                          "type": "string"
+                                        },
+                                        "checkOwnerId": {
+                                          "minLength": 1,
+                                          "maxLength": 200,
+                                          "description": "Who checks the effect, when it is not the action’s owner.",
+                                          "type": "string"
+                                        },
+                                        "followsActionId": {
+                                          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$",
+                                          "description": "The earlier action of this record this one follows: a further action after one that did not work.",
                                           "type": "string"
                                         }
                                       }
@@ -144559,6 +145035,151 @@
                                       }
                                     }
                                   },
+                                  "questionList": {
+                                    "additionalProperties": false,
+                                    "description": "The question list the record was run from, copied whole when the list was chosen, with the answer and note given to each question. The record stands by itself whatever becomes of the list.",
+                                    "type": "object",
+                                    "required": [
+                                      "id",
+                                      "version",
+                                      "digest",
+                                      "title",
+                                      "pack",
+                                      "sections"
+                                    ],
+                                    "properties": {
+                                      "id": {
+                                        "pattern": "^[a-z][a-z0-9-]*(\\.[a-z0-9][a-z0-9-]*)+$",
+                                        "maxLength": 200,
+                                        "type": "string"
+                                      },
+                                      "version": {
+                                        "minimum": 1,
+                                        "maximum": 100000,
+                                        "type": "integer"
+                                      },
+                                      "digest": {
+                                        "pattern": "^[a-f0-9]{64}$",
+                                        "description": "The digest of the list as its pack declares it.",
+                                        "type": "string"
+                                      },
+                                      "title": {
+                                        "minLength": 1,
+                                        "maxLength": 200,
+                                        "pattern": "\\S",
+                                        "type": "string"
+                                      },
+                                      "description": {
+                                        "minLength": 1,
+                                        "maxLength": 2000,
+                                        "pattern": "\\S",
+                                        "type": "string"
+                                      },
+                                      "pack": {
+                                        "additionalProperties": false,
+                                        "type": "object",
+                                        "required": [
+                                          "id",
+                                          "version"
+                                        ],
+                                        "properties": {
+                                          "id": {
+                                            "minLength": 1,
+                                            "maxLength": 200,
+                                            "type": "string"
+                                          },
+                                          "version": {
+                                            "minimum": 1,
+                                            "type": "integer"
+                                          }
+                                        }
+                                      },
+                                      "sections": {
+                                        "minItems": 1,
+                                        "maxItems": 50,
+                                        "type": "array",
+                                        "items": {
+                                          "additionalProperties": false,
+                                          "type": "object",
+                                          "required": [
+                                            "id",
+                                            "title",
+                                            "questions"
+                                          ],
+                                          "properties": {
+                                            "id": {
+                                              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$",
+                                              "type": "string"
+                                            },
+                                            "title": {
+                                              "minLength": 1,
+                                              "maxLength": 200,
+                                              "pattern": "\\S",
+                                              "type": "string"
+                                            },
+                                            "questions": {
+                                              "minItems": 1,
+                                              "maxItems": 200,
+                                              "type": "array",
+                                              "items": {
+                                                "additionalProperties": false,
+                                                "type": "object",
+                                                "required": [
+                                                  "id",
+                                                  "text"
+                                                ],
+                                                "properties": {
+                                                  "id": {
+                                                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$",
+                                                    "type": "string"
+                                                  },
+                                                  "text": {
+                                                    "minLength": 1,
+                                                    "maxLength": 2000,
+                                                    "pattern": "\\S",
+                                                    "type": "string"
+                                                  },
+                                                  "reference": {
+                                                    "minLength": 1,
+                                                    "maxLength": 400,
+                                                    "pattern": "\\S",
+                                                    "type": "string"
+                                                  },
+                                                  "answer": {
+                                                    "anyOf": [
+                                                      {
+                                                        "const": "nothing_found",
+                                                        "type": "string"
+                                                      },
+                                                      {
+                                                        "const": "something_found",
+                                                        "type": "string"
+                                                      },
+                                                      {
+                                                        "const": "not_looked_at",
+                                                        "type": "string"
+                                                      },
+                                                      {
+                                                        "const": "does_not_apply",
+                                                        "type": "string"
+                                                      }
+                                                    ]
+                                                  },
+                                                  "note": {
+                                                    "minLength": 1,
+                                                    "maxLength": 2000,
+                                                    "pattern": "\\S",
+                                                    "description": "The auditor’s note on the question.",
+                                                    "type": "string"
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  },
                                   "findings": {
                                     "maxItems": 50,
                                     "type": "array",
@@ -144589,6 +145210,11 @@
                                             "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$",
                                             "type": "string"
                                           }
+                                        },
+                                        "questionId": {
+                                          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$",
+                                          "description": "The question of the record’s list the finding came from.",
+                                          "type": "string"
                                         }
                                       }
                                     }
@@ -144598,7 +145224,7 @@
                                     "type": "array",
                                     "items": {
                                       "additionalProperties": false,
-                                      "description": "An action the record sets: what is to be done, by whom, by when, and optionally the finding it answers and the cause it addresses.",
+                                      "description": "An action the record sets: what is to be done, by whom, by when, and optionally the finding it answers, the cause it addresses, the day by which its effect is to be checked and the earlier action it follows.",
                                       "type": "object",
                                       "required": [
                                         "id",
@@ -144634,6 +145260,22 @@
                                         },
                                         "causeId": {
                                           "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$",
+                                          "type": "string"
+                                        },
+                                        "checkBy": {
+                                          "format": "date",
+                                          "description": "The day by which the action’s effect is to be checked.",
+                                          "type": "string"
+                                        },
+                                        "checkOwnerId": {
+                                          "minLength": 1,
+                                          "maxLength": 200,
+                                          "description": "Who checks the effect, when it is not the action’s owner.",
+                                          "type": "string"
+                                        },
+                                        "followsActionId": {
+                                          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$",
+                                          "description": "The earlier action of this record this one follows: a further action after one that did not work.",
                                           "type": "string"
                                         }
                                       }
@@ -145487,6 +146129,62 @@
                               },
                               "actionId": {
                                 "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$",
+                                "type": "string"
+                              }
+                            }
+                          },
+                          {
+                            "additionalProperties": false,
+                            "description": "Record a check of whether a closed action of a safety assurance record had the effect intended. The closed action is not changed. Recorded by the action’s owner, the person it names to check, or the record’s owner.",
+                            "type": "object",
+                            "required": [
+                              "kind",
+                              "note",
+                              "actionId",
+                              "checkedOn",
+                              "result"
+                            ],
+                            "properties": {
+                              "kind": {
+                                "const": "action.check",
+                                "type": "string"
+                              },
+                              "note": {
+                                "minLength": 1,
+                                "maxLength": 4000,
+                                "pattern": "\\S",
+                                "description": "What the person looked at.",
+                                "type": "string"
+                              },
+                              "actionId": {
+                                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$",
+                                "type": "string"
+                              },
+                              "checkedOn": {
+                                "format": "date",
+                                "description": "The day the person looked, in the organization’s time zone.",
+                                "type": "string"
+                              },
+                              "result": {
+                                "description": "effective: what was done had the effect intended. not_effective: it did not. not_yet: it could not be told yet.",
+                                "anyOf": [
+                                  {
+                                    "const": "effective",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "not_effective",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "not_yet",
+                                    "type": "string"
+                                  }
+                                ]
+                              },
+                              "lookAgainOn": {
+                                "format": "date",
+                                "description": "With not_yet, and only then: the day to look again.",
                                 "type": "string"
                               }
                             }
@@ -146990,6 +147688,404 @@
         }
       }
     },
+    "/v1/sms/question-lists": {
+      "get": {
+        "operationId": "smsQuestionLists",
+        "summary": "List the question lists an audit may be run from",
+        "description": "Returns the question lists declared by the packs the organization has adopted, each with its sections, its questions, its digest and the pack version that declares it. An audit or an evaluation of the safety program opened from one copies it whole into its record. Private, not cached. Needs `sms:read`.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "lists"
+                  ],
+                  "properties": {
+                    "lists": {
+                      "description": "The question lists declared by packs the organization has adopted, by id and then the newest version first.",
+                      "type": "array",
+                      "items": {
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "version",
+                          "title",
+                          "sections",
+                          "digest",
+                          "pack"
+                        ],
+                        "properties": {
+                          "id": {
+                            "pattern": "^[a-z][a-z0-9-]*(\\.[a-z0-9][a-z0-9-]*)+$",
+                            "maxLength": 200,
+                            "description": "The pack’s id, a dot and the list’s own name, such as example-ridge-audits.operations-audit.",
+                            "type": "string"
+                          },
+                          "version": {
+                            "minimum": 1,
+                            "maximum": 100000,
+                            "type": "integer"
+                          },
+                          "title": {
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "pattern": "\\S",
+                            "type": "string"
+                          },
+                          "description": {
+                            "minLength": 1,
+                            "maxLength": 2000,
+                            "pattern": "\\S",
+                            "type": "string"
+                          },
+                          "sections": {
+                            "minItems": 1,
+                            "maxItems": 50,
+                            "type": "array",
+                            "items": {
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "id",
+                                "title",
+                                "questions"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$",
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "minLength": 1,
+                                  "maxLength": 200,
+                                  "pattern": "\\S",
+                                  "type": "string"
+                                },
+                                "questions": {
+                                  "minItems": 1,
+                                  "maxItems": 200,
+                                  "type": "array",
+                                  "items": {
+                                    "additionalProperties": false,
+                                    "type": "object",
+                                    "required": [
+                                      "id",
+                                      "text"
+                                    ],
+                                    "properties": {
+                                      "id": {
+                                        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$",
+                                        "type": "string"
+                                      },
+                                      "text": {
+                                        "minLength": 1,
+                                        "maxLength": 2000,
+                                        "pattern": "\\S",
+                                        "description": "The question, in the organization’s own words.",
+                                        "type": "string"
+                                      },
+                                      "reference": {
+                                        "minLength": 1,
+                                        "maxLength": 400,
+                                        "pattern": "\\S",
+                                        "description": "The passage of the organization’s own manual or procedure the question asks about.",
+                                        "type": "string"
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "digest": {
+                            "pattern": "^[a-f0-9]{64}$",
+                            "description": "ledger.v6.sha256.jcs.1 over the list without its digest. A record run from the list names it.",
+                            "type": "string"
+                          },
+                          "pack": {
+                            "additionalProperties": false,
+                            "description": "The adopted pack version that declares the list.",
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "version",
+                              "title"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "version": {
+                                "minimum": 1,
+                                "type": "integer"
+                              },
+                              "title": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing capability",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Scoped object unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale basis or conflicting idempotency content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Bounded intake exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/sms/program": {
       "get": {
         "operationId": "smsProgram",
@@ -147288,6 +148384,7 @@
                     "people",
                     "attention",
                     "assuranceActions",
+                    "assuranceChecks",
                     "reportLinks",
                     "capabilities",
                     "computedAt"
@@ -151924,6 +153021,114 @@
                     },
                     "assuranceActions": {
                       "description": "Open safety assurance actions due within 30 days or overdue, by owner.",
+                      "type": "array",
+                      "items": {
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "owner",
+                          "actions"
+                        ],
+                        "properties": {
+                          "owner": {
+                            "additionalProperties": false,
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "properties": {
+                              "id": {
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "actions": {
+                            "type": "array",
+                            "items": {
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "recordId",
+                                "recordTitle",
+                                "assuranceType",
+                                "actionId",
+                                "what",
+                                "dueOn",
+                                "overdue"
+                              ],
+                              "properties": {
+                                "recordId": {
+                                  "minLength": 1,
+                                  "maxLength": 200,
+                                  "type": "string"
+                                },
+                                "recordTitle": {
+                                  "type": "string"
+                                },
+                                "assuranceType": {
+                                  "anyOf": [
+                                    {
+                                      "const": "audit",
+                                      "type": "string"
+                                    },
+                                    {
+                                      "const": "program_evaluation",
+                                      "type": "string"
+                                    },
+                                    {
+                                      "const": "occurrence_investigation",
+                                      "type": "string"
+                                    },
+                                    {
+                                      "const": "noncompliance_investigation",
+                                      "type": "string"
+                                    },
+                                    {
+                                      "const": "management_review",
+                                      "type": "string"
+                                    },
+                                    {
+                                      "const": "change_assessment",
+                                      "type": "string"
+                                    },
+                                    {
+                                      "const": "hazard_notice_sent",
+                                      "type": "string"
+                                    },
+                                    {
+                                      "const": "hazard_notice_received",
+                                      "type": "string"
+                                    }
+                                  ]
+                                },
+                                "actionId": {
+                                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$",
+                                  "type": "string"
+                                },
+                                "what": {
+                                  "type": "string"
+                                },
+                                "dueOn": {
+                                  "format": "date",
+                                  "type": "string"
+                                },
+                                "overdue": {
+                                  "type": "boolean"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "assuranceChecks": {
+                      "description": "Checks of the effect of closed safety assurance actions due within 30 days or overdue, by the person who checks. dueOn is the day the check is due.",
                       "type": "array",
                       "items": {
                         "additionalProperties": false,
@@ -181567,6 +182772,113 @@
                                     "pattern": "^[a-f0-9]{64}$",
                                     "type": "string",
                                     "description": "ledger.v6.sha256.jcs.1 over the declaration without its digest. A record names it."
+                                  }
+                                }
+                              }
+                            },
+                            "questionLists": {
+                              "minItems": 1,
+                              "maxItems": 20,
+                              "description": "The question lists the pack declares, each with its digest; an adoption pins them with the rules. Absent on packs that declare none.",
+                              "type": "array",
+                              "items": {
+                                "additionalProperties": false,
+                                "description": "A question list the pack version declares, with its digest.",
+                                "type": "object",
+                                "required": [
+                                  "id",
+                                  "version",
+                                  "title",
+                                  "sections",
+                                  "digest"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "pattern": "^[a-z][a-z0-9-]*(\\.[a-z0-9][a-z0-9-]*)+$",
+                                    "maxLength": 200,
+                                    "description": "The pack’s id, a dot and the list’s own name, such as example-ridge-audits.operations-audit.",
+                                    "type": "string"
+                                  },
+                                  "version": {
+                                    "minimum": 1,
+                                    "maximum": 100000,
+                                    "type": "integer"
+                                  },
+                                  "title": {
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "pattern": "\\S",
+                                    "type": "string"
+                                  },
+                                  "description": {
+                                    "minLength": 1,
+                                    "maxLength": 2000,
+                                    "pattern": "\\S",
+                                    "type": "string"
+                                  },
+                                  "sections": {
+                                    "minItems": 1,
+                                    "maxItems": 50,
+                                    "type": "array",
+                                    "items": {
+                                      "additionalProperties": false,
+                                      "type": "object",
+                                      "required": [
+                                        "id",
+                                        "title",
+                                        "questions"
+                                      ],
+                                      "properties": {
+                                        "id": {
+                                          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$",
+                                          "type": "string"
+                                        },
+                                        "title": {
+                                          "minLength": 1,
+                                          "maxLength": 200,
+                                          "pattern": "\\S",
+                                          "type": "string"
+                                        },
+                                        "questions": {
+                                          "minItems": 1,
+                                          "maxItems": 200,
+                                          "type": "array",
+                                          "items": {
+                                            "additionalProperties": false,
+                                            "type": "object",
+                                            "required": [
+                                              "id",
+                                              "text"
+                                            ],
+                                            "properties": {
+                                              "id": {
+                                                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,19}$",
+                                                "type": "string"
+                                              },
+                                              "text": {
+                                                "minLength": 1,
+                                                "maxLength": 2000,
+                                                "pattern": "\\S",
+                                                "description": "The question, in the organization’s own words.",
+                                                "type": "string"
+                                              },
+                                              "reference": {
+                                                "minLength": 1,
+                                                "maxLength": 400,
+                                                "pattern": "\\S",
+                                                "description": "The passage of the organization’s own manual or procedure the question asks about.",
+                                                "type": "string"
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "digest": {
+                                    "pattern": "^[a-f0-9]{64}$",
+                                    "description": "ledger.v6.sha256.jcs.1 over the list without its digest. A record run from the list names it.",
+                                    "type": "string"
                                   }
                                 }
                               }

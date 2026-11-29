@@ -1,3 +1,4 @@
+import { QuestionListsResponseSchema } from './question-lists.js';
 import { Type } from '@sinclair/typebox';
 import {
   RecordProductionCreateSchema,
@@ -1836,6 +1837,7 @@ export const openApiDocument = {
       post: operation('submitCommand', CommandResponseSchema, 201, CommandSchema, [idempotency, reauthentication]),
     },
     '/v1/sms/control-types': { get: operation('smsControlTypes', SmsControlTypeListResponseSchema) },
+    '/v1/sms/question-lists': { get: operation('smsQuestionLists', QuestionListsResponseSchema) },
     '/v1/sms/program': {
       get: operation('smsProgram', Type.Object({ active: Type.Boolean() }, { additionalProperties: false })),
     },

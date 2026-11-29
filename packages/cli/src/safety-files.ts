@@ -1,7 +1,12 @@
 import { parse as parseYaml } from 'yaml';
 import {
+  assuranceAnswerValues,
   assuranceBodyProblems,
   assuranceCauseKindValues,
+  questionListForRecord,
+  type AssuranceAnswer,
+  type AssuranceQuestionList,
+  type OrganizationQuestionList,
   assuranceTypeValues,
   documentTypeValues,
   recordedReportChannelValues,
@@ -34,6 +39,8 @@ export interface FileContext {
   zone: string;
   /** The organization's current day, YYYY-MM-DD. */
   today: string;
+  /** The question lists the organization's adopted packs declare, for an audit run from one. */
+  questionLists?: readonly OrganizationQuestionList[];
 }
 
 /** One record a file would open, under the organization's own id. */
@@ -538,6 +545,8 @@ const assuranceKeys = [
   'scope',
   'examined',
   'causes',
+  'questionList',
+  'answers',
   'findings',
   'actions',
   'occurredOn',
@@ -567,14 +576,27 @@ export function readAssurance(content: string, path: string, context: FileContex
   const findings = list(values.findings).map((entry) => {
     const item = (entry ?? {}) as Record<string, unknown>;
     const behind = list(item.causes).map(text).filter(Boolean);
-    return { id: text(item.id), text: text(item.text), ...(behind.length ? { causeIds: behind } : {}) };
+    const question = text(item.question);
+    return {
+      id: text(item.id),
+      text: text(item.text),
+      ...(behind.length ? { causeIds: behind } : {}),
+      ...(question ? { questionId: question } : {}),
+    };
   });
+  const questionList = answeredQuestionList(values, context, problems);
   const actions = list(values.actions).map((entry) => {
     const item = (entry ?? {}) as Record<string, unknown>;
     const actionOwner = personId(context, text(item.owner), `owner of action ${text(item.id)}`);
     if (actionOwner.problem) problems.push(actionOwner.problem);
     const finding = text(item.finding);
     const cause = text(item.cause);
+    const checkBy = text(item.checkBy);
+    const follows = text(item.follows);
+    const checker = text(item.checkOwner)
+      ? personId(context, text(item.checkOwner), `person who checks the effect of action ${text(item.id)}`)
+      : undefined;
+    if (checker?.problem) problems.push(checker.problem);
     return {
       id: text(item.id),
       what: text(item.what),
@@ -582,6 +604,9 @@ export function readAssurance(content: string, path: string, context: FileContex
       dueOn: text(item.due),
       ...(finding ? { findingId: finding } : {}),
       ...(cause ? { causeId: cause } : {}),
+      ...(checkBy ? { checkBy } : {}),
+      ...(checker?.id && checker.id !== actionOwner.id ? { checkOwnerId: checker.id } : {}),
+      ...(follows ? { followsActionId: follows } : {}),
     };
   });
   for (const cause of causes)
@@ -616,6 +641,7 @@ export function readAssurance(content: string, path: string, context: FileContex
     scope: text(values.scope),
     examined: text(values.examined),
     ...(causes.length ? { causes } : {}),
+    ...(questionList ? { questionList } : {}),
     findings,
     actions,
     ...optional('occurredOn'),
@@ -633,6 +659,65 @@ export function readAssurance(content: string, path: string, context: FileContex
   if (!problems.length)
     item.draft = { kind: 'assurance', schema: 'sms.assurance.1', title, ownerId: owner.id!, body } as SmsRecordDraft;
   return { items: [item], problems: [], assessments: [] };
+}
+
+/**
+ * The list an assurance file names (`questionList: { id, version }`), copied whole from the organization's adopted
+ * packs, with the file's answers (`answers: [{ question, answer, note }]`). A question the file does not answer stays
+ * unanswered: the draft is saved part way. Problems are added in plain words.
+ */
+function answeredQuestionList(
+  values: Record<string, unknown>,
+  context: FileContext,
+  problems: string[],
+): AssuranceQuestionList | undefined {
+  const answers = list(values.answers).map((entry) => {
+    const item = (entry ?? {}) as Record<string, unknown>;
+    return { question: text(item.question), answer: text(item.answer), note: text(item.note) };
+  });
+  if (values.questionList === undefined || values.questionList === null) {
+    if (answers.length) problems.push('The file gives answers and names no question list (questionList).');
+    return undefined;
+  }
+  const named = values.questionList as Record<string, unknown>;
+  const id = text(named.id);
+  const version = Number(named.version);
+  const offered = (context.questionLists ?? []).filter((candidate) => candidate.id === id);
+  const chosen = offered.find((candidate) => candidate.version === version);
+  if (!chosen) {
+    problems.push(
+      offered.length
+        ? `Question list ${id} has no version ${text(named.version) || '(none)'} among the packs your organization has adopted; it has ${offered.map((candidate) => candidate.version).join(', ')}.`
+        : `Question list ${id || '(none)'} is not one a pack your organization has adopted declares. Give questionList as { id, version }.`,
+    );
+    return undefined;
+  }
+  const copied = questionListForRecord(chosen);
+  const held = new Set(copied.sections.flatMap((section) => section.questions.map((question) => question.id)));
+  for (const given of answers) {
+    if (!held.has(given.question)) problems.push(`The list has no question ${given.question || '(none)'} to answer.`);
+    else if (!(assuranceAnswerValues as readonly string[]).includes(given.answer))
+      problems.push(`Give the answer to question ${given.question}: one of ${assuranceAnswerValues.join(', ')}.`);
+    problems.push(...lengthProblem(`the note on question ${given.question}`, given.note, 2000, false));
+  }
+  const repeated = answers.find(
+    (given, index) => answers.findIndex((other) => other.question === given.question) < index,
+  );
+  if (repeated) problems.push(`Question ${repeated.question} is answered twice.`);
+  return {
+    ...copied,
+    sections: copied.sections.map((section) => ({
+      ...section,
+      questions: section.questions.map((question) => {
+        const given = answers.find((answer) => answer.question === question.id);
+        return {
+          ...question,
+          ...(given?.answer ? { answer: given.answer as AssuranceAnswer } : {}),
+          ...(given?.note ? { note: given.note } : {}),
+        };
+      }),
+    })),
+  };
 }
 
 // ---- safety report
@@ -790,6 +875,14 @@ The text of the document, as it is in force.
 #   causes:
 #     - { id: C1, kind: cause, statement: The checklist had no line for the signature. }
 # A finding names the causes behind it with causes: [C1], and an action the cause it addresses with cause: C1.
+# An action may give the day by which its effect is to be checked (checkBy: 2026-06-15), who checks it when that is
+# not its owner (checkOwner: a person), and the earlier action it follows (follows: A1).
+# An audit or an evaluation of the safety program may be run from a question list a pack you adopted declares:
+#   questionList: { id: example-ridge-audits.operations-audit, version: 1 }
+#   answers:      # each answer is one of ${assuranceAnswerValues.join(', ')}
+#     - { question: Q1, answer: nothing_found }
+#     - { question: Q3, answer: something_found, note: Two batteries are not in the log. }
+# A finding names the question it came from with question: Q3. Questions left out stay unanswered in the draft.
 id: IA-1
 title: Internal audit 1
 owner: Avery Example

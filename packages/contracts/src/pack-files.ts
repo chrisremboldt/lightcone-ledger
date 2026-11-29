@@ -7,6 +7,7 @@ import {
   RuleSectionIdSchema,
 } from './checked-rules.js';
 import { DeclaredRecordTypeSchema } from './declared-record-types.js';
+import { QuestionListSchema } from './question-lists.js';
 import { DocumentPurposeIdSchema, DocumentTypesSchema } from './observations/envelope.js';
 import {
   RequiredRecordHolderSchema,
@@ -166,7 +167,8 @@ export const PackFileSchema = Type.Object(
     sources: Type.Array(PackFileSourceSchema, { minItems: 1, maxItems: 20 }),
     rules: Type.Array(PackFileRuleSchema, {
       maxItems: 200,
-      description: 'At least one, unless the file declares record types: a pack may declare types and no rules yet.',
+      description:
+        'At least one, unless the file declares record types or question lists: a pack may declare those and no rules yet.',
     }),
     sections: Type.Optional(
       Type.Array(RulePackSectionSchema, {
@@ -184,6 +186,14 @@ export const PackFileSchema = Type.Object(
         maxItems: 50,
         description:
           'Record types the pack declares (docs/design/declared-record-types.md). Absent: none, and the digest is as it was without this section.',
+      }),
+    ),
+    questionLists: Type.Optional(
+      Type.Array(QuestionListSchema, {
+        minItems: 1,
+        maxItems: 20,
+        description:
+          'Question lists the pack declares, which an audit is run from (docs/design/audit-question-lists.md). Absent: none, and the digest is as it was without this section.',
       }),
     ),
     digest: Digest,

@@ -459,3 +459,12 @@
 .report-page code {
   overflow-wrap: anywhere;
 }
+
+/* A count of closed actions that opens its list. */
+.report-closed-actions {
+  margin-top: 6px;
+}
+.report-closed-actions ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}

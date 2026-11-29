@@ -15,6 +15,7 @@ A pack file is JSON with format `ledger.pack-file.1`. It holds exactly what the 
 | `rules` | Each rule as data (below). |
 | `sections` | Optional: the sections of the pack in reading order, each `{ id, title }`. With sections, every rule names one in `section`; without, no rule may, and the pack is read in the order of its rules' paragraphs or provision numbers. Carried into the pack version and its digest. |
 | `recordTypes` | Optional: record types the pack declares, as data ([declared-record-types.md](declared-record-types.md)). A file that declares at least one may have no rules. Each is carried into the pack version with its digest; absent, it does not enter the digest. |
+| `questionLists` | Optional: question lists the pack declares, which an audit is run from ([audit-question-lists.md](audit-question-lists.md)). A file that declares at least one may have no rules. Each is carried into the pack version with its digest; absent, it does not enter the digest. |
 | `waiver` | For a waiver: its certificate number, the dates it states it is effective and which flights its conditions cover (`waiver-relief.md`, section 8). Carried into the pack version and its digest. |
 | `digest` | The digest of the pack version the rules make: the same digest the catalogue shows and an adoption pins. |
 

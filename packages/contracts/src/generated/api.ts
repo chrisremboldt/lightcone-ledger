@@ -2019,6 +2019,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sms/question-lists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the question lists an audit may be run from
+         * @description Returns the question lists declared by the packs the organization has adopted, each with its sections, its questions, its digest and the pack version that declares it. An audit or an evaluation of the safety program opened from one copies it whole into its record. Private, not cached. Needs `sms:read`.
+         */
+        get: operations["smsQuestionLists"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sms/program": {
         parameters: {
             query?: never;
@@ -17504,6 +17524,27 @@ export interface operations {
                                     /** @description ledger.v6.sha256.jcs.1 over the declaration without its digest. A record names it. */
                                     digest: string;
                                 }[];
+                                /** @description The question lists the pack declares, each with its digest; an adoption pins them with the rules. Absent on packs that declare none. */
+                                questionLists?: {
+                                    /** @description The pack’s id, a dot and the list’s own name, such as example-ridge-audits.operations-audit. */
+                                    id: string;
+                                    version: number;
+                                    title: string;
+                                    description?: string;
+                                    sections: {
+                                        id: string;
+                                        title: string;
+                                        questions: {
+                                            id: string;
+                                            /** @description The question, in the organization’s own words. */
+                                            text: string;
+                                            /** @description The passage of the organization’s own manual or procedure the question asks about. */
+                                            reference?: string;
+                                        }[];
+                                    }[];
+                                    /** @description ledger.v6.sha256.jcs.1 over the list without its digest. A record run from the list names it. */
+                                    digest: string;
+                                }[];
                                 digest: string;
                             };
                             scope: {
@@ -21139,6 +21180,27 @@ export interface operations {
                                     referenceKind: "person" | "aircraft" | "site" | "component";
                                 })[];
                                 /** @description ledger.v6.sha256.jcs.1 over the declaration without its digest. A record names it. */
+                                digest: string;
+                            }[];
+                            /** @description The question lists the pack declares, each with its digest; an adoption pins them with the rules. Absent on packs that declare none. */
+                            questionLists?: {
+                                /** @description The pack’s id, a dot and the list’s own name, such as example-ridge-audits.operations-audit. */
+                                id: string;
+                                version: number;
+                                title: string;
+                                description?: string;
+                                sections: {
+                                    id: string;
+                                    title: string;
+                                    questions: {
+                                        id: string;
+                                        /** @description The question, in the organization’s own words. */
+                                        text: string;
+                                        /** @description The passage of the organization’s own manual or procedure the question asks about. */
+                                        reference?: string;
+                                    }[];
+                                }[];
+                                /** @description ledger.v6.sha256.jcs.1 over the list without its digest. A record run from the list names it. */
                                 digest: string;
                             }[];
                             digest: string;
@@ -34768,12 +34830,33 @@ export interface operations {
                             /** @description What reading this part needs, which the reader does not hold. */
                             capability: string;
                         };
-                        /** @description Actions of signed safety assurance records, open at the end of the period and of those overdue. Needs sms:read. */
+                        /** @description Actions of signed safety assurance records: open at the end of the period and of those overdue, and the closed ones by whether a check of their effect is recorded. Each list is counted by its length. Needs sms:read. */
                         assuranceActions: {
                             /** @constant */
                             readable: true;
                             open: number;
                             overdue: number;
+                            /** @description Actions closed by the end with a check of their effect recorded by then. */
+                            closedChecked: {
+                                recordId: string;
+                                recordTitle: string;
+                                actionId: string;
+                                what: string;
+                            }[];
+                            /** @description Actions closed by the end with no check of their effect recorded by then. */
+                            closedUnchecked: {
+                                recordId: string;
+                                recordTitle: string;
+                                actionId: string;
+                                what: string;
+                            }[];
+                            /** @description Of those checked, the actions whose latest check by the end found they had not had the effect intended. */
+                            closedNotEffective: {
+                                recordId: string;
+                                recordTitle: string;
+                                actionId: string;
+                                what: string;
+                            }[];
                         } | {
                             /** @constant */
                             readable: false;
@@ -38011,11 +38094,38 @@ export interface operations {
                                 /** @description The cause or contributing factor, in the person’s own words. */
                                 statement: string;
                             }[];
+                            /** @description The question list the record was run from, copied whole when the list was chosen, with the answer and note given to each question. The record stands by itself whatever becomes of the list. */
+                            questionList?: {
+                                id: string;
+                                version: number;
+                                /** @description The digest of the list as its pack declares it. */
+                                digest: string;
+                                title: string;
+                                description?: string;
+                                pack: {
+                                    id: string;
+                                    version: number;
+                                };
+                                sections: {
+                                    id: string;
+                                    title: string;
+                                    questions: {
+                                        id: string;
+                                        text: string;
+                                        reference?: string;
+                                        answer?: "nothing_found" | "something_found" | "not_looked_at" | "does_not_apply";
+                                        /** @description The auditor’s note on the question. */
+                                        note?: string;
+                                    }[];
+                                }[];
+                            };
                             findings: {
                                 id: string;
                                 text: string;
                                 /** @description The causes behind the finding. */
                                 causeIds?: string[];
+                                /** @description The question of the record’s list the finding came from. */
+                                questionId?: string;
                             }[];
                             actions: {
                                 id: string;
@@ -38029,6 +38139,15 @@ export interface operations {
                                 dueOn: string;
                                 findingId?: string;
                                 causeId?: string;
+                                /**
+                                 * Format: date
+                                 * @description The day by which the action’s effect is to be checked.
+                                 */
+                                checkBy?: string;
+                                /** @description Who checks the effect, when it is not the action’s owner. */
+                                checkOwnerId?: string;
+                                /** @description The earlier action of this record this one follows: a further action after one that did not work. */
+                                followsActionId?: string;
                             }[];
                             /**
                              * Format: date
@@ -38428,11 +38547,38 @@ export interface operations {
                                 /** @description The cause or contributing factor, in the person’s own words. */
                                 statement: string;
                             }[];
+                            /** @description The question list the record was run from, copied whole when the list was chosen, with the answer and note given to each question. The record stands by itself whatever becomes of the list. */
+                            questionList?: {
+                                id: string;
+                                version: number;
+                                /** @description The digest of the list as its pack declares it. */
+                                digest: string;
+                                title: string;
+                                description?: string;
+                                pack: {
+                                    id: string;
+                                    version: number;
+                                };
+                                sections: {
+                                    id: string;
+                                    title: string;
+                                    questions: {
+                                        id: string;
+                                        text: string;
+                                        reference?: string;
+                                        answer?: "nothing_found" | "something_found" | "not_looked_at" | "does_not_apply";
+                                        /** @description The auditor’s note on the question. */
+                                        note?: string;
+                                    }[];
+                                }[];
+                            };
                             findings: {
                                 id: string;
                                 text: string;
                                 /** @description The causes behind the finding. */
                                 causeIds?: string[];
+                                /** @description The question of the record’s list the finding came from. */
+                                questionId?: string;
                             }[];
                             actions: {
                                 id: string;
@@ -38446,6 +38592,15 @@ export interface operations {
                                 dueOn: string;
                                 findingId?: string;
                                 causeId?: string;
+                                /**
+                                 * Format: date
+                                 * @description The day by which the action’s effect is to be checked.
+                                 */
+                                checkBy?: string;
+                                /** @description Who checks the effect, when it is not the action’s owner. */
+                                checkOwnerId?: string;
+                                /** @description The earlier action of this record this one follows: a further action after one that did not work. */
+                                followsActionId?: string;
                             }[];
                             /**
                              * Format: date
@@ -38627,6 +38782,24 @@ export interface operations {
                         /** @description What was done. */
                         note: string;
                         actionId: string;
+                    } | {
+                        /** @constant */
+                        kind: "action.check";
+                        /** @description What the person looked at. */
+                        note: string;
+                        actionId: string;
+                        /**
+                         * Format: date
+                         * @description The day the person looked, in the organization’s time zone.
+                         */
+                        checkedOn: string;
+                        /** @description effective: what was done had the effect intended. not_effective: it did not. not_yet: it could not be told yet. */
+                        result: "effective" | "not_effective" | "not_yet";
+                        /**
+                         * Format: date
+                         * @description With not_yet, and only then: the day to look again.
+                         */
+                        lookAgainOn?: string;
                     } | {
                         kind: "record.close" | "record.reopen";
                         note: string;
@@ -38960,6 +39133,162 @@ export interface operations {
                                     typeParameter: string;
                                     versionParameter: string;
                                 };
+                            };
+                        }[];
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Missing capability */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Scoped object unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Stale basis or conflicting idempotency content */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Bounded intake exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+        };
+    };
+    smsQuestionLists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description The question lists declared by packs the organization has adopted, by id and then the newest version first. */
+                        lists: {
+                            /** @description The pack’s id, a dot and the list’s own name, such as example-ridge-audits.operations-audit. */
+                            id: string;
+                            version: number;
+                            title: string;
+                            description?: string;
+                            sections: {
+                                id: string;
+                                title: string;
+                                questions: {
+                                    id: string;
+                                    /** @description The question, in the organization’s own words. */
+                                    text: string;
+                                    /** @description The passage of the organization’s own manual or procedure the question asks about. */
+                                    reference?: string;
+                                }[];
+                            }[];
+                            /** @description ledger.v6.sha256.jcs.1 over the list without its digest. A record run from the list names it. */
+                            digest: string;
+                            /** @description The adopted pack version that declares the list. */
+                            pack: {
+                                id: string;
+                                version: number;
+                                title: string;
                             };
                         }[];
                     };
@@ -39809,6 +40138,23 @@ export interface operations {
                         }[];
                         /** @description Open safety assurance actions due within 30 days or overdue, by owner. */
                         assuranceActions: {
+                            owner: {
+                                id: string;
+                                name: string;
+                            };
+                            actions: {
+                                recordId: string;
+                                recordTitle: string;
+                                assuranceType: "audit" | "program_evaluation" | "occurrence_investigation" | "noncompliance_investigation" | "management_review" | "change_assessment" | "hazard_notice_sent" | "hazard_notice_received";
+                                actionId: string;
+                                what: string;
+                                /** Format: date */
+                                dueOn: string;
+                                overdue: boolean;
+                            }[];
+                        }[];
+                        /** @description Checks of the effect of closed safety assurance actions due within 30 days or overdue, by the person who checks. dueOn is the day the check is due. */
+                        assuranceChecks: {
                             owner: {
                                 id: string;
                                 name: string;
@@ -48695,6 +49041,27 @@ export interface operations {
                                         referenceKind: "person" | "aircraft" | "site" | "component";
                                     })[];
                                     /** @description ledger.v6.sha256.jcs.1 over the declaration without its digest. A record names it. */
+                                    digest: string;
+                                }[];
+                                /** @description The question lists the pack declares, each with its digest; an adoption pins them with the rules. Absent on packs that declare none. */
+                                questionLists?: {
+                                    /** @description The pack’s id, a dot and the list’s own name, such as example-ridge-audits.operations-audit. */
+                                    id: string;
+                                    version: number;
+                                    title: string;
+                                    description?: string;
+                                    sections: {
+                                        id: string;
+                                        title: string;
+                                        questions: {
+                                            id: string;
+                                            /** @description The question, in the organization’s own words. */
+                                            text: string;
+                                            /** @description The passage of the organization’s own manual or procedure the question asks about. */
+                                            reference?: string;
+                                        }[];
+                                    }[];
+                                    /** @description ledger.v6.sha256.jcs.1 over the list without its digest. A record run from the list names it. */
                                     digest: string;
                                 }[];
                                 digest: string;

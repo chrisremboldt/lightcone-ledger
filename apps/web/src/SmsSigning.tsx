@@ -17,6 +17,7 @@ import { Badge, Button, Notice, Spinner } from '@ledger/ui';
 import { json, time, timeZoneLabel } from './format.js';
 import { acceptanceLabels, plainError } from './sms-labels.js';
 import { FailureNotice, useCommand } from './SmsForms.js';
+import { QuestionsAnswered } from './SmsAssurance.js';
 import { documentTime } from './sms-document-dates.js';
 import { MatrixDefinitions, MatrixGrid } from './SmsMatrixGrid.js';
 import type { ConfirmIdentity } from './SmsApp.js';
@@ -578,6 +579,7 @@ function AssuranceStatement({ body }: { body: AssuranceBody & { type: string } }
           </ul>
         </>
       ) : null}
+      {body.questionList && <QuestionsAnswered body={body} />}
       <h4 className="sms-subhead">What it found</h4>
       {body.findings.length === 0 ? (
         <p className="muted">No findings.</p>

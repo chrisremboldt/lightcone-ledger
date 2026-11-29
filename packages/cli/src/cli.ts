@@ -152,6 +152,10 @@ export const usage = `Usage: pnpm ledger <noun> <verb> [options]
   safety issue <document> --recipient "<name>"|everyone... [--from <date>] [--reason "<why>"]
   safety sign <assurance record> [--reason "<why>"]
   safety close-action <assurance record> <action> [--reason "<what was done>"]
+  safety check-action <assurance record> <action> --result effective|not_effective|not_yet [--on <date>]
+              [--again <date>] [--reason "<what you looked at>"]
+                                         whether a closed action had the effect intended; --again is the day to look
+                                         again when it could not be told yet
                                          a person's decisions: each prints what it would record and sends it only
                                          with --reason and a person's credential. A signature on a local Ledger is
                                          confirmed with the person's own development token; on a deployment the
@@ -188,6 +192,8 @@ export { refusalWords };
 
 const options = {
   json: { type: 'boolean' },
+  on: { type: 'string' },
+  again: { type: 'string' },
   help: { type: 'boolean', short: 'h' },
   out: { type: 'string' },
   folder: { type: 'string' },
@@ -298,6 +304,7 @@ const commandOptions: Record<string, readonly string[]> = {
   'safety issue': ['recipient', 'from', 'reason'],
   'safety sign': ['reason'],
   'safety close-action': ['reason'],
+  'safety check-action': ['result', 'on', 'again', 'reason'],
 };
 const commandAliases: Record<string, string> = {
   'me show': 'me',
@@ -343,6 +350,9 @@ async function dispatch(
       hazards: list('hazard'),
       recipients: list('recipient'),
       from: text('from'),
+      result: text('result'),
+      on: text('on'),
+      again: text('again'),
       out: text('out'),
       credential,
       path,

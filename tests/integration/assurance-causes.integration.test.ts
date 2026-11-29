@@ -240,6 +240,9 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('causes on a safety assuran
       dueOn: nextWeek,
       findingId: 'F1',
       causeId: 'C2',
+      checkBy: null,
+      checkOwnerId: null,
+      followsActionId: null,
     });
     expect(closed.assurance!.actions).toMatchObject([{ id: 'A1', state: 'closed', causeId: 'C2' }]);
 

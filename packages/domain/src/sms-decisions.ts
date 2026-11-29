@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  assuranceSigningProblems,
   assuranceTypes,
   type AssuranceBody,
   type CommandRecord,
@@ -44,7 +45,7 @@ import { refreshAcceptedControlRules } from './accepted-control-rules.js';
 import { organization } from './adoptions.js';
 import { lockRecordsOnFile, recordsOnFileScope, refreshRecordsOnFile } from './records-on-file.js';
 import { noticeSmsDecision } from './notice-events.js';
-import { prepareActionClose } from './sms-assurance.js';
+import { prepareActionCheck, prepareActionClose } from './sms-assurance.js';
 
 export type Reauthenticate = () => Promise<ReauthenticationEvidence>;
 
@@ -486,6 +487,10 @@ export async function adoptionContext(
   if (record.status === 'closed')
     throw new DomainError(409, 'record_closed', 'This record is closed; reopen it before adopting it');
   const version = await currentVersion(client, record);
+  if (record.kind === 'assurance') {
+    const problems = assuranceSigningProblems(version.body as AssuranceBody);
+    if (problems.length) throw new DomainError(409, 'assurance_not_ready', problems.join(' ').replace(/\.$/, ''));
+  }
   if (record.kind === 'document') {
     const review = await reviewedDocument(client, record);
     if (!review && version.schema === 'sms.document.2')
@@ -665,6 +670,11 @@ export async function acceptSmsDecision(
   } else if (decision.kind === 'action.close') {
     requireCapability(actor, 'sms:write');
     outcome = await prepareActionClose(client, actor, record, decision.actionId);
+    status = record.status;
+    authority = authoritySnapshot(actor, ['decision:write', 'sms:write']);
+  } else if (decision.kind === 'action.check') {
+    requireCapability(actor, 'sms:write');
+    outcome = await prepareActionCheck(client, actor, record, decision);
     status = record.status;
     authority = authoritySnapshot(actor, ['decision:write', 'sms:write']);
   } else if (

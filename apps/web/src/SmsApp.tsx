@@ -731,6 +731,14 @@ function SafetyHome({
           groups={home.assuranceActions ?? []}
           onOpen={(recordId) => onOpen({ id: recordId, kind: 'assurance' })}
         />
+        {/* Shown once a check is due: a home recorded before checks existed has no such list. */}
+        {(home.assuranceChecks ?? []).length > 0 && (
+          <AssuranceActionsDue
+            checks
+            groups={home.assuranceChecks}
+            onOpen={(recordId) => onOpen({ id: recordId, kind: 'assurance' })}
+          />
+        )}
         <AttentionGroup
           title="Signatures waiting on you"
           description="Risk acceptances within your authority, and documents and safety assurance records waiting for your signature."

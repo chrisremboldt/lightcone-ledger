@@ -490,6 +490,21 @@ function PeriodSummaryView({ summary, principal }: { summary: PeriodSummary; pri
                     many="actions of safety assurance records open"
                   />{' '}
                   open, {assuranceActions.overdue} of them overdue
+                  <ClosedActions
+                    actions={assuranceActions.closedChecked}
+                    one="closed action has a check of its effect recorded"
+                    many="closed actions have a check of their effect recorded"
+                  />
+                  <ClosedActions
+                    actions={assuranceActions.closedUnchecked}
+                    one="closed action has no check of its effect recorded"
+                    many="closed actions have no check of their effect recorded"
+                  />
+                  <ClosedActions
+                    actions={assuranceActions.closedNotEffective}
+                    one="closed action was found by its latest check not to have had the effect intended"
+                    many="closed actions were found by their latest check not to have had the effect intended"
+                  />
                 </>
               ) : (
                 <NotYours part="Actions of safety assurance records" capability={assuranceActions.capability} />
@@ -966,5 +981,38 @@ function FlightFileView({
         )}
       </section>
     </div>
+  );
+}
+
+/** A count of closed safety assurance actions that opens its list: each action with a link to its record. */
+function ClosedActions({
+  actions,
+  one,
+  many,
+}: {
+  actions: { recordId: string; recordTitle: string; actionId: string; what: string }[];
+  one: string;
+  many: string;
+}) {
+  return (
+    <details className="report-closed-actions">
+      <summary>
+        <strong>{actions.length}</strong> {actions.length === 1 ? one : many}
+      </summary>
+      {actions.length === 0 ? (
+        <p className="records-note">None.</p>
+      ) : (
+        <ul>
+          {actions.map((action) => (
+            <li key={`${action.recordId}-${action.actionId}`}>
+              <PlaceLink place={{ section: 'safety', view: 'record', kind: 'assurance', id: action.recordId }}>
+                {action.actionId} of “{action.recordTitle}”
+              </PlaceLink>
+              : {action.what}
+            </li>
+          ))}
+        </ul>
+      )}
+    </details>
   );
 }
