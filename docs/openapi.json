@@ -59942,7 +59942,8 @@
                             "assigned",
                             "due",
                             "overdue",
-                            "acknowledgement"
+                            "acknowledgement",
+                            "published_text"
                           ],
                           "properties": {
                             "assigned": {
@@ -59959,6 +59960,10 @@
                             },
                             "acknowledgement": {
                               "description": "A document is waiting for their acknowledgement.",
+                              "type": "boolean"
+                            },
+                            "published_text": {
+                              "description": "The published text a rule pack quotes changed, or a document was published in the rulemaking it quotes. Sent to people who may adopt packs.",
                               "type": "boolean"
                             }
                           }
@@ -60287,7 +60292,8 @@
                             "assigned",
                             "due",
                             "overdue",
-                            "acknowledgement"
+                            "acknowledgement",
+                            "published_text"
                           ],
                           "properties": {
                             "assigned": {
@@ -60304,6 +60310,10 @@
                             },
                             "acknowledgement": {
                               "description": "A document is waiting for their acknowledgement.",
+                              "type": "boolean"
+                            },
+                            "published_text": {
+                              "description": "The published text a rule pack quotes changed, or a document was published in the rulemaking it quotes. Sent to people who may adopt packs.",
                               "type": "boolean"
                             }
                           }
@@ -60627,6 +60637,10 @@
                       "acknowledgement": {
                         "description": "A document is waiting for their acknowledgement.",
                         "type": "boolean"
+                      },
+                      "published_text": {
+                        "description": "The published text a rule pack quotes changed, or a document was published in the rulemaking it quotes. Sent to people who may adopt packs.",
+                        "type": "boolean"
                       }
                     }
                   },
@@ -60695,7 +60709,8 @@
                             "assigned",
                             "due",
                             "overdue",
-                            "acknowledgement"
+                            "acknowledgement",
+                            "published_text"
                           ],
                           "properties": {
                             "assigned": {
@@ -60712,6 +60727,10 @@
                             },
                             "acknowledgement": {
                               "description": "A document is waiting for their acknowledgement.",
+                              "type": "boolean"
+                            },
+                            "published_text": {
+                              "description": "The published text a rule pack quotes changed, or a document was published in the rulemaking it quotes. Sent to people who may adopt packs.",
                               "type": "boolean"
                             }
                           }
@@ -61104,6 +61123,10 @@
                               },
                               {
                                 "const": "digest",
+                                "type": "string"
+                              },
+                              {
+                                "const": "published_text",
                                 "type": "string"
                               }
                             ]
@@ -67960,6 +67983,11 @@
                             "minimum": 0,
                             "description": "How many of its rules have at least one member with a record the rule requires not on file.",
                             "type": "integer"
+                          },
+                          "withChangedText": {
+                            "minimum": 1,
+                            "description": "How many of its rules have a line saying the published text of their section changed.",
+                            "type": "integer"
                           }
                         }
                       }
@@ -68264,6 +68292,52 @@
                               }
                             ]
                           },
+                          "textChanges": {
+                            "minItems": 1,
+                            "maxItems": 100,
+                            "description": "What the publisher lists for the section this rule quotes after the edition the pack quotes, newest first. Absent when nothing is on file. It changes no count and no result.",
+                            "type": "array",
+                            "items": {
+                              "additionalProperties": false,
+                              "description": "A version of the section the rule quotes that the publisher lists after the edition the pack quotes, or, for a pack quoting a proposal, the section as the Code now holds it. The sentence is what a person reads; it says nothing about the rule.",
+                              "type": "object",
+                              "required": [
+                                "section",
+                                "effectiveOn",
+                                "issuedOn",
+                                "removed",
+                                "sentence"
+                              ],
+                              "properties": {
+                                "section": {
+                                  "minLength": 1,
+                                  "maxLength": 200,
+                                  "type": "string"
+                                },
+                                "effectiveOn": {
+                                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                  "type": "string"
+                                },
+                                "issuedOn": {
+                                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                  "type": "string"
+                                },
+                                "removed": {
+                                  "type": "boolean"
+                                },
+                                "sentence": {
+                                  "minLength": 1,
+                                  "maxLength": 2000,
+                                  "type": "string"
+                                },
+                                "readAt": {
+                                  "minLength": 10,
+                                  "maxLength": 1000,
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          },
                           "complete": {
                             "description": "Every member is counted by an evaluation under this adoption.",
                             "type": "boolean"
@@ -68280,6 +68354,233 @@
                                 "type": "string"
                               }
                             ]
+                          }
+                        }
+                      }
+                    },
+                    "publishedText": {
+                      "minItems": 1,
+                      "maxItems": 20,
+                      "description": "Where the text this pack version quotes is published, when each publisher was last read and what it has listed since. Absent for a pack that does not say where its text is published.",
+                      "type": "array",
+                      "items": {
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "sourceId",
+                          "publication",
+                          "lines",
+                          "changedSections",
+                          "documents",
+                          "follow"
+                        ],
+                        "properties": {
+                          "sourceId": {
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "type": "string"
+                          },
+                          "publication": {
+                            "anyOf": [
+                              {
+                                "additionalProperties": false,
+                                "description": "An edition of a part of the Code of Federal Regulations.",
+                                "type": "object",
+                                "required": [
+                                  "kind",
+                                  "title",
+                                  "part",
+                                  "editionDate"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "const": "code",
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "minimum": 1,
+                                    "maximum": 99,
+                                    "type": "integer"
+                                  },
+                                  "part": {
+                                    "pattern": "^[0-9][0-9A-Za-z]{0,9}$",
+                                    "type": "string"
+                                  },
+                                  "editionDate": {
+                                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                    "description": "The day the quoted edition is revised as of: it holds the text in effect on that day.",
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              {
+                                "additionalProperties": false,
+                                "description": "A document of a rulemaking: proposed text, not in force.",
+                                "type": "object",
+                                "required": [
+                                  "kind",
+                                  "regulationIdNumbers",
+                                  "docketId",
+                                  "quotedDocument"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "const": "rulemaking",
+                                    "type": "string"
+                                  },
+                                  "regulationIdNumbers": {
+                                    "minItems": 1,
+                                    "maxItems": 5,
+                                    "uniqueItems": true,
+                                    "description": "The regulation identifier numbers (RIN) the rulemaking’s documents carry; the first names it.",
+                                    "type": "array",
+                                    "items": {
+                                      "pattern": "^\\d{4}-[A-Z]{2}\\d{2}$",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "docketId": {
+                                    "pattern": "^[A-Z0-9][A-Z0-9-]{2,60}$",
+                                    "description": "The docket, such as FAA-2025-1908.",
+                                    "type": "string"
+                                  },
+                                  "quotedDocument": {
+                                    "additionalProperties": false,
+                                    "description": "The Federal Register document the pack quotes.",
+                                    "type": "object",
+                                    "required": [
+                                      "number",
+                                      "publishedOn"
+                                    ],
+                                    "properties": {
+                                      "number": {
+                                        "minLength": 1,
+                                        "maxLength": 40,
+                                        "type": "string"
+                                      },
+                                      "publishedOn": {
+                                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                        "type": "string"
+                                      }
+                                    }
+                                  },
+                                  "proposes": {
+                                    "additionalProperties": false,
+                                    "description": "The part of the Code the quoted sections would become.",
+                                    "type": "object",
+                                    "required": [
+                                      "title",
+                                      "part"
+                                    ],
+                                    "properties": {
+                                      "title": {
+                                        "minimum": 1,
+                                        "maximum": 99,
+                                        "type": "integer"
+                                      },
+                                      "part": {
+                                        "pattern": "^[0-9][0-9A-Za-z]{0,9}$",
+                                        "type": "string"
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            ]
+                          },
+                          "lines": {
+                            "minItems": 1,
+                            "maxItems": 10,
+                            "description": "What is published and when each publisher was last read, in the organization’s time zone. Every sentence that implies no change names the read it rests on.",
+                            "type": "array",
+                            "items": {
+                              "minLength": 1,
+                              "maxLength": 2000,
+                              "type": "string"
+                            }
+                          },
+                          "changedSections": {
+                            "minimum": 0,
+                            "description": "How many sections this pack quotes have a line beside a rule.",
+                            "type": "integer"
+                          },
+                          "documents": {
+                            "maxItems": 200,
+                            "description": "For a rulemaking: the documents published in it after the one the pack quotes, newest first.",
+                            "type": "array",
+                            "items": {
+                              "additionalProperties": false,
+                              "type": "object",
+                              "required": [
+                                "documentNumber",
+                                "documentType",
+                                "publishedOn",
+                                "line",
+                                "readAt"
+                              ],
+                              "properties": {
+                                "documentNumber": {
+                                  "type": "string"
+                                },
+                                "documentType": {
+                                  "anyOf": [
+                                    {
+                                      "const": "rule",
+                                      "type": "string"
+                                    },
+                                    {
+                                      "const": "proposed_rule",
+                                      "type": "string"
+                                    },
+                                    {
+                                      "const": "notice",
+                                      "type": "string"
+                                    },
+                                    {
+                                      "const": "presidential_document",
+                                      "type": "string"
+                                    },
+                                    {
+                                      "const": "other",
+                                      "type": "string"
+                                    }
+                                  ]
+                                },
+                                "publishedOn": {
+                                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                  "type": "string"
+                                },
+                                "line": {
+                                  "minLength": 1,
+                                  "maxLength": 2000,
+                                  "type": "string"
+                                },
+                                "readAt": {
+                                  "minLength": 10,
+                                  "maxLength": 1000,
+                                  "type": "string"
+                                },
+                                "notice": {
+                                  "minLength": 1,
+                                  "maxLength": 2000,
+                                  "description": "For a document of the publisher’s type Rule: the sentences shown above the list, quoting its action line.",
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          },
+                          "follow": {
+                            "additionalProperties": false,
+                            "description": "The --publications value each adapter takes to follow this publication: code for published-code-amendments, register for published-register-documents.",
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string"
+                              },
+                              "register": {
+                                "type": "string"
+                              }
+                            }
                           }
                         }
                       }
@@ -80178,6 +80479,147 @@
                         "digest": {
                           "pattern": "^[a-f0-9]{64}$",
                           "type": "string"
+                        }
+                      }
+                    },
+                    "publishedAs": {
+                      "minItems": 1,
+                      "maxItems": 20,
+                      "description": "Where the text this version quotes is published, when the pack states it. Beside the pack, outside its digest.",
+                      "type": "array",
+                      "items": {
+                        "additionalProperties": false,
+                        "description": "What one retained source of a pack version is an edition of. Stated beside the pack, outside its digest; a pack that states none is not followed.",
+                        "type": "object",
+                        "required": [
+                          "sourceId",
+                          "publication"
+                        ],
+                        "properties": {
+                          "sourceId": {
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "type": "string"
+                          },
+                          "publication": {
+                            "anyOf": [
+                              {
+                                "additionalProperties": false,
+                                "description": "An edition of a part of the Code of Federal Regulations.",
+                                "type": "object",
+                                "required": [
+                                  "kind",
+                                  "title",
+                                  "part",
+                                  "editionDate"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "const": "code",
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "minimum": 1,
+                                    "maximum": 99,
+                                    "type": "integer"
+                                  },
+                                  "part": {
+                                    "pattern": "^[0-9][0-9A-Za-z]{0,9}$",
+                                    "type": "string"
+                                  },
+                                  "editionDate": {
+                                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                    "description": "The day the quoted edition is revised as of: it holds the text in effect on that day.",
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              {
+                                "additionalProperties": false,
+                                "description": "A document of a rulemaking: proposed text, not in force.",
+                                "type": "object",
+                                "required": [
+                                  "kind",
+                                  "regulationIdNumbers",
+                                  "docketId",
+                                  "quotedDocument"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "const": "rulemaking",
+                                    "type": "string"
+                                  },
+                                  "regulationIdNumbers": {
+                                    "minItems": 1,
+                                    "maxItems": 5,
+                                    "uniqueItems": true,
+                                    "description": "The regulation identifier numbers (RIN) the rulemaking’s documents carry; the first names it.",
+                                    "type": "array",
+                                    "items": {
+                                      "pattern": "^\\d{4}-[A-Z]{2}\\d{2}$",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "docketId": {
+                                    "pattern": "^[A-Z0-9][A-Z0-9-]{2,60}$",
+                                    "description": "The docket, such as FAA-2025-1908.",
+                                    "type": "string"
+                                  },
+                                  "quotedDocument": {
+                                    "additionalProperties": false,
+                                    "description": "The Federal Register document the pack quotes.",
+                                    "type": "object",
+                                    "required": [
+                                      "number",
+                                      "publishedOn"
+                                    ],
+                                    "properties": {
+                                      "number": {
+                                        "minLength": 1,
+                                        "maxLength": 40,
+                                        "type": "string"
+                                      },
+                                      "publishedOn": {
+                                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                                        "type": "string"
+                                      }
+                                    }
+                                  },
+                                  "proposes": {
+                                    "additionalProperties": false,
+                                    "description": "The part of the Code the quoted sections would become.",
+                                    "type": "object",
+                                    "required": [
+                                      "title",
+                                      "part"
+                                    ],
+                                    "properties": {
+                                      "title": {
+                                        "minimum": 1,
+                                        "maximum": 99,
+                                        "type": "integer"
+                                      },
+                                      "part": {
+                                        "pattern": "^[0-9][0-9A-Za-z]{0,9}$",
+                                        "type": "string"
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            ]
+                          },
+                          "sections": {
+                            "description": "For a pack version that declares no sections: the section each rule quoting this source quotes, by rule id.",
+                            "type": "object",
+                            "patternProperties": {
+                              "^(.*)$": {
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "type": "string"
+                              }
+                            }
+                          }
                         }
                       }
                     }

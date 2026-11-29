@@ -9,6 +9,7 @@ import {
 import { RulePackRecordTypeSchema } from './declared-record-types.js';
 import { RulePackQuestionListSchema } from './question-lists.js';
 import { DocumentPurposeIdSchema, DocumentTypesSchema } from './observations/envelope.js';
+import { RulePackPublishedAsSchema } from './published-text.js';
 import { smsRecordKindValues } from './sms.js';
 
 const Identifier = Type.String({ minLength: 1, maxLength: 200 });
@@ -452,7 +453,17 @@ export const DocumentPurposesResponseSchema = Type.Object(
 export type DocumentPurposesResponse = Static<typeof DocumentPurposesResponseSchema>;
 
 export const RulePackVersionResponseSchema = Type.Object(
-  { pack: RulePackVersionSchema },
+  {
+    pack: RulePackVersionSchema,
+    publishedAs: Type.Optional(
+      Type.Array(RulePackPublishedAsSchema, {
+        minItems: 1,
+        maxItems: 20,
+        description:
+          'Where the text this version quotes is published, when the pack states it. Beside the pack, outside its digest.',
+      }),
+    ),
+  },
   { additionalProperties: false },
 );
 export type RulePackVersionResponse = Static<typeof RulePackVersionResponseSchema>;

@@ -9,3 +9,4 @@ export {
   versionThreeLeaves,
 } from './part108-nprm-v3.js';
 export * as part108Checks from './checks.js';
+export { PART108_RULEMAKING, part108NprmPublishedAs } from './published-as.js';

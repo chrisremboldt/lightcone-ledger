@@ -1,0 +1,22 @@
+{
+  "note": "Invented: a document that states its type twice.",
+  "case": "ambiguous",
+  "message": {
+    "contentType": "application/json",
+    "transport": {
+      "method": "GET",
+      "path": "/api/v1/documents.json"
+    },
+    "capturedAt": "2026-11-29T19:30:09.000Z",
+    "bodyText": "{\"document_number\":\"2026-01644\",\"type\":\"Proposed Rule\",\"type\":\"Rule\",\"action\":\"Notice of proposed rulemaking; reopening of comment period.\",\"title\":\"Normalizing Unmanned Aircraft Systems Beyond Visual Line of Sight Operations; Reopening of Comment Period\",\"publication_date\":\"2026-01-28\",\"effective_on\":null,\"docket_ids\":[\"Docket No. FAA-FAA-2025-1908\",\"Notice No. 25-07B\"],\"regulation_id_numbers\":[\"2120-AL82\"],\"cfr_references\":[{\"chapter\":null,\"citation_url\":null,\"part\":\"36\",\"title\":14},{\"chapter\":null,\"citation_url\":null,\"part\":\"43\",\"title\":14},{\"chapter\":null,\"citation_url\":null,\"part\":\"45\",\"title\":14},{\"chapter\":null,\"citation_url\":null,\"part\":\"48\",\"title\":14},{\"chapter\":null,\"citation_url\":null,\"part\":\"89\",\"title\":14},{\"chapter\":null,\"citation_url\":null,\"part\":\"91\",\"title\":14},{\"chapter\":null,\"citation_url\":null,\"part\":\"107\",\"title\":14},{\"chapter\":null,\"citation_url\":null,\"part\":\"108\",\"title\":14},{\"chapter\":null,\"citation_url\":null,\"part\":\"119\",\"title\":14},{\"chapter\":null,\"citation_url\":null,\"part\":\"133\",\"title\":14},{\"chapter\":null,\"citation_url\":null,\"part\":\"135\",\"title\":14},{\"chapter\":null,\"citation_url\":null,\"part\":\"137\",\"title\":14},{\"chapter\":null,\"citation_url\":null,\"part\":\"146\",\"title\":14}],\"html_url\":\"https://www.federalregister.gov/documents/2026/01/28/2026-01644/normalizing-unmanned-aircraft-systems-beyond-visual-line-of-sight-operations-reopening-of-comment\",\"correction_of\":null}"
+  },
+  "expect": {
+    "observations": [],
+    "rejections": [
+      {
+        "reasonIncludes": "Invalid or ambiguous JSON: JSON object contains a duplicate key"
+      }
+    ],
+    "unmapped": []
+  }
+}

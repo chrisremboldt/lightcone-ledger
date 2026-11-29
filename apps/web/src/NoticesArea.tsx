@@ -33,6 +33,7 @@ const kindLabels: Record<NoticeKind, string> = {
   overdue: 'Overdue',
   acknowledgement: 'To acknowledge',
   digest: 'Digest',
+  published_text: 'Published text',
 };
 
 /** The administrator's screens for notices: every notice with its state, and the organization's webhook. */

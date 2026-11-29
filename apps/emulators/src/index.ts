@@ -54,6 +54,17 @@ export { answerMetarRequest, recordedMetarReports, RECORDED_METAR_FILE, type Met
 export { answerTafRequest, recordedTafForecasts, RECORDED_TAF_FILE, type TafAnswer } from './taf.js';
 export { answerTfrRequest, RECORDED_TFR_DIRECTORY, type TfrAnswer } from './tfr.js';
 export {
+  answerCodeVersionsRequest,
+  answerRegisterDocumentsRequest,
+  inventedCodeVersions,
+  inventedRegisterDocuments,
+  publishedTextScenes,
+  recordedCodeVersions,
+  recordedRegisterDocuments,
+  type PublishedTextAnswer,
+  type PublishedTextScene,
+} from './published-text.js';
+export {
   answerSkydioRequest,
   inventedSkydioFlights,
   readSkydioEmulatedFlights,

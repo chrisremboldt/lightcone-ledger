@@ -1,0 +1,201 @@
+{
+  "note": "Fetched 2026-11-29T19:30:09.000Z from the Federal Register's interface (federalregister.gov), GET /api/v1/documents.json?conditions[regulation_id_number]=2120-AL82 asking for the fields the adapter reads: this document's object, cut from the answer as sent. A published government document, kept as reference data.",
+  "case": "valid",
+  "message": {
+    "contentType": "application/json",
+    "transport": {
+      "method": "GET",
+      "path": "/api/v1/documents.json"
+    },
+    "capturedAt": "2026-11-29T19:30:09.000Z",
+    "bodyText": "{\"document_number\":\"2026-01644\",\"type\":\"Proposed Rule\",\"action\":\"Notice of proposed rulemaking; reopening of comment period.\",\"title\":\"Normalizing Unmanned Aircraft Systems Beyond Visual Line of Sight Operations; Reopening of Comment Period\",\"publication_date\":\"2026-01-28\",\"effective_on\":null,\"docket_ids\":[\"Docket No. FAA-FAA-2025-1908\",\"Notice No. 25-07B\"],\"regulation_id_numbers\":[\"2120-AL82\"],\"cfr_references\":[{\"chapter\":null,\"citation_url\":null,\"part\":\"36\",\"title\":14},{\"chapter\":null,\"citation_url\":null,\"part\":\"43\",\"title\":14},{\"chapter\":null,\"citation_url\":null,\"part\":\"45\",\"title\":14},{\"chapter\":null,\"citation_url\":null,\"part\":\"48\",\"title\":14},{\"chapter\":null,\"citation_url\":null,\"part\":\"89\",\"title\":14},{\"chapter\":null,\"citation_url\":null,\"part\":\"91\",\"title\":14},{\"chapter\":null,\"citation_url\":null,\"part\":\"107\",\"title\":14},{\"chapter\":null,\"citation_url\":null,\"part\":\"108\",\"title\":14},{\"chapter\":null,\"citation_url\":null,\"part\":\"119\",\"title\":14},{\"chapter\":null,\"citation_url\":null,\"part\":\"133\",\"title\":14},{\"chapter\":null,\"citation_url\":null,\"part\":\"135\",\"title\":14},{\"chapter\":null,\"citation_url\":null,\"part\":\"137\",\"title\":14},{\"chapter\":null,\"citation_url\":null,\"part\":\"146\",\"title\":14}],\"html_url\":\"https://www.federalregister.gov/documents/2026/01/28/2026-01644/normalizing-unmanned-aircraft-systems-beyond-visual-line-of-sight-operations-reopening-of-comment\",\"correction_of\":null}"
+  },
+  "expect": {
+    "observations": [
+      {
+        "type": "published-text.document",
+        "version": 1,
+        "subject": {
+          "kind": "organization",
+          "id": "organization:tenant-example-ridge",
+          "scope": "ledger"
+        },
+        "occurredAt": "2026-01-28T00:00:00Z",
+        "sourceEventId": "2026-01644 6671f5002d9ab37a",
+        "values": {
+          "documentNumber": "2026-01644",
+          "documentType": "proposed_rule",
+          "sourceType": "Proposed Rule",
+          "action": "Notice of proposed rulemaking; reopening of comment period.",
+          "title": "Normalizing Unmanned Aircraft Systems Beyond Visual Line of Sight Operations; Reopening of Comment Period",
+          "publishedOn": "2026-01-28",
+          "regulationIdNumbers": ["2120-AL82"],
+          "docketIds": ["Docket No. FAA-FAA-2025-1908", "Notice No. 25-07B"],
+          "parts": [
+            {
+              "codeTitle": "14",
+              "part": "36"
+            },
+            {
+              "codeTitle": "14",
+              "part": "43"
+            },
+            {
+              "codeTitle": "14",
+              "part": "45"
+            },
+            {
+              "codeTitle": "14",
+              "part": "48"
+            },
+            {
+              "codeTitle": "14",
+              "part": "89"
+            },
+            {
+              "codeTitle": "14",
+              "part": "91"
+            },
+            {
+              "codeTitle": "14",
+              "part": "107"
+            },
+            {
+              "codeTitle": "14",
+              "part": "108"
+            },
+            {
+              "codeTitle": "14",
+              "part": "119"
+            },
+            {
+              "codeTitle": "14",
+              "part": "133"
+            },
+            {
+              "codeTitle": "14",
+              "part": "135"
+            },
+            {
+              "codeTitle": "14",
+              "part": "137"
+            },
+            {
+              "codeTitle": "14",
+              "part": "146"
+            }
+          ],
+          "readAt": "https://www.federalregister.gov/documents/2026/01/28/2026-01644/normalizing-unmanned-aircraft-systems-beyond-visual-line-of-sight-operations-reopening-of-comment",
+          "follows": ["RIN:2120-AL82", "DOCKET:FAA-2025-1908"]
+        }
+      }
+    ],
+    "rejections": [],
+    "unmapped": [
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/0/chapter"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/0/citation_url"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/1/chapter"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/1/citation_url"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/2/chapter"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/2/citation_url"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/3/chapter"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/3/citation_url"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/4/chapter"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/4/citation_url"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/5/chapter"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/5/citation_url"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/6/chapter"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/6/citation_url"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/7/chapter"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/7/citation_url"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/8/chapter"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/8/citation_url"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/9/chapter"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/9/citation_url"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/10/chapter"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/10/citation_url"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/11/chapter"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/11/citation_url"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/12/chapter"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/12/citation_url"
+      }
+    ]
+  }
+}

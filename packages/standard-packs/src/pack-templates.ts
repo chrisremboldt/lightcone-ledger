@@ -74,7 +74,9 @@ function checkKindCatalogue(): string {
       .map((kind) => `  ${kind.id} version ${kind.version}: ${kind.title}`),
     '',
     'Observation types a rule can read:',
-    ...listObservationTypes(observationRegistry()).map((type) => `  ${type.type} version ${type.version}`),
+    ...listObservationTypes(observationRegistry())
+      .filter((type) => type.readByRules !== false)
+      .map((type) => `  ${type.type} version ${type.version}`),
     '',
     'Operator record types, each with the read a rule takes for it (pnpm ledger records columns <type> gives the',
     'path of each field):',

@@ -53,6 +53,9 @@ Not in the observation: receipt time and the authenticated `sourceId`. Ledger re
 | `crew.duty-period` | interval (required) | person (organization, flight) | `period` (duty, flight_duty, rest) | `role` |
 | `operator.record` | interval (optional) | all six (all six) | `recordType`, `recordVersion`, `record` | — |
 | `organization.record-in-force` | interval (required) | organization (none) | `recordKind` (document, risk_matrix, hazard, assurance), `recordId`, `purposes` | `decisionId`, `title`, `revision`, `riskAssessed`, `riskAccepted`, `item`, `assuranceType`, `recordClass`, `actionId`, `dueAt` |
+| `published-text.amendment` | event | organization (none) | `codeTitle`, `part`, `unit` (section, appendix), `identifier`, `heading`, `effectiveOn`, `issuedOn`, `removed` | `readAt` |
+| `published-text.document` | event | organization (none) | `documentNumber`, `documentType` (rule, proposed_rule, notice, presidential_document, other), `sourceType` (verbatim), `title`, `publishedOn`, `regulationIdNumbers`, `docketIds`, `parts`, `readAt`, `follows` | `action` (verbatim), `effectiveOn`, `correctionOf` |
+| `published-text.read` | event | organization (none) | `interface` (code_versions, register_documents), `following`, `outcome` (answered, failed) | `reason` |
 
 What a rule may and may not infer (abridged; the full list is in code):
 
@@ -70,6 +73,7 @@ What a rule may and may not infer (abridged; the full list is in code):
 - **crew.duty-period**: may read the recorded period. May not: treat an absent `end` as still on duty; treat gaps as rest; treat scheduled or self-reported periods as recorded (fidelity and limitations say which).
 - **organization.record-in-force**: Ledger's own statement, from its decisions, that a controlled document revision, risk matrix version, hazard, signed safety assurance record or open action it set was on file over the interval ([on-file-checks.md](on-file-checks.md), [assurance-records.md](assurance-records.md)). May not: read anything about the record's content; treat an absent end as staying in force; read a hazard count as a judgment of severity.
 - **operator.record**: may read only records whose `recordType@recordVersion` is registered. May not: treat a record as independent verification.
+- **published-text.amendment**, **published-text.document**, **published-text.read**: what a publisher of regulation text did, and each attempt to read it ([published-text-changes.md](published-text-changes.md)). They are closed to rules (`readByRules: false`): a rule that reads one is refused, so none can become a result or a finding. May not: read a version on file as saying a rule that quotes the section is wrong, out of date or still applies; read which paragraph changed; read a document of type rule as a final rule (the publisher gives that type to notifications too, and the action line is never matched on); read the absence of a version or a document as no change, which only a read on file supports.
 
 ## Operator records
 
@@ -77,7 +81,7 @@ What a rule may and may not infer (abridged; the full list is in code):
 
 ## Registry
 
-`packages/contracts/src/observations/registry.ts`: a frozen plain object `{ types, recordTypes }` keyed `type@version`, plus pure functions: `registerObservationType` and `registerOperatorRecordType` (return a new registry; throw on a duplicate key, a malformed id or a non-positive version), `findObservationType`, `findOperatorRecordType`, `listObservationTypes`. `observationRegistryV1` holds the fourteen built-in types. `ObservationHeaderSchema` validates only `type` and `version`, so intake can find the schema before validating the whole observation. Compiling schemas stays with callers (adapters and API already use Ajv); contracts stays dependency-free apart from TypeBox.
+`packages/contracts/src/observations/registry.ts`: a frozen plain object `{ types, recordTypes }` keyed `type@version`, plus pure functions: `registerObservationType` and `registerOperatorRecordType` (return a new registry; throw on a duplicate key, a malformed id or a non-positive version), `findObservationType`, `findOperatorRecordType`, `listObservationTypes`. `observationRegistryV1` holds the seventeen built-in types. `ObservationHeaderSchema` validates only `type` and `version`, so intake can find the schema before validating the whole observation. Compiling schemas stays with callers (adapters and API already use Ajv); contracts stays dependency-free apart from TypeBox.
 
 ## Evolution
 

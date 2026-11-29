@@ -21,6 +21,8 @@ export interface HostOptions {
   readonly broker?: { readonly url: string; readonly username: string; readonly password: string };
   readonly service?: {
     readonly url: string;
+    /** Further URLs read on each poll, for a source asked several questions at once. */
+    readonly moreUrls?: readonly string[];
     /** The URL of one poll, for a service asked for what began in the look-back before it. */
     readonly urlAt?: (now: Date) => string;
     readonly lookBackHours?: number;
@@ -51,6 +53,7 @@ const settings = {
   ADAPTER_FLIGHT: 'flight',
   ADAPTER_STATIONS: 'stations',
   ADAPTER_REGIONS: 'regions',
+  ADAPTER_PUBLICATIONS: 'publications',
   ADAPTER_PROJECT: 'project',
   ADAPTER_POINT_TIMES: 'point-times',
   ADAPTER_POLL_SECONDS: 'poll-seconds',
@@ -80,6 +83,7 @@ const bindingVariables: Record<BindingOption, Variable> = {
   flight: 'ADAPTER_FLIGHT',
   stations: 'ADAPTER_STATIONS',
   regions: 'ADAPTER_REGIONS',
+  publications: 'ADAPTER_PUBLICATIONS',
   project: 'ADAPTER_PROJECT',
   pointTimes: 'ADAPTER_POINT_TIMES',
 };
@@ -121,6 +125,11 @@ Every flag can be given as the environment variable after it instead; the flag w
   --regions <list>           ADAPTER_REGIONS           Circles a flight restriction is recorded for when it touches one,
                                                        as REGION=SITE@LATITUDE,LONGITUDE,RADIUS separated by
                                                        semicolons, the radius in m or km: RIDGE-AREA-1=RIDGE-SITE-1@39.97,-86.13,5km
+  --publications <list>      ADAPTER_PUBLICATIONS      Published regulation text to follow, separated by semicolons:
+                                                       14CFR107@2026-01-01 a part of the Code and the day after which
+                                                       its versions are recorded, RIN:2120-AL82 and DOCKET:FAA-2025-1908
+                                                       a rulemaking. pnpm ledger coverage prints the value for the
+                                                       packs your organization has adopted
   --project <uuid>           ADAPTER_PROJECT           FlightHub 2 only: the project whose completed flights are read
   --point-times <unit>       ADAPTER_POINT_TIMES       FlightHub 2 only: the unit of a track point's timestamp, which
                                                        its documentation does not state: seconds or milliseconds
@@ -129,7 +138,8 @@ Every flag can be given as the environment variable after it instead; the flag w
   --poll-seconds <n>         ADAPTER_POLL_SECONDS      Seconds between reads of the service (default 60 for the
                                                        airspace service, 300 for weather reports, 900 for
                                                        forecasts, 600 for flight restrictions, 120 for the
-                                                       flight service, 300 for FlightHub 2; at least 5)
+                                                       flight service, 300 for FlightHub 2, 21600 for published
+                                                       regulation text; at least 5)
   --look-back-hours <n>      ADAPTER_LOOK_BACK_HOURS   The flight service and FlightHub 2 only: each read asks for
                                                        the flights of this many hours before it (default 168 for
                                                        the flight service, 48 for FlightHub 2)
@@ -147,7 +157,7 @@ Secrets, from the environment only:
                              or the flight service's API token, sent as the whole Authorization header, or
                              FlightHub 2's organization key, sent as X-User-Token
   ADAPTER_SERVICE_API_KEY    The airspace service's API key, if it asks for one (sent as x-api-key)
-  The weather and flight restriction services are public and take no secret.
+  The weather, flight restriction and regulation text services are public and take no secret.
 ${Object.entries(runnableAdapters)
   .filter(([, runnable]) => runnable.startNotice)
   .map(([id, runnable]) => `\n${id}: ${runnable.startNotice}`)
@@ -275,8 +285,12 @@ export function parseHostOptions(argv: readonly string[], env: NodeJS.ProcessEnv
           8760,
         )
       : undefined;
+    const unread = runnable.settingsProblem?.(binding);
+    if (unread) throw new UsageError(unread);
+    const more = runnable.morePaths?.(binding) ?? [];
     service = {
       url: `${origin}${runnable.path(binding)}`,
+      ...(more.length ? { moreUrls: more.map((path) => `${origin}${path}`) } : {}),
       ...(lookBack && lookBackHours
         ? {
             urlAt: (now: Date) =>

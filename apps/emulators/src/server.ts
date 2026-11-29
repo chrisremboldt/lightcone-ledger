@@ -5,6 +5,12 @@ import { answerMetarRequest, recordedMetarReports } from './metar.js';
 import { answerTafRequest, recordedTafForecasts } from './taf.js';
 import { answerTfrRequest } from './tfr.js';
 import {
+  answerCodeVersionsRequest,
+  answerRegisterDocumentsRequest,
+  publishedTextScenes,
+  type PublishedTextScene,
+} from './published-text.js';
+import {
   answerSkydioRequest,
   readSkydioEmulatedFlights,
   skydioEmulatorState,
@@ -39,6 +45,11 @@ export interface EmulatorConfig {
    * is not a local development host and names none, the stand-in is off.
    */
   flightServiceToken?: string;
+  /**
+   * What the stand-ins for the two publishers of regulation text serve: recorded (the answers as fetched), changed
+   * (with invented later versions and documents) or unavailable (503). Default recorded.
+   */
+  publishedTextScene?: PublishedTextScene;
 }
 const local = (host: string): boolean => ['127.0.0.1', 'localhost', '::1'].includes(host);
 export function emulatorConfig(env: NodeJS.ProcessEnv = process.env): EmulatorConfig {
@@ -64,6 +75,9 @@ export function emulatorConfig(env: NodeJS.ProcessEnv = process.env): EmulatorCo
       env.EMULATOR_CALLBACK_ORIGINS ?? 'http://127.0.0.1:4000,http://localhost:4000,http://127.0.0.1:4003'
     ).split(','),
     flightServiceToken: env.SKYDIO_API_TOKEN || (defaults ? 'ledger-local-skydio-token' : undefined),
+    ...(publishedTextScenes.includes(env.EMULATOR_PUBLISHED_TEXT_SCENE as PublishedTextScene)
+      ? { publishedTextScene: env.EMULATOR_PUBLISHED_TEXT_SCENE as PublishedTextScene }
+      : {}),
   };
 }
 
@@ -97,6 +111,8 @@ export interface EmulatorState {
   flightHub2: FlightHub2Project;
   /** What the notice stand-ins received: email over SMTP and webhook calls. */
   notices: NoticeInbox;
+  /** What the publishers of regulation text serve; a test changes it between reads. */
+  publishedTextScene: PublishedTextScene;
 }
 const statuses = new Set([
   'STATUS_UNSPECIFIED',
@@ -170,6 +186,7 @@ export function createEmulator(
     skydio: skydioEmulatorState(new Date().toISOString()),
     flightHub2: new FlightHub2Project(),
     notices: options.notices ?? new NoticeInbox(),
+    publishedTextScene: config.publishedTextScene ?? 'recorded',
   };
   let controlLease: { id: string; owner: 'scenario' | 'trickle'; expires: number } | undefined;
   let scriptedFlight: ScriptedFlight | undefined;
@@ -639,6 +656,29 @@ export function createEmulator(
           'x-ledger-simulation': 'invented-flight-service',
         });
         return response.end(flightService.body);
+      }
+      const published =
+        request.method === 'GET'
+          ? (answerCodeVersionsRequest(
+              path,
+              url.searchParams,
+              state.publishedTextScene,
+              String(request.headers['accept-encoding'] ?? ''),
+            ) ??
+            answerRegisterDocumentsRequest(
+              path,
+              url.searchParams,
+              state.publishedTextScene,
+              `http://${request.headers.host ?? `${config.host}:${config.port}`}`,
+            ))
+          : undefined;
+      if (published) {
+        response.writeHead(published.status, {
+          'content-type': published.status === 406 ? 'text/plain' : 'application/json; charset=utf-8',
+          'cache-control': 'no-store',
+          'x-ledger-simulation': `published-regulation-text-${state.publishedTextScene}`,
+        });
+        return response.end(published.body);
       }
       const restriction = request.method === 'GET' ? answerTfrRequest(path) : undefined;
       if (restriction) {

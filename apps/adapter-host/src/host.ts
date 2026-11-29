@@ -52,7 +52,7 @@ interface Me {
     capabilities: string[];
     observationGrants: { sourceId: string; observationType: string }[];
   };
-  organization?: { name?: string };
+  organization?: { id?: string; name?: string };
 }
 
 const REQUEST_TIMEOUT_MS = 30_000;
@@ -73,6 +73,9 @@ function signalFromProcess(): AbortSignal {
   process.once('SIGINT', stop);
   return controller.signal;
 }
+
+/** A source that records its reads records an unchanged outcome at most this often. */
+const READ_RECORD_EVERY_MS = 3_600_000;
 
 /** Signs in, waiting for Ledger while it cannot be reached. Undefined when stopped first. */
 async function signIn(
@@ -206,10 +209,12 @@ async function runSource(
 
   const ledger = new LedgerClient(options.apiUrl, options.credential, timedFetch(dependencies.fetcher ?? fetch));
   let sourceId: string;
+  let organizationId: string | undefined;
   try {
     const me = await signIn(ledger, options, log, stop);
     if (!me) return 0;
     sourceId = sourceIdFor(me, descriptor, options.sourceId);
+    organizationId = me.organization?.id ? `organization:${me.organization.id}` : undefined;
     if (runnable.oneCurrentPerSubject?.length && !me.principal.capabilities.includes('evidence:read'))
       throw new Error(
         `${me.principal.name} may not read observations: give it evidence:read on the People screen. Before this adapter reports a ${runnable.oneCurrentPerSubject.join(' or ')} it reads the one on file about the same subject, so a changed record replaces the earlier one instead of standing beside it.`,
@@ -230,7 +235,10 @@ async function runSource(
 
   const loop = new SourceLoop({
     adapter: runnable.adapter,
-    context: { subjects: runnable.subjects(options.binding), binding: runnable.binding(options.binding) as never },
+    context: {
+      subjects: runnable.subjects(options.binding),
+      binding: runnable.binding(options.binding, organizationId) as never,
+    },
     sink: new HttpObservationSink({
       ledger,
       sourceId,
@@ -288,6 +296,8 @@ async function runSource(
           ...(runnable.followedPart ? { followedPart: runnable.followedPart } : {}),
           ...(runnable.nextPage ? { nextPage: runnable.nextPage } : {}),
           ...(runnable.maxBytes ? { maxBytes: runnable.maxBytes } : {}),
+          ...(service.moreUrls ? { moreUrls: service.moreUrls } : {}),
+          ...(runnable.recordsReads ? { readAttempts: { everyMs: READ_RECORD_EVERY_MS } } : {}),
           ...(dependencies.fetcher ? { fetcher: dependencies.fetcher } : {}),
         },
         receive,

@@ -35,6 +35,11 @@ export interface ObservationTypeDefinition {
    * such a type; otherwise what the finding reported still happened, and a person closes it.
    */
   readonly keptRecord?: true;
+  /**
+   * False for a type that says what a publisher or a reading process did, not what the organization did: no rule may
+   * read it, so nothing it records can become a result or a finding. Wording, not structure. Absent: rules may read it.
+   */
+  readonly readByRules?: false;
 }
 
 /** A dot path into an observation that may hold a reference, and the kind of subject it names. */

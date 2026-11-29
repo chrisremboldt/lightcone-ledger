@@ -42,7 +42,7 @@ export const djiOsdPositionDescriptor: AdapterDescriptor = {
 ```
 
 - `produces` lists every type the adapter may emit. Emitting anything else fails.
-- `fidelity` claims only what you have done. `synthetic_contract` means built from documentation and run against an emulator only; every adapter in this repository is at that level today except `published-metar-observations`, `published-taf-forecasts` and `published-flight-restrictions`, whose golden files hold answers fetched from the live services (`captured_source_replay`).
+- `fidelity` claims only what you have done. `synthetic_contract` means built from documentation and run against an emulator only; every adapter in this repository is at that level today except `published-metar-observations`, `published-taf-forecasts`, `published-flight-restrictions`, `published-code-amendments` and `published-register-documents`, whose golden files hold answers fetched from the live services (`captured_source_replay`).
 - `limitations` are copied into every observation. Write them for a reader who has never seen the vendor's documentation, and never name the vendor in them.
 - A changed mapping is a new `version`.
 

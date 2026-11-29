@@ -27,6 +27,9 @@ function cited(reference: string): { section: string; paragraph: string } {
   return { section: quoted[2]!, paragraph: quoted[1]!.replace(/107\./g, '§ 107.') };
 }
 
+/** The section of Part 107 a rule's reference names, such as 107.51. */
+export const sectionQuoted = (reference: string): string => cited(reference).section;
+
 /** The leaves placed in their sections, ordered by section and then by paragraph, with the sections in order. */
 export function sectioned(leaves: readonly RulePackLeaf[]): { leaves: RulePackLeaf[]; sections: RulePackSection[] } {
   const placed = inParagraphOrder(

@@ -14,18 +14,23 @@ import {
   type CoverageResult,
   type CoverageSection,
   type PackAdoptionAcceptance,
+  type PublishedTextCoverage,
   type RuleCoverage,
   type RuleCoverageSubject,
   type RuleCoverageSubjectsQuery,
   type RuleCoverageSubjectsResponse,
   type RulePackLeaf,
   type RulePackSection,
+  type RulePackVersion,
   type SubjectReference,
   type SubjectsOnRecordQuery,
   type SubjectsOnRecordResponse,
 } from '@ledger/contracts';
 import { DomainError, type AuthContext, type PoolClient } from '@ledger/persistence';
+import { noticeOrganization } from './notices.js';
+import { publishedFacts, publishedTextEntries } from './published-text.js';
 import { findingIdFor } from './rule-evaluations.js';
+import { rulePackPublishedAs } from './rule-pack-registry.js';
 import { sectionsOf } from './rule-pack-sections.js';
 import { populationMembers, populationPosition, type PopulationMember } from './rule-populations.js';
 import { subjectNames } from './subject-names.js';
@@ -308,6 +313,7 @@ export async function getAdoptionRuleCoverage(
     rules.push(...read);
     sections.push(sectionCounts(section, read));
   }
+  const publishedText = await publishedTextOf(client, principal.tenantId, pack, asOf, rules, sections);
   return {
     adoptionId: adoption.id,
     packId: pack.packId,
@@ -318,7 +324,36 @@ export async function getAdoptionRuleCoverage(
     populationLimit: bound,
     sections,
     rules,
+    ...(publishedText.length ? { publishedText } : {}),
   };
+}
+
+/**
+ * Where the pack version's text is published and what its publishers have listed since, with a line beside each rule
+ * whose section has a later version. It counts nothing and changes no result. Empty for a pack that does not say
+ * where its text is published.
+ */
+async function publishedTextOf(
+  client: PoolClient,
+  tenantId: string,
+  pack: RulePackVersion,
+  asOf: string,
+  rules: RuleCoverage[],
+  sections: CoverageSection[],
+): Promise<PublishedTextCoverage[]> {
+  const publishedAs = rulePackPublishedAs(pack.packId, pack.version);
+  if (!publishedAs.length) return [];
+  const { timeZone } = await noticeOrganization(client, tenantId);
+  const entries = publishedTextEntries(pack, publishedAs, await publishedFacts(client, tenantId), asOf, timeZone);
+  for (const rule of rules) {
+    const changes = entries.flatMap((entry) => entry.changes.get(rule.leafId) ?? []).map(({ change }) => change);
+    if (changes.length) rule.textChanges = changes.slice(0, 100);
+  }
+  for (const section of sections) {
+    const changed = rules.filter((rule) => rule.section === section.id && rule.textChanges).length;
+    if (changed) section.withChangedText = changed;
+  }
+  return entries.map((entry) => entry.coverage);
 }
 
 function pageLimit(limit: number | undefined): number {

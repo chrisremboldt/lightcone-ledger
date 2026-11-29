@@ -8,6 +8,7 @@ import {
   safetyNoticeRecord,
   type NoticeDraft,
 } from './notices.js';
+import { writePublishedTextNotices } from './published-text-notices.js';
 import { openAssuranceActions, organizationDay } from './sms-assurance.js';
 import { documentReading } from './sms-reading.js';
 
@@ -93,6 +94,7 @@ export async function writeDatedNotices(
     });
   }
   let written = await queueNotices(client, tenantId, drafts);
+  written += await writePublishedTextNotices(client, tenantId);
   if (emailNoticesConfigured())
     written += await writeDigests(client, tenantId, today, timeZone, actions, options.digestHour ?? 6);
   return written;

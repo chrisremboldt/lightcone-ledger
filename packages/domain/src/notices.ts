@@ -236,6 +236,7 @@ export interface NoticeDraft {
   dueAt?: string | null;
   by?: string;
   digest?: NoticeContent['digest'];
+  publishedText?: NoticeContent['publishedText'];
   /** The person did it themselves: the organization's webhook hears of it, the person gets no email. */
   ownDoing?: boolean;
 }
@@ -247,6 +248,7 @@ interface RecipientRow {
   due: boolean | null;
   overdue: boolean | null;
   acknowledgement: boolean | null;
+  published_text: boolean | null;
   digest: string | null;
 }
 
@@ -262,7 +264,7 @@ export async function queueNotices(client: PoolClient, tenantId: string, drafts:
   const people = new Map(
     (
       await client.query<RecipientRow>(
-        `SELECT p.id,s.email,s.assigned,s.due,s.overdue,s.acknowledgement,s.digest FROM principals p
+        `SELECT p.id,s.email,s.assigned,s.due,s.overdue,s.acknowledgement,s.published_text,s.digest FROM principals p
          LEFT JOIN notice_settings s ON s.tenant_id=p.tenant_id AND s.principal_id=p.id
          WHERE p.tenant_id=$1 AND p.id=ANY($2::text[]) AND p.active AND p.kind='human'`,
         [tenantId, [...new Set(drafts.map((draft) => draft.recipientId))]],
@@ -287,6 +289,7 @@ export async function queueNotices(client: PoolClient, tenantId: string, drafts:
       ...(draft.dueOn ? { dueOn: draft.dueOn } : {}),
       ...(draft.dueAt ? { dueAt: draft.dueAt } : {}),
       ...(draft.digest ? { digest: draft.digest } : {}),
+      ...(draft.publishedText ? { publishedText: draft.publishedText } : {}),
     };
     const wants = kind === 'digest' ? person.digest !== null && person.digest !== 'none' : (person[kind] ?? true);
     if (emailNotices && person.email && wants && !draft.ownDoing)
@@ -329,7 +332,7 @@ async function insertNotice(
 
 const defaultSettings: NoticeSettings = {
   email: null,
-  choices: { assigned: true, due: true, overdue: true, acknowledgement: true },
+  choices: { assigned: true, due: true, overdue: true, acknowledgement: true, published_text: true },
   digest: 'none',
 };
 
@@ -339,6 +342,7 @@ interface SettingsRow {
   due: boolean;
   overdue: boolean;
   acknowledgement: boolean;
+  published_text: boolean;
   digest: NoticeSettings['digest'];
 }
 function settingsOf(row: SettingsRow | undefined): NoticeSettings {
@@ -350,6 +354,7 @@ function settingsOf(row: SettingsRow | undefined): NoticeSettings {
       due: row.due,
       overdue: row.overdue,
       acknowledgement: row.acknowledgement,
+      published_text: row.published_text,
     },
     digest: row.digest,
   };
@@ -359,7 +364,7 @@ async function readSettings(client: PoolClient, tenantId: string, principalId: s
   return settingsOf(
     (
       await client.query<SettingsRow>(
-        'SELECT email,assigned,due,overdue,acknowledgement,digest FROM notice_settings WHERE tenant_id=$1 AND principal_id=$2',
+        'SELECT email,assigned,due,overdue,acknowledgement,published_text,digest FROM notice_settings WHERE tenant_id=$1 AND principal_id=$2',
         [tenantId, principalId],
       )
     ).rows[0],
@@ -405,7 +410,7 @@ export async function updateNoticeSettings(
   const email = normalizedEmail(update.email);
   const current = (
     await client.query<SettingsRow>(
-      `SELECT email,assigned,due,overdue,acknowledgement,digest FROM notice_settings
+      `SELECT email,assigned,due,overdue,acknowledgement,published_text,digest FROM notice_settings
        WHERE tenant_id=$1 AND principal_id=$2 FOR UPDATE`,
       [actor.tenantId, principalId],
     )
@@ -429,11 +434,11 @@ export async function updateNoticeSettings(
     },
   });
   await client.query(
-    `INSERT INTO notice_settings(tenant_id,principal_id,email,assigned,due,overdue,acknowledgement,digest,updated_at,updated_by)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+    `INSERT INTO notice_settings(tenant_id,principal_id,email,assigned,due,overdue,acknowledgement,digest,updated_at,updated_by,published_text)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
      ON CONFLICT(tenant_id,principal_id) DO UPDATE SET email=EXCLUDED.email,assigned=EXCLUDED.assigned,
        due=EXCLUDED.due,overdue=EXCLUDED.overdue,acknowledgement=EXCLUDED.acknowledgement,digest=EXCLUDED.digest,
-       updated_at=EXCLUDED.updated_at,updated_by=EXCLUDED.updated_by`,
+       updated_at=EXCLUDED.updated_at,updated_by=EXCLUDED.updated_by,published_text=EXCLUDED.published_text`,
     [
       actor.tenantId,
       principalId,
@@ -445,6 +450,7 @@ export async function updateNoticeSettings(
       settings.digest,
       event.received_at,
       actor.id,
+      settings.choices.published_text,
     ],
   );
   await client.query(

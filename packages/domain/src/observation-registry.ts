@@ -71,6 +71,7 @@ export function observationTypeChoice(definition: ObservationTypeDefinition): Ob
 /** Every registered observation type as a person picks one, ordered by title. */
 export function observationTypeChoices(): ObservationTypeChoice[] {
   return listObservationTypes(holder.registry)
+    .filter((definition) => definition.readByRules !== false)
     .map(observationTypeChoice)
     .sort((a, b) => a.title.localeCompare(b.title) || a.type.localeCompare(b.type) || a.version - b.version);
 }

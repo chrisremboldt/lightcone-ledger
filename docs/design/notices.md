@@ -14,6 +14,7 @@ Assigning a finding recorded the assignment and told nobody. The only signals we
 | `due` | An open action of the person's (a finding's action, or a safety assurance record's) is due within three days | By the periodic worker, once per action and due day |
 | `overdue` | Such an action is past its due day | By the periodic worker, once per action and due day |
 | `acknowledgement` | A document is issued or distributed to the person to acknowledge | In the transaction that records the issue or the distribution |
+| `published_text` | The publisher lists a later version of a section a pack the organization adopted quotes, a document was published in the rulemaking a pack quotes, or the Code now holds a part a pack quotes as a proposal ([published-text-changes.md](published-text-changes.md)); sent to every person who may adopt packs | By the periodic worker, once per amendment and once per document, and only after an answered read of the publisher is on file |
 | `digest` | Daily, or weekly on Mondays, for a person who asks: what is assigned to them, what is due within seven days and overdue, what waits for their acknowledgement | By the periodic worker, once per person and day, from 06:00 in the organization's time zone |
 
 No notice repeats by itself; the digest is the repeat. A digest with nothing in it is not written. A person who assigns something to themselves, or signs an action they own, gets no email about it; the webhook still hears of it.
@@ -27,6 +28,7 @@ No notice repeats by itself; the digest is the repeat. A digest with nothing in 
 - `document.acknowledgement:<issue>`: one per reader of that issue.
 - `action.due:<item>:<due day>` and `action.overdue:<item>:<due day>`, where the item is `finding:<id>` or `assurance:<record>:<action>`: a second pass, a second worker or a restart writes nothing; a new due day is a new notice.
 - `digest:<daily|weekly>:<day>`.
+- `published-text.amended:<title>:<part>:<effective day>:<issue day>`, `published-text.in-code:` with the same parts, and `published-text.document:<document number>`. Such a notice carries its subject, its sentence and the publisher's addresses in `publishedText`, fixed when it is written; migration 0097 added the kind and a person's choice for it.
 
 The notice's content is fixed when it is written: the organization's name and time zone, the event, who did it, the record (label, id, reference, title, path; a finding's reference is its subject in the organization's own id beside the name its records give it, and its title is its rule's title, as the open findings list names it), the action id and the due day or instant. The text of an email and the body of a webhook call are made from it when it is sent, with the deployment's public address in front of the path. A safety report, and a record whose confidentiality is not ordinary, is written with its reference and path only; its title is null and nothing of its content is read. An action's text is not carried.
 

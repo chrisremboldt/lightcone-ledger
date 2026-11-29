@@ -11,6 +11,7 @@ import type {
 import {
   isCheckedRuleLeaf,
   isRetainedDocumentSource,
+  listObservationTypes,
   RECORD_FOR_LATER_TIME,
   RECORD_NOT_ON_FILE,
   RuleWordingPlaceholderPattern,
@@ -34,6 +35,7 @@ import {
 } from './check-kinds.js';
 import './check-kind-library.js';
 import { fieldLabel, readTitle, valueLabel } from './field-labels.js';
+import { observationRegistry } from './observation-registry.js';
 import { relatedSubjectProblem } from './related-subjects.js';
 import { sessionReadProblem } from './session-reads.js';
 
@@ -144,6 +146,27 @@ function procedureSource(
 }
 
 /** Describes the first reason a checked rule leaf cannot run, or returns undefined. */
+/**
+ * The first observation type a rule names, in a read, its subject state or its population, that no rule may read
+ * (the type's readByRules is false), or undefined.
+ */
+export function notReadByRules(leaf: Pick<CheckedRuleLeaf, 'reads' | 'population'>): string | undefined {
+  const named = [
+    ...leaf.reads.map((read) => read.type),
+    ...(leaf.population?.of === 'designated' ? [leaf.population.by.type] : []),
+  ];
+  const closed = new Set(
+    listObservationTypes(observationRegistry())
+      .filter((definition) => definition.readByRules === false)
+      .map((definition) => definition.type),
+  );
+  return named.find((type) => closed.has(type));
+}
+
+/** Why a rule may not read a type closed to rules, after the rule's name. */
+export const notReadByRulesWords = (type: string) =>
+  `reads ${type}, which records what a publisher did, not what the organization did, and is read by no rule`;
+
 export function checkedRuleProblem(leaf: CheckedRuleLeaf): string | undefined {
   const { digest, ...content } = leaf;
   const label = `Rule ${leaf.id} version ${leaf.version}`;
@@ -164,6 +187,8 @@ export function checkedRuleProblem(leaf: CheckedRuleLeaf): string | undefined {
     return `${label} pins a different definition of check kind ${kind.id} version ${kind.version}`;
   const names = [...leaf.reads.map((read) => read.name), ...(leaf.subjectState ? [leaf.subjectState.name] : [])];
   if (new Set(names).size !== names.length) return `${label} names an input twice`;
+  const unreadable = notReadByRules(leaf);
+  if (unreadable) return `${label} ${notReadByRulesWords(unreadable)}`;
   const missing = kind.inputs.filter((input) => !input.optional && !names.includes(input.name));
   if (missing.length) return `${label} does not read the check's input ${missing[0]!.name}`;
   const parameterNames = leaf.adoptionParameters.map((parameter) => parameter.name);

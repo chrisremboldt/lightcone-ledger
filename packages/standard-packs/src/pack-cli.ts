@@ -8,7 +8,13 @@ import {
   type PackFileQuote,
   type PackFileRule,
 } from '@ledger/contracts';
-import { findCheckKind, getRulePackVersion, listRulePackVersions, sectionsOf } from '@ledger/domain';
+import {
+  findCheckKind,
+  getRulePackVersion,
+  listRulePackVersions,
+  rulePackPublishedAs,
+  sectionsOf,
+} from '@ledger/domain';
 import { AUTHORITY_READ } from '@ledger/pack-example-waiver';
 import { checkKindsPrintout } from './check-kind-printout.js';
 import { earlierPackFile, ruleVersionLines, withRuleVersions } from './pack-rule-versions.js';
@@ -287,6 +293,11 @@ function list(args: string[]): void {
   console.log(
     [
       `${version.packId} version ${version.version}: ${version.title}`,
+      ...rulePackPublishedAs(version.packId, version.version).map(({ publication }) =>
+        publication.kind === 'code'
+          ? `Published as: ${publication.title} CFR Part ${publication.part}, edition of ${publication.editionDate}.`
+          : `Published as: a proposed rule, Federal Register document ${publication.quotedDocument.number} of ${publication.quotedDocument.publishedOn} (RIN ${publication.regulationIdNumbers.join(', ')}, docket ${publication.docketId}).`,
+      ),
       ...sectionsOf(version).flatMap(({ section, leaves }) => [
         '',
         `${section.title} (${leaves.length} ${leaves.length === 1 ? 'rule' : 'rules'})`,

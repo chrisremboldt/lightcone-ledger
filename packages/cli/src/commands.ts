@@ -706,6 +706,34 @@ function coverageTable(read: AdoptionRuleCoverageResponse, rules: AdoptionRuleCo
 /** A sentence wrapped to the coverage width. */
 const prose = (text: string) => wrap(text, COVERAGE_WIDTH);
 
+/**
+ * Where a pack's text is published, when each publisher was last read and what it has listed since, as the Rules
+ * screen says it, and the setting each adapter takes to follow it.
+ */
+function publishedTextLines(read: AdoptionRuleCoverageResponse): string[] {
+  const lines: string[] = [];
+  for (const entry of read.publishedText ?? []) {
+    lines.push('');
+    for (const line of entry.lines) lines.push(...prose(line));
+    for (const document of entry.documents)
+      if (document.notice) lines.push(...prose(`${document.notice} ${document.readAt}`));
+    for (const document of entry.documents) lines.push(...prose(`  ${document.line} ${document.readAt}`));
+    if (entry.follow.code)
+      lines.push(
+        ...prose(
+          `To follow it in the Code: pnpm adapter:run published-code-amendments --publications "${entry.follow.code}"`,
+        ),
+      );
+    if (entry.follow.register)
+      lines.push(
+        ...prose(
+          `To follow it in the Federal Register: pnpm adapter:run published-register-documents --publications "${entry.follow.register}"`,
+        ),
+      );
+  }
+  return lines;
+}
+
 export interface CoverageOptions {
   pack?: string;
   rule?: string;
@@ -729,11 +757,19 @@ export async function coverage(context: Context, options: CoverageOptions): Prom
       ),
     );
     const rules = options.rule ? [ruleFor(read, options.rule)] : read.rules;
+    if (!options.rule && !options.result) lines.push(...publishedTextLines(read));
     if (!options.rule && !options.result)
       for (const section of read.sections) {
         const inSection = rules.filter((rule) => section.leafIds.includes(rule.leafId));
         lines.push('', ...prose(`${section.title}. ${sectionWords(section)}`));
         lines.push(...coverageTable(read, inSection));
+        for (const rule of inSection)
+          for (const change of rule.textChanges ?? [])
+            lines.push(
+              ...prose(
+                `  ${rule.paragraph ?? rule.title}: ${change.sentence}${change.readAt ? ` ${change.readAt}` : ''}`,
+              ),
+            );
       }
     else
       for (const rule of rules) {

@@ -1,0 +1,22 @@
+{
+  "note": "Invented: the first golden version cut short.",
+  "case": "malformed",
+  "message": {
+    "contentType": "application/json",
+    "transport": {
+      "method": "GET",
+      "path": "/api/versioner/v1/versions/title-14.json"
+    },
+    "capturedAt": "2026-11-29T19:30:09.000Z",
+    "bodyText": "{\"date\":\"2025-11-03\",\"amendment_date\":\"2025-11-03\",\"issue_date\":\"2025-11-03\",\"id"
+  },
+  "expect": {
+    "observations": [],
+    "rejections": [
+      {
+        "reasonIncludes": "Invalid or ambiguous JSON: Invalid or ambiguous JSON text"
+      }
+    ],
+    "unmapped": []
+  }
+}

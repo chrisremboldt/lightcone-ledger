@@ -11,6 +11,7 @@ import {
 } from './retained-document.js';
 import { versionTwo } from './part108-nprm-v2.js';
 import { versionThree } from './part108-nprm-v3.js';
+import { part108NprmPublishedAs } from './published-as.js';
 
 export { PART108_NPRM_SOURCE_ID } from './retained-document.js';
 export const PART108_NPRM_PACK_ID = 'ledger.part108-nprm';
@@ -84,9 +85,11 @@ function versionOne(documentBytes: Buffer): RulePackVersion {
 /** Reads the retained document and assembles every pinned version; throws if any pinned byte changed. */
 export function part108NprmRulePack() {
   const documentBytes = readRetainedDocument();
+  const versions = [versionOne(documentBytes), versionTwo(documentBytes), versionThree(documentBytes)];
   return {
     packId: PART108_NPRM_PACK_ID,
-    versions: [versionOne(documentBytes), versionTwo(documentBytes), versionThree(documentBytes)],
+    versions,
     sources: [{ ...part108NprmDocument, filename: part108NprmFilename, bytes: documentBytes }],
+    publishedAs: part108NprmPublishedAs(versions),
   };
 }

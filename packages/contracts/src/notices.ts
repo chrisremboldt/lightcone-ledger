@@ -5,8 +5,11 @@ import { Type, type Static } from '@sinclair/typebox';
  * something is theirs or due. Both are off unless configured.
  */
 
-/** What a notice says happened: (a) assigned, (b) due soon, (c) overdue, (d) waiting for acknowledgement, (e) digest. */
-export const noticeKindValues = ['assigned', 'due', 'overdue', 'acknowledgement', 'digest'] as const;
+/**
+ * What a notice says happened: (a) assigned, (b) due soon, (c) overdue, (d) waiting for acknowledgement, (e) digest,
+ * (f) the published text a pack quotes changed, or a document was published in the rulemaking it quotes.
+ */
+export const noticeKindValues = ['assigned', 'due', 'overdue', 'acknowledgement', 'digest', 'published_text'] as const;
 export type NoticeKind = (typeof noticeKindValues)[number];
 export const noticeChannelValues = ['email', 'webhook'] as const;
 export type NoticeChannel = (typeof noticeChannelValues)[number];
@@ -15,7 +18,7 @@ export type NoticeState = (typeof noticeStateValues)[number];
 export const noticeDigestValues = ['none', 'daily', 'weekly'] as const;
 export type NoticeDigest = (typeof noticeDigestValues)[number];
 /** The notices a person chooses to receive by email, one by one; the digest is chosen apart. */
-export const noticeEmailChoiceValues = ['assigned', 'due', 'overdue', 'acknowledgement'] as const;
+export const noticeEmailChoiceValues = ['assigned', 'due', 'overdue', 'acknowledgement', 'published_text'] as const;
 export type NoticeEmailChoice = (typeof noticeEmailChoiceValues)[number];
 
 /** An action is due soon from this many days before its due day. */
@@ -34,6 +37,10 @@ const Choices = Type.Object(
     due: Type.Boolean({ description: 'An action of theirs is due within three days.' }),
     overdue: Type.Boolean({ description: 'An action of theirs is overdue; sent once.' }),
     acknowledgement: Type.Boolean({ description: 'A document is waiting for their acknowledgement.' }),
+    published_text: Type.Boolean({
+      description:
+        'The published text a rule pack quotes changed, or a document was published in the rulemaking it quotes. Sent to people who may adopt packs.',
+    }),
   },
   { additionalProperties: false },
 );

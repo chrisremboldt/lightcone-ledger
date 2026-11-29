@@ -601,3 +601,25 @@ export class PkceClient {
     return body.access_token;
   }
 }
+export {
+  type FollowedPart,
+  type PublicationsBinding,
+  parsePublications,
+  translateReadAttempt,
+} from './published-text.js';
+export {
+  codeVersionParts,
+  codeVersionsPath,
+  publishedCodeAmendmentsAdapter,
+  publishedCodeAmendmentsDescriptor,
+  translatePublishedCodeAmendments,
+} from './published-code-amendments.js';
+export {
+  REGISTER_DOCUMENT_FIELDS,
+  publishedRegisterDocumentsAdapter,
+  publishedRegisterDocumentsDescriptor,
+  registerDocumentParts,
+  registerNextPage,
+  registerSearchPaths,
+  translatePublishedRegisterDocuments,
+} from './published-register-documents.js';

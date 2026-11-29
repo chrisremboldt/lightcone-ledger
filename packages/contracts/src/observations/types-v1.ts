@@ -17,7 +17,15 @@ import {
   subjectOf,
 } from './envelope.js';
 import { isOperatorRecordDefinition } from './operator-records/define.js';
+import {
+  publishedTextTypesV1,
+  type PublishedTextAmendmentObservationV1,
+  type PublishedTextDocumentObservationV1,
+  type PublishedTextReadObservationV1,
+} from './published-text-v1.js';
 import type { ObservationTypeDefinition } from './registry.js';
+
+export * from './published-text-v1.js';
 
 const oneOf = <const Values extends readonly string[]>(values: Values, description?: string) =>
   Type.Union(
@@ -1103,6 +1111,7 @@ export const observationTypesV1 = [
   crewDutyPeriodV1,
   operatorRecordV1,
   recordInForceV1,
+  ...publishedTextTypesV1,
 ] as const;
 
 export type ObservationV1 =
@@ -1119,4 +1128,7 @@ export type ObservationV1 =
   | AircraftFaultObservationV1
   | CrewDutyPeriodObservationV1
   | OperatorRecordObservationV1
-  | RecordInForceObservationV1;
+  | RecordInForceObservationV1
+  | PublishedTextAmendmentObservationV1
+  | PublishedTextDocumentObservationV1
+  | PublishedTextReadObservationV1;

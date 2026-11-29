@@ -32,7 +32,27 @@ export interface NoticeItem {
 }
 
 export type NoticeEvent =
-  'finding.assigned' | 'action.assigned' | 'action.due' | 'action.overdue' | 'document.acknowledgement' | 'digest';
+  | 'finding.assigned'
+  | 'action.assigned'
+  | 'action.due'
+  | 'action.overdue'
+  | 'document.acknowledgement'
+  | 'digest'
+  | 'published-text.amended'
+  | 'published-text.in-code'
+  | 'published-text.document';
+
+/**
+ * What a notice about published text says (docs/design/published-text-changes.md), fixed when it is written: the
+ * subject and the sentence, the publisher's own addresses for what changed, and the facts a webhook's receiver reads.
+ * The sentence quotes the publisher's dates, type and action line; it never says a pack is wrong or out of date.
+ */
+export interface NoticePublishedText {
+  subject: string;
+  sentence: string;
+  addresses: string[];
+  facts: Record<string, unknown>;
+}
 
 export interface NoticeDigest {
   period: 'daily' | 'weekly';
@@ -55,6 +75,7 @@ export interface NoticeContent extends Partial<NoticeItem> {
   /** Who did what the notice reports, when a person did. */
   by?: string;
   digest?: NoticeDigest;
+  publishedText?: NoticePublishedText;
 }
 
 const eventKinds: Record<NoticeEvent, NoticeKind> = {
@@ -64,6 +85,9 @@ const eventKinds: Record<NoticeEvent, NoticeKind> = {
   'action.overdue': 'overdue',
   'document.acknowledgement': 'acknowledgement',
   digest: 'digest',
+  'published-text.amended': 'published_text',
+  'published-text.in-code': 'published_text',
+  'published-text.document': 'published_text',
 };
 export const noticeKindOf = (event: NoticeEvent): NoticeKind => eventKinds[event];
 
@@ -139,6 +163,7 @@ export function noticeSentence(
   const by = content.by ?? 'Someone';
   const action = content.actionId ? `Action ${content.actionId}` : 'An action';
   const due = dueWords(content, content.organization.timeZone);
+  if (content.publishedText) return content.publishedText.sentence;
   switch (content.event) {
     case 'finding.assigned':
       return you ? `${by} assigned a finding to you.` : `${by} assigned a finding to ${person}.`;
@@ -160,6 +185,8 @@ export function noticeSentence(
       const digest = content.digest!;
       return `What is yours in ${content.organization.name} ${digest.period === 'weekly' ? 'this week' : 'today'}, ${noticeDay(digest.day)}.`;
     }
+    default:
+      return 'The published text a rule pack quotes changed.';
   }
 }
 
@@ -176,6 +203,9 @@ const subjects: Record<NoticeEvent, string> = {
   'action.overdue': 'An action of yours is overdue',
   'document.acknowledgement': 'A document is waiting for your acknowledgement',
   digest: 'What is yours in Ledger',
+  'published-text.amended': 'The published text a rule pack quotes was amended',
+  'published-text.in-code': 'A proposed part a rule pack quotes is now in the Code of Federal Regulations',
+  'published-text.document': 'A document was published in a rulemaking a rule pack quotes',
 };
 
 const choiceWords: Record<NoticeKind, string> = {
@@ -184,6 +214,7 @@ const choiceWords: Record<NoticeKind, string> = {
   overdue: 'when an action of yours is overdue',
   acknowledgement: 'when a document waits for your acknowledgement',
   digest: 'a digest',
+  published_text: 'when the published text a rule pack quotes changes',
 };
 
 function itemLines(items: NoticeItem[], timeZone: string, publicUrl: string | null, dueLabel: string): string[] {
@@ -197,11 +228,24 @@ function itemLines(items: NoticeItem[], timeZone: string, publicUrl: string | nu
   });
 }
 
+/** What every email about published text ends its account with: what Ledger did not do, and what a person does. */
+export const PUBLISHED_TEXT_NOTICE_CLOSE =
+  'Ledger evaluated nothing again and opened no finding because of this. A person reads the published text and decides what it means for the pack. `pnpm pack:compare` reports what each of the pack’s quotations did in a new text.';
+
 /** The plain-text email for a notice: no tracking, no images, no markup. The subject never holds a title. */
 export function renderNoticeEmail(content: NoticeContent, publicUrl: string | null): { subject: string; text: string } {
   const organization = content.organization.name;
-  const subject = `[${organization}] ${subjects[content.event]}${content.record ? `: ${content.record.label} ${content.record.reference}` : ''}`;
+  const subject = content.publishedText
+    ? `[${organization}] ${content.publishedText.subject}`
+    : `[${organization}] ${subjects[content.event]}${content.record ? `: ${content.record.label} ${content.record.reference}` : ''}`;
   const lines = [organization, '', noticeSentence(content, 'person'), ''];
+  if (content.publishedText)
+    lines.push(
+      ...content.publishedText.addresses.map((address) => `Read it at the publisher: ${address}`),
+      ...(content.publishedText.addresses.length ? [''] : []),
+      PUBLISHED_TEXT_NOTICE_CLOSE,
+      '',
+    );
   if (content.event === 'digest') {
     const digest = content.digest!;
     const zone = content.organization.timeZone;
@@ -260,6 +304,9 @@ export function noticeWebhookBody(
     dueOn: content.dueOn ?? null,
     dueAt: content.dueAt ?? null,
     timeZone: content.organization.timeZone,
+    ...(content.publishedText
+      ? { publishedText: { ...content.publishedText.facts, addresses: content.publishedText.addresses } }
+      : {}),
   };
 }
 

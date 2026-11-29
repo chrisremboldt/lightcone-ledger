@@ -4,6 +4,7 @@ import type {
   AdoptionRuleCoverageResponse,
   CoverageResult,
   NamedSubject,
+  PublishedTextCoverage,
   RuleCoverage,
   RuleCoverageSubjectsResponse,
   SubjectsOnRecordResponse,
@@ -116,6 +117,7 @@ export function RuleCoverageTable({ client, adoptionId }: { client: LedgerClient
     <section aria-label="Coverage by rule" data-testid="rule-coverage">
       {unavailable}
       <h5>Coverage by rule</h5>
+      {shown.publishedText && <PublishedText entries={shown.publishedText} />}
       <CoverageSummary rules={shown.rules} shadow={shown.mode === 'shadow'} filter={filter} onFilter={setFilter} />
       {groups.map(({ section, rules, opens }) => {
         const id = section ? `section/${section.id}` : 'nothing-yet';
@@ -159,6 +161,23 @@ export function RuleCoverageTable({ client, adoptionId }: { client: LedgerClient
                           </span>
                         </>
                       )}
+                      {item.textChanges?.map((change) => (
+                        <p
+                          key={`${change.section}/${change.effectiveOn}/${change.issuedOn}`}
+                          className="rule-text-change"
+                          data-testid="rule-text-change"
+                        >
+                          {change.sentence}
+                          {change.readAt && (
+                            <>
+                              {' '}
+                              <a href={change.readAt} rel="noreferrer" target="_blank">
+                                Read § {change.section} as of that day
+                              </a>
+                            </>
+                          )}
+                        </p>
+                      ))}
                     </th>
                     <td>{checkedByLabels[item.checkedBy]}</td>
                     <td>
@@ -202,6 +221,51 @@ export function RuleCoverageTable({ client, adoptionId }: { client: LedgerClient
         />
       )}
     </section>
+  );
+}
+
+/**
+ * Where the pack's text is published, when each publisher was last read and what it has listed since. Every sentence
+ * comes from the read, in the organization's time zone; nothing here says the pack is wrong or out of date.
+ */
+function PublishedText({ entries }: { entries: readonly PublishedTextCoverage[] }) {
+  return (
+    <div className="rule-published-text" data-testid="rule-published-text">
+      {entries.map((entry) => (
+        <div key={entry.sourceId}>
+          {entry.lines.map((line) => (
+            <p key={line} data-testid="rule-published-text-line">
+              {line}
+            </p>
+          ))}
+          {entry.documents
+            .filter((document) => document.notice)
+            .map((document) => (
+              <Notice
+                key={document.documentNumber}
+                tone="attention"
+                title="A document of the publisher’s type Rule was published"
+              >
+                <span data-testid="rule-published-rule-document">{document.notice}</span>{' '}
+                <a href={document.readAt} rel="noreferrer" target="_blank">
+                  Read document {document.documentNumber}
+                </a>
+              </Notice>
+            ))}
+          {entry.documents.length > 0 && (
+            <ul aria-label="Later documents for this rulemaking" data-testid="rule-published-documents">
+              {entry.documents.map((document) => (
+                <li key={document.documentNumber}>
+                  <a href={document.readAt} rel="noreferrer" target="_blank">
+                    {document.line}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ))}
+    </div>
   );
 }
 

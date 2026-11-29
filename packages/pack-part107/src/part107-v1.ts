@@ -12,6 +12,7 @@ import {
   type QuotedParagraph,
 } from './retained-document.js';
 import { versionTwo } from './part107-v2.js';
+import { part107PublishedAs } from './published-as.js';
 
 export const PART107_PACK_ID = 'ledger.part107';
 
@@ -265,9 +266,11 @@ function versionOne(documentBytes: Buffer): RulePackVersion {
 /** Reads the retained document and assembles every pinned version; throws if any pinned byte changed. */
 export function part107RulePack() {
   const documentBytes = readRetainedDocument();
+  const versions = [versionOne(documentBytes), versionTwo(documentBytes)];
   return {
     packId: PART107_PACK_ID,
-    versions: [versionOne(documentBytes), versionTwo(documentBytes)],
+    versions,
     sources: [{ ...part107Document, filename: part107Filename, bytes: documentBytes }],
+    publishedAs: part107PublishedAs(versions),
   };
 }

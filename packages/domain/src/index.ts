@@ -206,7 +206,14 @@ export {
   type RetainedRuleSource,
   type RulePackRegistration,
 } from './rule-pack-registry.js';
-export { listRulePackVersions, rulePackOrigin } from './rule-pack-registry.js';
+export {
+  leavesQuoting,
+  listRulePackVersions,
+  publishedAsProblem,
+  quotedSection,
+  rulePackOrigin,
+  rulePackPublishedAs,
+} from './rule-pack-registry.js';
 export { declaredQuestionListsProblem, organizationQuestionLists } from './question-lists.js';
 export {
   declaredRecordTypesProblem,
@@ -360,6 +367,8 @@ export {
 export {
   adoptionParameterProblem,
   checkedRuleProblem,
+  notReadByRules,
+  notReadByRulesWords,
   defineCheckedRule,
   withPopulation,
   runCheckedRule,
@@ -1486,3 +1495,21 @@ export {
 } from './program-operators.js';
 export * from './journal-checkpoints.js';
 export * from './journal-timestamps.js';
+export {
+  documentLine,
+  followSettings,
+  followedPart,
+  publishedDay,
+  publishedFacts,
+  publishedTextEntries,
+  quotedAction,
+  readSentence,
+  ruleDocumentSentence,
+  textChangeSentence,
+  type AmendmentFact,
+  type DocumentFact,
+  type PublishedFacts,
+  type PublishedTextEntry,
+  type ReadFact,
+} from './published-text.js';
+export { publishedTextDrafts, writePublishedTextNotices } from './published-text-notices.js';

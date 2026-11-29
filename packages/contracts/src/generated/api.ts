@@ -15492,6 +15492,8 @@ export interface operations {
                                 overdue: boolean;
                                 /** @description A document is waiting for their acknowledgement. */
                                 acknowledgement: boolean;
+                                /** @description The published text a rule pack quotes changed, or a document was published in the rulemaking it quotes. Sent to people who may adopt packs. */
+                                published_text: boolean;
                             };
                             digest: "none" | "daily" | "weekly";
                         };
@@ -15637,6 +15639,8 @@ export interface operations {
                                 overdue: boolean;
                                 /** @description A document is waiting for their acknowledgement. */
                                 acknowledgement: boolean;
+                                /** @description The published text a rule pack quotes changed, or a document was published in the rulemaking it quotes. Sent to people who may adopt packs. */
+                                published_text: boolean;
                             };
                             digest: "none" | "daily" | "weekly";
                         };
@@ -15775,6 +15779,8 @@ export interface operations {
                         overdue?: boolean;
                         /** @description A document is waiting for their acknowledgement. */
                         acknowledgement?: boolean;
+                        /** @description The published text a rule pack quotes changed, or a document was published in the rulemaking it quotes. Sent to people who may adopt packs. */
+                        published_text?: boolean;
                     };
                     digest?: "none" | "daily" | "weekly";
                 };
@@ -15800,6 +15806,8 @@ export interface operations {
                                 overdue: boolean;
                                 /** @description A document is waiting for their acknowledgement. */
                                 acknowledgement: boolean;
+                                /** @description The published text a rule pack quotes changed, or a document was published in the rulemaking it quotes. Sent to people who may adopt packs. */
+                                published_text: boolean;
                             };
                             digest: "none" | "daily" | "weekly";
                         };
@@ -15942,7 +15950,7 @@ export interface operations {
                             id: string;
                             /** Format: date-time */
                             createdAt: string;
-                            kind: "assigned" | "due" | "overdue" | "acknowledgement" | "digest";
+                            kind: "assigned" | "due" | "overdue" | "acknowledgement" | "digest" | "published_text";
                             channel: "email" | "webhook";
                             recipient: {
                                 id: string;
@@ -17818,6 +17826,8 @@ export interface operations {
                             needingAttention: number;
                             /** @description How many of its rules have at least one member with a record the rule requires not on file. */
                             withNoRecord: number;
+                            /** @description How many of its rules have a line saying the published text of their section changed. */
+                            withChangedText?: number;
                         }[];
                         /** @description Every rule, section by section, in the sections’ order. */
                         rules: {
@@ -17867,10 +17877,67 @@ export interface operations {
                                 other: number;
                                 not_evaluated: number;
                             } | null;
+                            /** @description What the publisher lists for the section this rule quotes after the edition the pack quotes, newest first. Absent when nothing is on file. It changes no count and no result. */
+                            textChanges?: {
+                                section: string;
+                                effectiveOn: string;
+                                issuedOn: string;
+                                removed: boolean;
+                                sentence: string;
+                                readAt?: string;
+                            }[];
                             /** @description Every member is counted by an evaluation under this adoption. */
                             complete: boolean;
                             /** @description population_limit: more members than one adoption evaluates; the counts cover the first ones. evaluating: some members have no evaluation yet. */
                             incomplete?: "population_limit" | "evaluating";
+                        }[];
+                        /** @description Where the text this pack version quotes is published, when each publisher was last read and what it has listed since. Absent for a pack that does not say where its text is published. */
+                        publishedText?: {
+                            sourceId: string;
+                            publication: {
+                                /** @constant */
+                                kind: "code";
+                                title: number;
+                                part: string;
+                                /** @description The day the quoted edition is revised as of: it holds the text in effect on that day. */
+                                editionDate: string;
+                            } | {
+                                /** @constant */
+                                kind: "rulemaking";
+                                /** @description The regulation identifier numbers (RIN) the rulemaking’s documents carry; the first names it. */
+                                regulationIdNumbers: string[];
+                                /** @description The docket, such as FAA-2025-1908. */
+                                docketId: string;
+                                /** @description The Federal Register document the pack quotes. */
+                                quotedDocument: {
+                                    number: string;
+                                    publishedOn: string;
+                                };
+                                /** @description The part of the Code the quoted sections would become. */
+                                proposes?: {
+                                    title: number;
+                                    part: string;
+                                };
+                            };
+                            /** @description What is published and when each publisher was last read, in the organization’s time zone. Every sentence that implies no change names the read it rests on. */
+                            lines: string[];
+                            /** @description How many sections this pack quotes have a line beside a rule. */
+                            changedSections: number;
+                            /** @description For a rulemaking: the documents published in it after the one the pack quotes, newest first. */
+                            documents: {
+                                documentNumber: string;
+                                documentType: "rule" | "proposed_rule" | "notice" | "presidential_document" | "other";
+                                publishedOn: string;
+                                line: string;
+                                readAt: string;
+                                /** @description For a document of the publisher’s type Rule: the sentences shown above the list, quoting its action line. */
+                                notice?: string;
+                            }[];
+                            /** @description The --publications value each adapter takes to follow this publication: code for published-code-amendments, register for published-register-documents. */
+                            follow: {
+                                code?: string;
+                                register?: string;
+                            };
                         }[];
                     };
                 };
@@ -21225,6 +21292,39 @@ export interface operations {
                             }[];
                             digest: string;
                         };
+                        /** @description Where the text this version quotes is published, when the pack states it. Beside the pack, outside its digest. */
+                        publishedAs?: {
+                            sourceId: string;
+                            publication: {
+                                /** @constant */
+                                kind: "code";
+                                title: number;
+                                part: string;
+                                /** @description The day the quoted edition is revised as of: it holds the text in effect on that day. */
+                                editionDate: string;
+                            } | {
+                                /** @constant */
+                                kind: "rulemaking";
+                                /** @description The regulation identifier numbers (RIN) the rulemaking’s documents carry; the first names it. */
+                                regulationIdNumbers: string[];
+                                /** @description The docket, such as FAA-2025-1908. */
+                                docketId: string;
+                                /** @description The Federal Register document the pack quotes. */
+                                quotedDocument: {
+                                    number: string;
+                                    publishedOn: string;
+                                };
+                                /** @description The part of the Code the quoted sections would become. */
+                                proposes?: {
+                                    title: number;
+                                    part: string;
+                                };
+                            };
+                            /** @description For a pack version that declares no sections: the section each rule quoting this source quotes, by rule id. */
+                            sections?: {
+                                [key: string]: string;
+                            };
+                        }[];
                     };
                 };
             };

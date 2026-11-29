@@ -1296,6 +1296,16 @@
   width: 100%;
   table-layout: fixed;
 }
+/* What a publisher has listed since the text a pack quotes: plain sentences, lighter than the rule's title. */
+.rule-published-text p,
+.rule-published-text ul {
+  margin: 4px 0;
+}
+.rule-text-change {
+  margin: 4px 0 0;
+  font-weight: 400;
+  font-size: 12.5px;
+}
 .rule-coverage-table th:nth-child(1) {
   width: 38%;
 }

@@ -44,6 +44,7 @@ export function sectionWords(section: CoverageSection): string {
   const asking = [
     section.needingAttention ? `${section.needingAttention} with a subject needing attention` : '',
     section.withNoRecord ? `${section.withNoRecord} with a record not on file` : '',
+    section.withChangedText ? `${section.withChangedText} with changed text` : '',
   ].filter(Boolean);
   const rules = count(section.leafIds.length, 'rule', 'rules');
   return `${rules}: ${[checked.join(', '), asking.join(', ')].filter(Boolean).join('; ')}.`;

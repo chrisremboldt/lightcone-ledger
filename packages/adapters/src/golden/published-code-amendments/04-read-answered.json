@@ -1,0 +1,52 @@
+{
+  "note": "Written by the reading process, not fetched: its statement that one read of the publisher answered.",
+  "case": "valid",
+  "message": {
+    "contentType": "application/vnd.ledger.read-attempt+json",
+    "transport": {
+      "method": "GET",
+      "path": "read-attempt"
+    },
+    "capturedAt": "2026-11-29T19:30:09.000Z",
+    "bodyText": "{\"readAttempt\":1,\"at\":\"2026-11-29T19:30:10.000Z\",\"outcome\":\"answered\"}"
+  },
+  "expect": {
+    "observations": [
+      {
+        "type": "published-text.read",
+        "version": 1,
+        "subject": {
+          "kind": "organization",
+          "id": "organization:tenant-example-ridge",
+          "scope": "ledger"
+        },
+        "occurredAt": "2026-11-29T19:30:10.000Z",
+        "values": {
+          "interface": "code_versions",
+          "following": {
+            "parts": [
+              {
+                "codeTitle": "14",
+                "part": "107",
+                "after": "2025-01-01"
+              },
+              {
+                "codeTitle": "14",
+                "part": "108",
+                "after": "2025-08-07"
+              }
+            ],
+            "regulationIdNumbers": [],
+            "docketIds": []
+          },
+          "outcome": "answered"
+        },
+        "extraLimitations": [
+          "This is the reading process’s own statement of one read. Its retained original is that statement; it holds no bytes from the publisher."
+        ]
+      }
+    ],
+    "rejections": [],
+    "unmapped": []
+  }
+}

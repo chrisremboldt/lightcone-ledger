@@ -21,7 +21,14 @@ import {
   type RulePackRecordType,
   type RulePackVersion,
 } from '@ledger/contracts';
-import { checkParameterProblem, defineCheckedRule, findCheckKind, observationRegistry } from '@ledger/domain';
+import {
+  checkParameterProblem,
+  defineCheckedRule,
+  findCheckKind,
+  notReadByRules,
+  notReadByRulesWords,
+  observationRegistry,
+} from '@ledger/domain';
 import { rulePackRegistrationProblem } from '@ledger/domain/rule-pack-registry';
 import { canonicalDigest, sha256 } from '@ledger/integrity';
 import { Ajv } from 'ajv';
@@ -82,6 +89,8 @@ function checkedLeaf(
     throw new PackFileError(
       `Rule ${rule.id} names check kind ${check.kind} version ${check.version}, which this Ledger does not have`,
     );
+  const closed = notReadByRules(rule);
+  if (closed) throw new PackFileError(`Rule ${rule.id} ${notReadByRulesWords(closed)}`);
   const written = writtenParameterProblem(check.params, check.written);
   if (written) throw new PackFileError(`Rule ${rule.id}: ${written}`);
   const paths = fieldPathProblems(rule, ownTypes);

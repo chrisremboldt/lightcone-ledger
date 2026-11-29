@@ -54,6 +54,7 @@ export function sectionWords(section: CoverageSection, nothingYet = 0): string {
   const asking = [
     section.needingAttention ? `${section.needingAttention} with a subject needing attention` : '',
     section.withNoRecord ? `${section.withNoRecord} with a record not on file` : '',
+    section.withChangedText ? `${section.withChangedText} with changed text` : '',
   ].filter(Boolean);
   const apart = nothingYet ? `${nothingYet} counting nothing yet, listed under ${nothingYetTitle}` : '';
   const rules = count(section.leafIds.length, 'rule', 'rules');
@@ -216,13 +217,17 @@ export function coverageGroups(
     const rules = coverage.rules.filter(
       (rule) => section.leafIds.includes(rule.leafId) && !countsNothingYet(rule) && shown(rule),
     );
-    return { section, rules, opens: filter !== null || rules.some(asksSomething) };
+    return { section, rules, opens: filter !== null || rules.some(asksSomething) || rules.some(textChanged) };
   });
   const nothingYet = coverage.rules.filter((rule) => countsNothingYet(rule) && shown(rule));
-  return [...sections, { section: null, rules: nothingYet, opens: filter !== null }].filter(
-    (group) => group.rules.length > 0,
-  );
+  return [
+    ...sections,
+    { section: null, rules: nothingYet, opens: filter !== null || nothingYet.some(textChanged) },
+  ].filter((group) => group.rules.length > 0);
 }
+
+/** A rule with a line saying the published text of its section changed: its fold is open, so the line is seen. */
+const textChanged = (rule: RuleCoverage): boolean => Boolean(rule.textChanges?.length);
 
 /** How many of a section's rules count nothing yet. */
 export function nothingYetIn(section: CoverageSection, rules: readonly RuleCoverage[]): number {

@@ -253,7 +253,7 @@ describe('notices of what is someone’s or due', () => {
     expect(read.json() as NoticeSettingsResponse).toEqual({
       settings: {
         email: 'avery@example.org',
-        choices: { assigned: true, due: true, overdue: true, acknowledgement: true },
+        choices: { assigned: true, due: true, overdue: true, acknowledgement: true, published_text: true },
         digest: 'none',
       },
       emailAvailable: true,

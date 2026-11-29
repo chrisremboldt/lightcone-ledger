@@ -1,0 +1,50 @@
+{
+  "note": "Fetched 2026-11-29T19:30:09.000Z from the Code of Federal Regulations' interface (ecfr.gov), GET /api/versioner/v1/versions/title-14.json?part=107: this version's object, cut from the answer as sent. Published government regulation data, kept as reference data.",
+  "case": "valid",
+  "message": {
+    "contentType": "application/json",
+    "transport": {
+      "method": "GET",
+      "path": "/api/versioner/v1/versions/title-14.json"
+    },
+    "capturedAt": "2026-11-29T19:30:09.000Z",
+    "bodyText": "{\"date\":\"2025-11-03\",\"amendment_date\":\"2025-11-03\",\"issue_date\":\"2025-11-03\",\"identifier\":\"107.5\",\"name\":\"§ 107.5   [Reserved]\",\"part\":\"107\",\"substantive\":true,\"removed\":false,\"subpart\":\"A\",\"title\":\"14\",\"type\":\"section\"}"
+  },
+  "expect": {
+    "observations": [
+      {
+        "type": "published-text.amendment",
+        "version": 1,
+        "subject": {
+          "kind": "organization",
+          "id": "organization:tenant-example-ridge",
+          "scope": "ledger"
+        },
+        "occurredAt": "2025-11-03T00:00:00Z",
+        "sourceEventId": "14 CFR 107.5 2025-11-03 2025-11-03 08745cda32dc59b9",
+        "values": {
+          "codeTitle": "14",
+          "part": "107",
+          "unit": "section",
+          "identifier": "107.5",
+          "heading": "§ 107.5 [Reserved]",
+          "effectiveOn": "2025-11-03",
+          "issuedOn": "2025-11-03",
+          "removed": false,
+          "readAt": "https://www.ecfr.gov/on/2025-11-03/title-14/section-107.5"
+        }
+      }
+    ],
+    "rejections": [],
+    "unmapped": [
+      {
+        "kind": "json_pointer",
+        "value": "/date"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/subpart"
+      }
+    ]
+  }
+}

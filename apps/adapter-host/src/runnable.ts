@@ -5,8 +5,16 @@ import {
   djiOsdBatteryAdapter,
   djiOsdPositionAdapter,
   jsonArrayElements,
+  codeVersionParts,
+  codeVersionsPath,
   parseMetarStations,
+  parsePublications,
   parseRestrictionRegions,
+  publishedCodeAmendmentsAdapter,
+  publishedRegisterDocumentsAdapter,
+  registerDocumentParts,
+  registerNextPage,
+  registerSearchPaths,
   publishedMetarAdapter,
   publishedTafAdapter,
   publishedTfrAdapter,
@@ -34,6 +42,7 @@ export type BindingOption =
   | 'flight'
   | 'stations'
   | 'regions'
+  | 'publications'
   | 'project'
   | 'pointTimes';
 export type BindingValues = Readonly<Partial<Record<BindingOption, string>>>;
@@ -43,7 +52,8 @@ interface Common {
   readonly adapter: ObservationAdapter<never>;
   readonly delivery: DeliveryKind;
   readonly bindingOptions: readonly BindingOption[];
-  binding(values: BindingValues): unknown;
+  /** The organization's Ledger id is given to an adapter whose observations are about the organization itself. */
+  binding(values: BindingValues, organizationId?: string): unknown;
   subjects(values: BindingValues): SubjectNaming;
   /**
    * Observation types of which the source keeps one changing record per subject: before one is submitted, what is
@@ -68,6 +78,15 @@ export interface PollAdapter extends Common {
    * token in a header of its own.
    */
   readonly serviceCredential: 'bearer' | 'token' | 'none' | { readonly header: string };
+  /** Why the settings, each valid alone, give this adapter nothing to read; checked before `path` is asked. */
+  readonly settingsProblem?: (values: BindingValues) => string | undefined;
+  /** Further paths read on each poll after `path`, for a source asked several questions at once. */
+  readonly morePaths?: (values: BindingValues) => string[];
+  /**
+   * The source's silence must not pass for "no change": each read, answered or failed, is handed to the adapter as a
+   * message of its own, at most once an hour while the outcome stays the same.
+   */
+  readonly recordsReads?: true;
   /** Cuts a response into the messages it holds; each poll then hands over only those not in the previous one. */
   readonly split?: (bytes: Uint8Array) => Uint8Array[] | undefined;
   /** What a part is known by from one poll to the next; default the digest of its bytes. */
@@ -212,6 +231,46 @@ export const runnableAdapters: Readonly<Record<string, RunnableAdapter>> = {
     serviceCredential: 'none',
     follow: restrictionListItems,
   },
+  [publishedCodeAmendmentsAdapter.descriptor.id]: {
+    adapter: publishedCodeAmendmentsAdapter as ObservationAdapter<never>,
+    transport: 'poll',
+    // Each version of a section is its own record, and each read is recorded after what it read: none is dropped.
+    delivery: 'every',
+    bindingOptions: ['publications'],
+    binding: (values, organizationId) => ({
+      ...followedParts(value(values, 'publications')),
+      organizationId,
+    }),
+    subjects: () => sourceNames,
+    settingsProblem: (values) =>
+      followedParts(value(values, 'publications')).parts.length
+        ? undefined
+        : '--publications names no part of the Code, such as 14CFR107@2026-01-01, which is all this adapter reads',
+    path: (values) => codeVersionsPath(followedParts(value(values, 'publications')).parts[0]!),
+    morePaths: (values) => followedParts(value(values, 'publications')).parts.slice(1).map(codeVersionsPath),
+    // The Code is updated once a day; four reads a day find a change within hours and ask little of the service.
+    defaultPollSeconds: 21_600,
+    serviceCredential: 'none',
+    split: codeVersionParts,
+    maxBytes: 8 * 1024 * 1024,
+    recordsReads: true,
+  },
+  [publishedRegisterDocumentsAdapter.descriptor.id]: {
+    adapter: publishedRegisterDocumentsAdapter as ObservationAdapter<never>,
+    transport: 'poll',
+    delivery: 'every',
+    bindingOptions: ['publications'],
+    binding: (values, organizationId) => ({ ...parsePublications(value(values, 'publications')), organizationId }),
+    subjects: () => sourceNames,
+    path: (values) => registerSearchPaths(parsePublications(value(values, 'publications')))[0]!,
+    morePaths: (values) => registerSearchPaths(parsePublications(value(values, 'publications'))).slice(1),
+    defaultPollSeconds: 21_600,
+    serviceCredential: 'none',
+    split: registerDocumentParts,
+    nextPage: registerNextPage,
+    maxBytes: 8 * 1024 * 1024,
+    recordsReads: true,
+  },
   [skydioCloudFlightsAdapter.descriptor.id]: {
     adapter: skydioCloudFlightsAdapter as ObservationAdapter<never>,
     transport: 'poll',
@@ -239,6 +298,12 @@ export const runnableAdapters: Readonly<Record<string, RunnableAdapter>> = {
   [flightHub2Flights.adapter.descriptor.id]: flightHub2Flights,
 };
 
+/** The parts of the Code a --publications value names; the Code is not read for a rulemaking. */
+function followedParts(text: string) {
+  const { parts } = parsePublications(text);
+  return { parts, regulationIdNumbers: [], docketIds: [] };
+}
+
 const IDENTIFIER = /^[A-Za-z0-9_-]{1,128}$/;
 
 /** Why a binding value cannot be used, or undefined. */
@@ -246,6 +311,13 @@ export function bindingProblem(name: BindingOption, given: string): string | und
   if (name === 'regions')
     try {
       parseRestrictionRegions(given);
+      return undefined;
+    } catch (error) {
+      return (error as Error).message;
+    }
+  if (name === 'publications')
+    try {
+      parsePublications(given);
       return undefined;
     } catch (error) {
       return (error as Error).message;

@@ -1,0 +1,66 @@
+{
+  "note": "Fetched 2026-11-29T19:30:09.000Z from the Code of Federal Regulations' interface (ecfr.gov), GET /api/versioner/v1/versions/title-14.json?part=107: this version's object, cut from the answer as sent. Published government regulation data, kept as reference data. Read here with an earlier day than a deployment would configure, so that a version the publisher marks removed is among the samples.",
+  "case": "valid",
+  "message": {
+    "contentType": "application/json",
+    "transport": {
+      "method": "GET",
+      "path": "/api/versioner/v1/versions/title-14.json"
+    },
+    "capturedAt": "2026-11-29T19:30:09.000Z",
+    "bodyText": "{\"date\":\"2020-06-29\",\"amendment_date\":\"2020-06-29\",\"issue_date\":\"2020-06-29\",\"identifier\":\"Special Federal Aviation Regulation No. 118\",\"name\":\"Special Federal Aviation Regulation No. 118 - Relief for Certain Persons During the Coronavirus Disease 2019 (COVID-19) Outbreak\",\"part\":\"107\",\"substantive\":true,\"removed\":true,\"subpart\":null,\"title\":\"14\",\"type\":\"appendix\"}"
+  },
+  "context": {
+    "subjects": {
+      "scope": "source"
+    },
+    "binding": {
+      "parts": [
+        {
+          "codeTitle": "14",
+          "part": "107",
+          "after": "2020-01-01"
+        }
+      ],
+      "regulationIdNumbers": [],
+      "docketIds": [],
+      "organizationId": "organization:tenant-example-ridge"
+    }
+  },
+  "expect": {
+    "observations": [
+      {
+        "type": "published-text.amendment",
+        "version": 1,
+        "subject": {
+          "kind": "organization",
+          "id": "organization:tenant-example-ridge",
+          "scope": "ledger"
+        },
+        "occurredAt": "2020-06-29T00:00:00Z",
+        "sourceEventId": "14 CFR Special Federal Aviation Regulation No. 118 2020-06-29 2020-06-29 156a49b7e9164e93",
+        "values": {
+          "codeTitle": "14",
+          "part": "107",
+          "unit": "appendix",
+          "identifier": "Special Federal Aviation Regulation No. 118",
+          "heading": "Special Federal Aviation Regulation No. 118 - Relief for Certain Persons During the Coronavirus Disease 2019 (COVID-19) Outbreak",
+          "effectiveOn": "2020-06-29",
+          "issuedOn": "2020-06-29",
+          "removed": true
+        }
+      }
+    ],
+    "rejections": [],
+    "unmapped": [
+      {
+        "kind": "json_pointer",
+        "value": "/date"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/subpart"
+      }
+    ]
+  }
+}

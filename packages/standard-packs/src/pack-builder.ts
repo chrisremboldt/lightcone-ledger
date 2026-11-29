@@ -18,7 +18,7 @@ import {
   type RulePackSection,
   type RulePackWaiver,
 } from '@ledger/contracts';
-import { withPopulation } from '@ledger/domain';
+import { notReadByRules, notReadByRulesWords, withPopulation } from '@ledger/domain';
 import { sha256 } from '@ledger/integrity';
 import {
   findObligationType,
@@ -659,6 +659,8 @@ function ruleReport(context: BuildContext, fields: Fields, index: number): Built
   const quoted = Buffer.from(context.text, 'utf8').subarray(found.start, found.end).toString('utf8');
   const built = validated(covered, where);
   if (isPackFileCheckedRule(built)) {
+    const closed = notReadByRules(built);
+    if (closed) throw new PackFileError(`${where} ${notReadByRulesWords(closed)}`);
     const problems = fieldPathProblems(built, context.declared);
     if (problems.length) throw new PackFileError(`${where}: ${problems.join(' ')}`);
   }

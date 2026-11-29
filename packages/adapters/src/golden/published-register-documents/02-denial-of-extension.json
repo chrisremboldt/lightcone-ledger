@@ -1,0 +1,225 @@
+{
+  "note": "Fetched 2026-11-29T19:30:09.000Z from the Federal Register's interface (federalregister.gov), GET /api/v1/documents.json?conditions[regulation_id_number]=2120-AL82 asking for the fields the adapter reads: this document's object, cut from the answer as sent. A published government document, kept as reference data.",
+  "case": "valid",
+  "message": {
+    "contentType": "application/json",
+    "transport": {
+      "method": "GET",
+      "path": "/api/v1/documents.json"
+    },
+    "capturedAt": "2026-11-29T19:30:09.000Z",
+    "bodyText": "{\"document_number\":\"2025-18873\",\"type\":\"Proposed Rule\",\"action\":\"Notice of proposed rulemaking (NPRM); Denial of extension of comment period.\",\"title\":\"Normalizing Unmanned Aircraft Systems Beyond Visual Line of Sight Operations; Denial of Extension of Comment Period\",\"publication_date\":\"2025-09-29\",\"effective_on\":null,\"docket_ids\":[\"Docket No. FAA-2025-1908\",\"Notice No. 25-07A\"],\"regulation_id_numbers\":[\"1652-AA80\",\"2120-AL82\"],\"cfr_references\":[{\"chapter\":null,\"citation_url\":null,\"part\":\"36\",\"title\":14},{\"chapter\":null,\"citation_url\":null,\"part\":\"43\",\"title\":14},{\"chapter\":null,\"citation_url\":null,\"part\":\"45\",\"title\":14},{\"chapter\":null,\"citation_url\":null,\"part\":\"48\",\"title\":14},{\"chapter\":null,\"citation_url\":null,\"part\":\"89\",\"title\":14},{\"chapter\":null,\"citation_url\":null,\"part\":\"91\",\"title\":14},{\"chapter\":null,\"citation_url\":null,\"part\":\"107\",\"title\":14},{\"chapter\":null,\"citation_url\":null,\"part\":\"108\",\"title\":14},{\"chapter\":null,\"citation_url\":null,\"part\":\"119\",\"title\":14},{\"chapter\":null,\"citation_url\":null,\"part\":\"133\",\"title\":14},{\"chapter\":null,\"citation_url\":null,\"part\":\"135\",\"title\":14},{\"chapter\":null,\"citation_url\":null,\"part\":\"137\",\"title\":14},{\"chapter\":null,\"citation_url\":null,\"part\":\"146\",\"title\":14},{\"chapter\":null,\"citation_url\":null,\"part\":\"1540\",\"title\":49},{\"chapter\":null,\"citation_url\":null,\"part\":\"1544\",\"title\":49}],\"html_url\":\"https://www.federalregister.gov/documents/2025/09/29/2025-18873/normalizing-unmanned-aircraft-systems-beyond-visual-line-of-sight-operations-denial-of-extension-of\",\"correction_of\":null}"
+  },
+  "expect": {
+    "observations": [
+      {
+        "type": "published-text.document",
+        "version": 1,
+        "subject": {
+          "kind": "organization",
+          "id": "organization:tenant-example-ridge",
+          "scope": "ledger"
+        },
+        "occurredAt": "2025-09-29T00:00:00Z",
+        "sourceEventId": "2025-18873 cf997cf1a928cc25",
+        "values": {
+          "documentNumber": "2025-18873",
+          "documentType": "proposed_rule",
+          "sourceType": "Proposed Rule",
+          "action": "Notice of proposed rulemaking (NPRM); Denial of extension of comment period.",
+          "title": "Normalizing Unmanned Aircraft Systems Beyond Visual Line of Sight Operations; Denial of Extension of Comment Period",
+          "publishedOn": "2025-09-29",
+          "regulationIdNumbers": ["1652-AA80", "2120-AL82"],
+          "docketIds": ["Docket No. FAA-2025-1908", "Notice No. 25-07A"],
+          "parts": [
+            {
+              "codeTitle": "14",
+              "part": "36"
+            },
+            {
+              "codeTitle": "14",
+              "part": "43"
+            },
+            {
+              "codeTitle": "14",
+              "part": "45"
+            },
+            {
+              "codeTitle": "14",
+              "part": "48"
+            },
+            {
+              "codeTitle": "14",
+              "part": "89"
+            },
+            {
+              "codeTitle": "14",
+              "part": "91"
+            },
+            {
+              "codeTitle": "14",
+              "part": "107"
+            },
+            {
+              "codeTitle": "14",
+              "part": "108"
+            },
+            {
+              "codeTitle": "14",
+              "part": "119"
+            },
+            {
+              "codeTitle": "14",
+              "part": "133"
+            },
+            {
+              "codeTitle": "14",
+              "part": "135"
+            },
+            {
+              "codeTitle": "14",
+              "part": "137"
+            },
+            {
+              "codeTitle": "14",
+              "part": "146"
+            },
+            {
+              "codeTitle": "49",
+              "part": "1540"
+            },
+            {
+              "codeTitle": "49",
+              "part": "1544"
+            }
+          ],
+          "readAt": "https://www.federalregister.gov/documents/2025/09/29/2025-18873/normalizing-unmanned-aircraft-systems-beyond-visual-line-of-sight-operations-denial-of-extension-of",
+          "follows": ["RIN:2120-AL82", "DOCKET:FAA-2025-1908"]
+        }
+      }
+    ],
+    "rejections": [],
+    "unmapped": [
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/0/chapter"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/0/citation_url"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/1/chapter"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/1/citation_url"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/2/chapter"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/2/citation_url"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/3/chapter"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/3/citation_url"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/4/chapter"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/4/citation_url"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/5/chapter"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/5/citation_url"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/6/chapter"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/6/citation_url"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/7/chapter"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/7/citation_url"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/8/chapter"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/8/citation_url"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/9/chapter"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/9/citation_url"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/10/chapter"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/10/citation_url"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/11/chapter"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/11/citation_url"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/12/chapter"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/12/citation_url"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/13/chapter"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/13/citation_url"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/14/chapter"
+      },
+      {
+        "kind": "json_pointer",
+        "value": "/cfr_references/14/citation_url"
+      }
+    ]
+  }
+}

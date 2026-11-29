@@ -1,0 +1,22 @@
+{
+  "note": "Invented: the first golden document cut short.",
+  "case": "malformed",
+  "message": {
+    "contentType": "application/json",
+    "transport": {
+      "method": "GET",
+      "path": "/api/v1/documents.json"
+    },
+    "capturedAt": "2026-11-29T19:30:09.000Z",
+    "bodyText": "{\"document_number\":\"2026-01644\",\"type\":\"Proposed Rule\",\"action\":\"Notice of proposed rulemaking; reopening of comment per"
+  },
+  "expect": {
+    "observations": [],
+    "rejections": [
+      {
+        "reasonIncludes": "Invalid or ambiguous JSON: Invalid or ambiguous JSON text"
+      }
+    ],
+    "unmapped": []
+  }
+}

@@ -710,6 +710,7 @@ export * from './required-records.js';
 export * from './notices.js';
 export * from './rule-evaluations.js';
 export * from './rule-coverage.js';
+export * from './published-text.js';
 export * from './adoptions.js';
 export * from './adoption-commands.js';
 export * from './rule-field-paths.js';

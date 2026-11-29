@@ -239,6 +239,62 @@ const examples: Record<string, ObservationV1> = {
       purposes: ['example.safety-policy'],
     },
   },
+  'published-text.amendment': {
+    type: 'published-text.amendment',
+    version: 1,
+    subject: { kind: 'organization', id: 'organization:tenant-1', scope: 'ledger' },
+    occurredAt: '2026-03-16T00:00:00Z',
+    ...provenance,
+    values: {
+      codeTitle: '14',
+      part: '107',
+      unit: 'section',
+      identifier: '107.51',
+      heading: '§ 107.51 Operating limitations for small unmanned aircraft.',
+      effectiveOn: '2026-03-16',
+      issuedOn: '2026-03-16',
+      removed: false,
+      readAt: 'https://www.ecfr.gov/on/2026-03-16/title-14/section-107.51',
+    },
+  },
+  'published-text.document': {
+    type: 'published-text.document',
+    version: 1,
+    subject: { kind: 'organization', id: 'organization:tenant-1', scope: 'ledger' },
+    occurredAt: '2027-05-14T00:00:00Z',
+    ...provenance,
+    values: {
+      documentNumber: '2027-00001',
+      documentType: 'rule',
+      sourceType: 'Rule',
+      action: 'Final rule.',
+      title: 'An invented rule',
+      publishedOn: '2027-05-14',
+      effectiveOn: '2027-07-13',
+      regulationIdNumbers: ['2120-AL82'],
+      docketIds: ['Docket No. FAA-2025-1908'],
+      parts: [{ codeTitle: '14', part: '108' }],
+      readAt: 'https://www.federalregister.gov/documents/2027/05/14/2027-00001/an-invented-rule',
+      follows: ['RIN:2120-AL82'],
+    },
+  },
+  'published-text.read': {
+    type: 'published-text.read',
+    version: 1,
+    subject: { kind: 'organization', id: 'organization:tenant-1', scope: 'ledger' },
+    occurredAt: '2026-11-28T06:02:00Z',
+    ...provenance,
+    values: {
+      interface: 'code_versions',
+      following: {
+        parts: [{ codeTitle: '14', part: '107', after: '2026-01-01' }],
+        regulationIdNumbers: [],
+        docketIds: [],
+      },
+      outcome: 'failed',
+      reason: 'the service answered 503',
+    },
+  },
 };
 
 /** Each break removes or corrupts one required or unit-bounded field. */
@@ -258,6 +314,10 @@ const breaks: Record<string, (observation: Record<string, any>) => void> = {
   'crew.duty-period': (o) => delete o.interval,
   'operator.record': (o) => (o.values.recordType = 'MaintenanceInspection'),
   'organization.record-in-force': (o) => (o.values.purposes = ['Not a purpose id']),
+  'published-text.amendment': (o) => (o.values.effectiveOn = '16 March 2026'),
+  // The type is one of the publisher's own, matched exactly, never a word Ledger chose.
+  'published-text.document': (o) => (o.values.documentType = 'final_rule'),
+  'published-text.read': (o) => (o.values.outcome = 'no_change'),
 };
 
 const check = (observation: unknown) => {
@@ -281,6 +341,9 @@ describe('observation vocabulary v1', () => {
       'operator.record@1',
       'organization.record-in-force@1',
       'position.fix@1',
+      'published-text.amendment@1',
+      'published-text.document@1',
+      'published-text.read@1',
       'traffic.alert@1',
       'weather.forecast@1',
       'weather.visibility@1',
@@ -602,6 +665,9 @@ const PUBLISHED_DIGESTS: Record<string, string> = {
   'operator.record@1': '684b8d8f7031c2d5aaacd8d9b3f7d967a66f0fea343668a0dafe28c60ed23d7a',
   'organization.record-in-force@1': '017efe903689e3dc85c79b5538a84d9bc3aa94f79b5310387f118990fd7403c0',
   'position.fix@1': 'e6f4abbd6356af9d5482048bdd0c36c6d956ba3c071cb97b19558ef41fd4da8d',
+  'published-text.amendment@1': '2a2457b3644db004f1b99887be6252853c02e359387313e827882b17ee13f23e',
+  'published-text.document@1': '2f7d3c7e20b392df931b8c3b0bcd0e7272f6b7185f375e5723894a6944fe0d3c',
+  'published-text.read@1': '501b9de098cb2666df646a3a26d8d271563e2f48f29af33ea21b3650b2a48e41',
   'traffic.alert@1': '7f0111c64faf3f7336dcd2362aed12ef33e8cad1b86da21d7a5fde236ac94bde',
   'weather.forecast@1': '02b331300842a759c983fefad80055882819e94c275d5019c8a50c7f081cdd0d',
   'weather.visibility@1': 'cab450f1c23ef907c830d2b3d4010a12f215d820fbbebf31af6321e4683167b1',

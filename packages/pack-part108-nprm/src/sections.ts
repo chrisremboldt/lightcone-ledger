@@ -39,6 +39,9 @@ function cited(reference: string): { section: string; paragraph: string } {
   return { section: quoted[1]!, paragraph: `§ ${quoted[1]}${quoted[2]}` };
 }
 
+/** The section of the proposed part a rule's reference names, such as 108.40. */
+export const sectionQuoted = (reference: string): string => cited(reference).section;
+
 /**
  * The leaves placed in the section their paragraph belongs to, ordered by section and then by paragraph, with the
  * sections they use in order.

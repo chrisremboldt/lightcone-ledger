@@ -1,6 +1,7 @@
 import { Type, type SchemaOptions, type Static, type TLiteral } from '@sinclair/typebox';
 import { RulePopulationSchema } from './checked-rules.js';
 import { observationSubjectKindValues } from './observations/envelope.js';
+import { PublishedTextCoverageSchema, TextChangeSchema } from './published-text.js';
 import { NamedSubjectSchema } from './rule-evaluations.js';
 
 const Id = Type.String({ minLength: 1, maxLength: 200 });
@@ -59,6 +60,14 @@ export const RuleCoverageSchema = Type.Object(
         'Members found, at most the population limit plus one; null for a rule no check runs. Without a declared population, the subjects evaluated under the adoption.',
     }),
     counts: Type.Union([CoverageCountsSchema, Type.Null()]),
+    textChanges: Type.Optional(
+      Type.Array(TextChangeSchema, {
+        minItems: 1,
+        maxItems: 100,
+        description:
+          'What the publisher lists for the section this rule quotes after the edition the pack quotes, newest first. Absent when nothing is on file. It changes no count and no result.',
+      }),
+    ),
     complete: Type.Boolean({ description: 'Every member is counted by an evaluation under this adoption.' }),
     incomplete: Type.Optional(
       literals(['population_limit', 'evaluating'], {
@@ -91,6 +100,12 @@ export const CoverageSectionSchema = Type.Object(
       minimum: 0,
       description: 'How many of its rules have at least one member with a record the rule requires not on file.',
     }),
+    withChangedText: Type.Optional(
+      Type.Integer({
+        minimum: 1,
+        description: 'How many of its rules have a line saying the published text of their section changed.',
+      }),
+    ),
   },
   Closed,
 );
@@ -113,6 +128,14 @@ export const AdoptionRuleCoverageResponseSchema = Type.Object(
         'The sections of the adopted pack version in reading order, each with its rules. A pack that declares none has one section holding every rule in the order of their paragraphs or provision numbers.',
     }),
     rules: Type.Array(RuleCoverageSchema, { description: 'Every rule, section by section, in the sections’ order.' }),
+    publishedText: Type.Optional(
+      Type.Array(PublishedTextCoverageSchema, {
+        minItems: 1,
+        maxItems: 20,
+        description:
+          'Where the text this pack version quotes is published, when each publisher was last read and what it has listed since. Absent for a pack that does not say where its text is published.',
+      }),
+    ),
   },
   Closed,
 );

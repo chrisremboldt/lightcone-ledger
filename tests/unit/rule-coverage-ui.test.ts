@@ -373,6 +373,31 @@ describe('the counts a pack’s coverage opens with', () => {
     expect(sectionWords(section('b'))).toBe('2 rules: 2 checked automatically.');
   });
 
+  it('opens a section, and the rules counting nothing yet, where a rule says its published text changed', () => {
+    const change = {
+      section: '107.51',
+      effectiveOn: '2026-03-16',
+      issuedOn: '2026-03-16',
+      removed: false,
+      sentence: 'The published text of § 107.51 was amended on 16 March 2026, after the edition this pack quotes.',
+    };
+    const withChange = (leafId: string) =>
+      rules.map((item) => (item.leafId === leafId ? { ...item, textChanges: [change] } : item));
+    const opens = (leafId: string) =>
+      Object.fromEntries(
+        coverageGroups({ sections: coverage.sections, rules: withChange(leafId) }, null).map((group) => [
+          group.section?.id ?? 'nothing yet',
+          group.opens,
+        ]),
+      );
+    // A line is never inside a closed fold: not in a section with nothing else to do, not among the uncounted.
+    expect(opens('b.supported')).toEqual({ a: true, b: true, 'nothing yet': false });
+    expect(opens('c.nothing')).toEqual({ a: true, b: false, 'nothing yet': true });
+    expect(sectionWords({ ...section('b'), withChangedText: 1 })).toBe(
+      '2 rules: 2 checked automatically; 1 with changed text.',
+    );
+  });
+
   it('with a filter, shows only the sections with a matching rule, open, with those rules', () => {
     const shown = (filter: Parameters<typeof coverageGroups>[1]) =>
       coverageGroups(coverage, filter).map((group) => [

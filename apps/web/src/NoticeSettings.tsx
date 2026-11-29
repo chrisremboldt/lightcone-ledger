@@ -16,6 +16,7 @@ export const noticeChoiceLabels: Record<NoticeEmailChoice, string> = {
   due: 'An action of mine is due within three days',
   overdue: 'An action of mine is overdue',
   acknowledgement: 'A document is waiting for my acknowledgement',
+  published_text: 'The published text a rule pack quotes changed (sent to people who may adopt packs)',
 };
 export const noticeDigestLabels: Record<NoticeDigest, string> = {
   none: 'No digest',
@@ -97,7 +98,8 @@ export function NoticeChoices({ client }: { client: LedgerClient }) {
             <label key={choice} className="people-capability">
               <input
                 type="checkbox"
-                checked={choices[choice]}
+                // An answer recorded before a kind existed lacks it; a kind is on until a person turns it off.
+                checked={choices[choice] ?? true}
                 onChange={(event) => setChoices({ ...choices, [choice]: event.target.checked })}
               />
               {noticeChoiceLabels[choice]}

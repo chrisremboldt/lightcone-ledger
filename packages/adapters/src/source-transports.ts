@@ -225,6 +225,45 @@ export interface ServicePollConfig {
    * or undefined at the last page. Every page is read on the polled host before anything is handed over.
    */
   readonly nextPage?: (bytes: Uint8Array, url: string) => string | undefined;
+  /**
+   * With split: further URLs read on each poll after `url`, each with its own pages, for a source asked several
+   * questions at once. Every one is read before anything is handed over, so a poll that could not read one hands
+   * over nothing.
+   */
+  readonly moreUrls?: readonly string[];
+  /**
+   * Hands over, after what a poll read, one more message the transport writes itself: that the poll answered, or
+   * that it failed and why (READ_ATTEMPT_CONTENT_TYPE). For a source whose silence must not pass for "no change".
+   * A poll that answered is handed over at most once in `everyMs`; a run of failures once at its start and then
+   * once in `everyMs`.
+   */
+  readonly readAttempts?: { readonly everyMs: number };
+}
+
+/** The content type of the message a transport writes about one of its own reads. */
+export const READ_ATTEMPT_CONTENT_TYPE = 'application/vnd.ledger.read-attempt+json';
+
+/** What a transport says of one read of its source. It holds no bytes of the source. */
+export interface ReadAttempt {
+  readonly readAttempt: 1;
+  /** When the attempt ended. */
+  readonly at: string;
+  readonly outcome: 'answered' | 'failed';
+  /** For a failed attempt, the transport's own words, at most 300 characters. */
+  readonly reason?: string;
+}
+
+/** The attempt a message states, or undefined when the message is not one a transport wrote about a read. */
+export function readAttemptOf(message: { bytes: Uint8Array; contentType: string }): ReadAttempt | undefined {
+  if (message.contentType !== READ_ATTEMPT_CONTENT_TYPE) return undefined;
+  try {
+    const attempt = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(message.bytes)) as ReadAttempt;
+    return attempt?.readAttempt === 1 && (attempt.outcome === 'answered' || attempt.outcome === 'failed')
+      ? attempt
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** An item a list names: the path it is read at, and a key that changes when the list's entry for it changes. */
@@ -405,6 +444,36 @@ export class ServicePoll {
       throw new Error('The poll interval is a positive number of milliseconds');
     if (config.nextPage && !config.split && !config.follow)
       throw new Error('A list read page by page is cut into parts or followed');
+    if (config.moreUrls?.length && (!config.split || config.follow))
+      throw new Error('Several URLs are read only when each response is cut into parts');
+  }
+
+  private lastAttempt?: { outcome: ReadAttempt['outcome']; at: number };
+
+  /** Hands over what the poll just came to, unless the same outcome was handed over within the bound. */
+  private async attempted(outcome: ReadAttempt['outcome'], reason?: string): Promise<void> {
+    const bound = this.config.readAttempts;
+    if (!bound || this.halt.signal.aborted) return;
+    const now = Date.now();
+    if (this.lastAttempt?.outcome === outcome && now - this.lastAttempt.at < bound.everyMs) return;
+    const at = new Date(now).toISOString();
+    const attempt: ReadAttempt = {
+      readAttempt: 1,
+      at,
+      outcome,
+      ...(reason ? { reason: reason.slice(0, 300) } : {}),
+    };
+    try {
+      await this.receive({
+        bytes: new TextEncoder().encode(JSON.stringify(attempt)),
+        contentType: READ_ATTEMPT_CONTENT_TYPE,
+        transport: { method: 'GET', path: 'read-attempt' },
+        capturedAt: at,
+      });
+      this.lastAttempt = { outcome, at: now };
+    } catch {
+      // The loop is stopping and takes no more messages.
+    }
   }
 
   private log(event: SourceLoopEvent): void {
@@ -529,6 +598,7 @@ export class ServicePoll {
     const { config } = this;
     const first = typeof config.url === 'function' ? config.url(new Date()) : config.url;
     const pages = await this.readPages(first);
+    for (const more of config.moreUrls ?? []) pages.push(...(await this.readPages(more)));
     this.polls++;
     const capturedAt = new Date().toISOString();
     const path = new URL(first).pathname;
@@ -562,9 +632,11 @@ export class ServicePoll {
       try {
         await this.poll();
         attempt = 0;
+        await this.attempted('answered');
       } catch (error) {
         if (error instanceof ServiceCredentialRefused) throw error;
         if (this.halt.signal.aborted) return;
+        await this.attempted('failed', (error as Error).message);
         // The service answered and something after that failed: the backoff starts again.
         if (this.polls > before) attempt = 0;
         wait = retryDelay(attempt++, this.config.retry ?? defaultRetryPolicy, this.config.random);

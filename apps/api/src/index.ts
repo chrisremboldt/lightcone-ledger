@@ -127,6 +127,7 @@ import {
   getReceipts,
   getRulePackVersion,
   listRulePackVersions,
+  rulePackPublishedAs,
   getRuleSource,
   getOrganizationCoverage,
   getAdoptionRuleCoverage,
@@ -780,7 +781,8 @@ export async function createApp(options: AppOptions = {}) {
       readRules(request, async () => {
         const pack = getRulePackVersion(request.params.packId, request.params.version);
         if (!pack) throw new DomainError(404, 'rule_pack_not_found', 'The requested rule pack version was not found');
-        return { pack };
+        const publishedAs = rulePackPublishedAs(pack.packId, pack.version);
+        return { pack, ...(publishedAs.length ? { publishedAs } : {}) };
       }),
   );
   app.get<{ Querystring: OrganizationPeopleQuery }>(
