@@ -721,13 +721,13 @@ function publishedTextLines(read: AdoptionRuleCoverageResponse): string[] {
     if (entry.follow.code)
       lines.push(
         ...prose(
-          `To follow it in the Code: pnpm adapter:run published-code-amendments --publications "${entry.follow.code}"`,
+          `To follow it in the Code: pnpm adapter:run published-code-amendments --publications "${entry.follow.code}" and the settings every adapter takes (docs/guides/deploy.md, Connect a source)`,
         ),
       );
     if (entry.follow.register)
       lines.push(
         ...prose(
-          `To follow it in the Federal Register: pnpm adapter:run published-register-documents --publications "${entry.follow.register}"`,
+          `To follow it in the Federal Register: pnpm adapter:run published-register-documents --publications "${entry.follow.register}" and the settings every adapter takes (docs/guides/deploy.md, Connect a source)`,
         ),
       );
   }
