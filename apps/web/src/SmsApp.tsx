@@ -465,6 +465,7 @@ export function SmsApp({ apiUrl, token, report, account, local = false, confirmI
             <ReportsRegister
               register={reportRegister}
               principal={principal}
+              organizationName={organizationName}
               client={client}
               onOpen={open}
               onChanged={refresh}

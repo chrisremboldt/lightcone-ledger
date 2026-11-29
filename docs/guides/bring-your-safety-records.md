@@ -348,6 +348,19 @@ POST /v1/commands
 
 New reports come in through Ledger itself: anyone signed in reports from any screen, and a reporting link a person issues on the Safety reports screen takes them without sign-in.
 
+### Put a reporting link on a poster
+
+A reporting link usually goes where crews will see it: a poster in the hangar, a card in a vehicle. A person who may configure safety records does this in the browser, in one sitting:
+
+1. Open **Safety**, then **Safety reports**. Under **Reporting links**, type a label people will recognise, such as where the poster hangs, and an expiry if you want one, and choose **Issue a reporting link**.
+2. Ledger shows the link once, as an address in letters and as a QR code. Choose **Print a page for this link**. The page holds your organization's name, the label, the code, the address beneath it for anyone who cannot scan, and three sentences on what happens to a report. Nothing else on the screen is printed. To keep a file instead of paper, choose your browser's "Save as PDF" in its print dialog.
+3. Print it before you leave the screen. Ledger keeps only a hash of the link, so it cannot show the link or its code again; if the page is lost, revoke the link and issue another.
+4. Scan the printed code with a phone before you hang it, and check that the report page opens.
+
+The code is drawn in your browser. The link is a secret, and it is not sent to Ledger's server or to any other service to be drawn. Whoever has the page can send reports, and nothing more: they cannot read anything already reported. If a page goes where it should not, **Revoke** the link on the same screen; the code on the page stops working at once.
+
+A code holds an address of up to 213 characters, which is longer than a reporting link at any ordinary web address. For a longer one Ledger says so and shows the address in letters only.
+
 ## The commands
 
 | Command | What it does | Needs |

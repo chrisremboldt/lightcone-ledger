@@ -204,6 +204,45 @@
     content: none !important;
   }
 
+  /* The page for a reporting link is printed alone, from where the link is shown once: the screen behind it, with its
+     heading, is left out, and the page carries the organization's name itself. */
+  :root[data-print-page='report-link'] #root {
+    display: none !important;
+  }
+  :root[data-print-page='report-link'] .report-link-poster {
+    display: block;
+    max-width: 150mm;
+    margin: 0 auto;
+    color: #000;
+    font-size: 12pt;
+    line-height: 1.4;
+    text-align: center;
+  }
+  .report-link-poster h1 {
+    margin: 4mm 0 2mm;
+    font-size: 26pt;
+  }
+  .report-link-poster-organization {
+    margin: 0;
+    font-size: 14pt;
+    font-weight: 700;
+  }
+  .report-link-poster-label {
+    margin: 0;
+  }
+  .report-link-poster-code {
+    display: block;
+    width: 95mm;
+    height: 95mm;
+    margin: 6mm auto 4mm;
+  }
+  .report-link-poster-address {
+    margin: 0 0 6mm;
+    font-family: 'Roboto Mono', monospace;
+    font-size: 11pt;
+    overflow-wrap: anywhere;
+  }
+
   /* A link that leaves Ledger shows where it goes; a link inside Ledger is just text on paper. */
   a {
     color: var(--ink) !important;

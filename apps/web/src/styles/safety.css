@@ -372,6 +372,17 @@
   overflow-wrap: anywhere;
   user-select: all;
 }
+/* A reporting link's code: dark on white in either theme, with its quiet zone inside the drawing. */
+.report-link-code {
+  display: block;
+  width: min(100%, 220px);
+  height: auto;
+  margin: 8px 0;
+}
+/* The page to print for a reporting link is on paper only (print.css). */
+.report-link-poster {
+  display: none;
+}
 .safety-report-links {
   display: grid;
   gap: 8px;

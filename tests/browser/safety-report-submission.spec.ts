@@ -1,7 +1,9 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
+import { modulesFromPath, readQr } from '../unit/qr-code-reader.js';
 
 // People submit safety reports themselves: signed in from any screen, and through a reporting link without signing in.
+// A reporting link is shown once, with its QR code drawn in the browser and a page to print.
 
 async function openAs(page: Page, person: 'safety' | 'pilot') {
   await page.goto('/');
@@ -122,4 +124,116 @@ test('a safety manager issues a reporting link, and a report sent through it is 
     .filter({ hasText: label });
   await listed.getByRole('button', { name: 'Revoke', exact: true }).click();
   await expect(listed).toContainText('Revoked');
+});
+
+/** The text a drawn code reads back to: its modules are taken from the drawing's path, with no reader library. */
+async function readDrawnCode(code: Locator): Promise<string> {
+  const size = Number(await code.getAttribute('data-qr-modules'));
+  const path = (await code.locator('path').getAttribute('d'))!;
+  return readQr(modulesFromPath(path, size, 4)).text;
+}
+
+test('an issued reporting link is drawn as a code in the browser, sent nowhere, and has a page to print', async ({
+  page,
+}) => {
+  const label = `Hangar crew room ${randomUUID().slice(0, 8)}`;
+  await openAs(page, 'safety');
+  await page.getByRole('button', { name: /^Safety reports\s*\d*$/ }).click();
+  const links = page.getByRole('region', { name: 'Reporting links' });
+  const issue = links.getByRole('form', { name: 'Issue a reporting link' });
+  await issue.getByLabel('Label', { exact: true }).fill(label);
+
+  // Everything the browser asks for from here on: the link comes back in an answer and must never go out again.
+  const requests: { url: string; method: string; kind: string; body: string }[] = [];
+  page.on('request', (request) =>
+    requests.push({
+      url: request.url(),
+      method: request.method(),
+      kind: request.resourceType(),
+      body: request.postData() ?? '',
+    }),
+  );
+  await page.evaluate(() => {
+    window.print = () => document.documentElement.setAttribute('data-print-asked', 'yes');
+  });
+  await issue.getByRole('button', { name: 'Issue a reporting link', exact: true }).click();
+
+  const issued = links.getByTestId('issued-report-link');
+  const codeName = `QR code of the reporting link for “${label}”`;
+  const code = issued.getByRole('img', { name: codeName, exact: true });
+  await expect(code).toBeVisible();
+  await expect(
+    issued.getByText(
+      `The link for “${label}”. Copy or print it now: Ledger keeps no copy, so neither the link nor its code can be shown again once you leave this screen.`,
+      { exact: true },
+    ),
+  ).toBeVisible();
+  const address = (await issued.locator('.safety-report-code').textContent())!.trim();
+  expect(address).toMatch(/\/report#ledger-report-[A-Za-z0-9_-]{43}$/);
+  const token = address.slice(address.indexOf('#') + 1);
+
+  // The code reads back to the link, is dark on white whatever the theme, and is a drawing, not a fetched image.
+  expect(await readDrawnCode(code)).toBe(address);
+  await expect(code.locator('rect')).toHaveAttribute('fill', '#ffffff');
+  await expect(code.locator('path')).toHaveAttribute('fill', '#000000');
+  await expect(issued.locator('img, image, canvas, iframe')).toHaveCount(0);
+
+  // On screen the page to print is not shown; printing shows it alone.
+  const poster = page.locator('.report-link-poster');
+  await expect(poster).toBeHidden();
+  await issued.getByRole('button', { name: 'Print a page for this link', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-print-asked', 'yes');
+  await expect(page.locator('html')).toHaveAttribute('data-print-page', 'report-link');
+  await page.emulateMedia({ media: 'print' });
+  await expect(poster).toBeVisible();
+  await expect(poster.locator('.report-link-poster-organization')).toHaveText('Fictional Valley Power');
+  await expect(poster.getByRole('heading', { name: 'Report a safety concern', exact: true })).toBeVisible();
+  await expect(poster.locator('.report-link-poster-label')).toHaveText(label);
+  await expect(poster.locator('.report-link-poster-address')).toHaveText(address);
+  const printedCode = poster.getByRole('img', { name: codeName, exact: true });
+  await expect(printedCode).toBeVisible();
+  expect(await readDrawnCode(printedCode)).toBe(address);
+  await expect(
+    poster.getByText(
+      'You are shown a receipt code once. With it, the same page tells you whether your report is received or closed, and nothing else.',
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expect(poster.locator('img, image, canvas, iframe, form, button')).toHaveCount(0);
+  // Nothing else of the screen is on the page: no bar, no navigation, no forms.
+  await expect(page.locator('#root')).toBeHidden();
+  await expect(page.getByRole('navigation', { name: 'Sections' })).toBeHidden();
+  await expect(issue).toBeHidden();
+
+  // When the browser has printed, the screen is back and an ordinary print is the screen's again.
+  await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+  await expect(page.locator('html')).not.toHaveAttribute('data-print-page', 'report-link');
+  await page.emulateMedia({ media: 'screen' });
+  await expect(poster).toBeHidden();
+  await expect(code).toBeVisible();
+
+  // No request left the browser to draw the code or the page: only Ledger's own API was called, on this origin, and
+  // the link was in no address and no body.
+  const origin = new URL(page.url()).origin;
+  for (const request of requests) {
+    const url = new URL(request.url);
+    expect(url.origin, request.url).toBe(origin);
+    expect(url.pathname.startsWith('/v1/'), request.url).toBe(true);
+    expect(['fetch', 'xhr'], request.url).toContain(request.kind);
+    expect(request.url, request.url).not.toContain(token);
+    expect(request.body, request.url).not.toContain(token);
+  }
+  expect(
+    requests.filter((request) => request.method === 'POST' && new URL(request.url).pathname === '/v1/sms/report-links'),
+  ).toHaveLength(1);
+
+  // Revoked, so the link in this test's record is of no use.
+  const listed = links
+    .getByRole('list', { name: 'Issued reporting links' })
+    .getByRole('listitem')
+    .filter({ hasText: label });
+  await listed.getByRole('button', { name: 'Revoke', exact: true }).click();
+  await expect(listed).toContainText('Revoked');
+  await expect(issued).toHaveCount(0);
+  await expect(poster).toHaveCount(0);
 });

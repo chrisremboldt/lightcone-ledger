@@ -1,6 +1,6 @@
 # Submitting a safety report
 
-Status: built. Code: `packages/domain/src/safety-report-submission.ts` (submission, receipts, links), `apps/api/src/safety-report-submission.ts` (routes, the concurrency bound), `requestLogLine` in `apps/api/src/index.ts` (the request log, with `isWebAppRequest` in `apps/api/src/web-app.ts`), `packages/contracts/src/safety-report-submission.ts`, `apps/web/src/SafetyReportSubmission.tsx` (the dialog and the link's page) and `ReportLinks` in `apps/web/src/SmsReports.tsx`. Migration `0086_safety_report_submission.sql`. Tests: `tests/integration/safety-report-submission.integration.test.ts`, `tests/unit/first-steps.test.ts`, `tests/browser/safety-report-submission.spec.ts`.
+Status: built. Code: `packages/domain/src/safety-report-submission.ts` (submission, receipts, links), `apps/api/src/safety-report-submission.ts` (routes, the concurrency bound), `requestLogLine` in `apps/api/src/index.ts` (the request log, with `isWebAppRequest` in `apps/api/src/web-app.ts`), `packages/contracts/src/safety-report-submission.ts`, `apps/web/src/SafetyReportSubmission.tsx` (the dialog and the link's page), `ReportLinks` in `apps/web/src/SmsReports.tsx`, and `apps/web/src/ReportLinkPoster.tsx` with `qr-code.ts` and `qr-code-check.ts` (the link's code and its page to print). Migration `0086_safety_report_submission.sql`. Tests: `tests/integration/safety-report-submission.integration.test.ts`, `tests/unit/first-steps.test.ts`, `tests/unit/qr-code.test.ts`, `tests/unit/report-link-poster.test.ts`, `tests/browser/safety-report-submission.spec.ts`.
 
 ## The question
 
@@ -36,6 +36,18 @@ A person who may configure safety records (`sms:configure`) issues a **reporting
 The page needs no sign-in. It asks only what was seen, when and where, and optionally a way to reach the reporter, marked optional and "visible to the people cleared to read safety reports". It says attachments cannot be sent. It posts the token in the request body to `POST /v1/safety-report-links/submissions`.
 
 A link is revoked at once by the same permission (`POST /v1/sms/report-links/{id}/revoke`), and refused after its expiry. A revoked, expired or unknown link gets one answer, 404 "This reporting link is not in use", so the page cannot be used to tell them apart.
+
+### The link's code and its page to print
+
+Where the link is shown, once, Ledger also draws it as a QR code and offers a page to print: the organization's name, the label, the code, the address in letters and three sentences that say only what this note says. Both exist only at that moment, because Ledger keeps no copy of the link; the screen says so.
+
+- **The link never leaves the browser to be drawn.** The code is made by a small encoder in the web app (`qr-code.ts`: byte mode, error correction level M, versions 1 to 10, which hold an address of up to 213 bytes) and drawn as SVG in the page. No service is asked, and the link is in no image address, no attribute and no request. The browser spec asserts that only Ledger's own API is called while the code and the page are drawn, and that the link is in no address or body.
+- **No dependency.** A library was considered and not taken: the encoder for one mode and one level is short, and a secret is better drawn by code that is read in one sitting.
+- **A code that does not scan is worse than none**, so the encoder is checked three ways. Its modules are compared with codes that two encoders sharing no code with it drew for ten invented addresses, one of each version: OpenCV's `QRCodeEncoder` and macOS Core Image's `CIQRCodeGenerator` (`tests/unit/qr-code-known-good/`, with the scripts that made the file; neither tool is a dependency). Every length from 1 to 213 is read back by a reader written for the tests, which requires every block to agree with its error correction codewords. And `qr-code-check.ts`, which shares no code with the encoder, checks the finder, timing and alignment patterns and that the format and version bits are valid code words for level M and the mask used; the screen draws a code only when that check finds nothing, and otherwise shows the address in letters alone.
+- **Two differences from the other encoders, neither of which a reader sees.** OpenCV leaves the last one or two remainder modules of versions 2 to 6 unlike the standard; they carry no information, Core Image agrees with Ledger there, and the comparison with OpenCV leaves them out. Which of the eight masks scores lowest turns on details of the penalty rules that encoders read differently: Ledger's choice is Core Image's for nine of the ten addresses, and any mask reads.
+- **Always dark on white**, in either theme, with the four-module quiet zone inside the drawing. The code has a text alternative that says which link it is of.
+- **The page has no address of its own**, since the link would have to be in it. It is printed from the screen where the link is shown: **Print a page for this link** marks the document (`data-print-page` on the root element) and asks the browser to print, and the print styles then leave out everything but the page; the mark is taken off when the browser has printed.
+- **What the page promises**: that no sign-in is needed; that the report page asks what was seen, when and where; that Ledger keeps no account, address or browser details with the report; that a contact is optional and visible to the people cleared to read safety reports; and that the receipt code, shown once, tells only whether the report is received or closed. It does not speak for a proxy in front of Ledger or for the reporter's own device, which are set out under "What Ledger cannot make true".
 
 ## The reporting channel principal
 
@@ -114,7 +126,7 @@ These are the deploying organization's responsibility. The deployment guide says
 - **The web app's files served by something other than the API.** When the API serves the web app (the image does, with `LEDGER_WEB_DIR`), its request log keeps no address or user agent for the report page or any of the web app's files. A web server or content network that serves them instead keeps its own log, as a proxy does.
 - **A signed-in person's other requests** carry their address in the request log as usual; a log reader who knows a report's time could look for that person's requests around it. A person who wants more distance uses the reporting link, from a device and network that are not the organization's.
 - **The reporter's own device** keeps the link, fragment included, in its browser history.
-- **Wherever the link is published** (a poster, an email, a chat) is the organization's choice.
+- **Wherever the link is published** (a poster, an email, a chat) is the organization's choice. A printed page is the link: whoever photographs it can send reports until the link is revoked.
 - **PostgreSQL's own logs**, if statement logging with parameters is on, hold report text (not the sender). Leave it off.
 - **What the reporter writes.** Naming themselves, giving a contact, or describing something only they saw identifies them. The form says the contact is optional and who can see it.
 

@@ -15,9 +15,11 @@ import { recordedReportChannelValues } from '@ledger/contracts';
 import { Badge, Button, Notice, Spinner } from '@ledger/ui';
 import { time, timeZoneLabel, timeZoneName } from './format.js';
 import { centralDateTimeInput, documentTime, fromCentralDateTimeInput } from './sms-document-dates.js';
+import { organizationLabel } from './labels.js';
 import { plainError, statusPresentation } from './sms-labels.js';
 import { FailureNotice, useCommand } from './SmsForms.js';
 import { RecordRow } from './SmsHazards.js';
+import { IssuedReportLink } from './ReportLinkPoster.js';
 import { RegisterMore, RegisterTools, useRegisterList } from './SmsRegisterTools.js';
 import { narrowed, registerCount, useRegisterQuery } from './sms-register-query.js';
 
@@ -45,12 +47,14 @@ const reportStatuses = ['received', 'closed'].map((value) => ({ value, label: st
 export function ReportsRegister({
   register,
   principal,
+  organizationName,
   client,
   onOpen,
   onChanged,
 }: {
   register: SmsRegisterResponse;
   principal: Principal;
+  organizationName: string | null;
   client: LedgerClient;
   onOpen: (record: Pick<SmsRecordSummary, 'id' | 'kind'>) => void;
   onChanged: () => void;
@@ -113,7 +117,9 @@ export function ReportsRegister({
             onOpen({ id, kind: 'report' });
           }}
         />
-        {principal.capabilities.includes('sms:configure') && <ReportLinks client={client} />}
+        {principal.capabilities.includes('sms:configure') && (
+          <ReportLinks client={client} organization={organizationLabel(principal.tenantId, organizationName)} />
+        )}
       </aside>
     </div>
   );
@@ -371,7 +377,7 @@ export function reportLinkAddress(token: string, origin = window.location.origin
 }
 
 /** Reporting links: issued and revoked by a person who may configure safety records. */
-export function ReportLinks({ client }: { client: LedgerClient }) {
+export function ReportLinks({ client, organization }: { client: LedgerClient; organization: string }) {
   const [links, setLinks] = useState<SafetyReportLink[] | null>(null);
   const [label, setLabel] = useState('');
   const [expiresAt, setExpiresAt] = useState('');
@@ -431,10 +437,11 @@ export function ReportLinks({ client }: { client: LedgerClient }) {
         browser details with it. A link takes at most 20 reports an hour.
       </p>
       {issued && (
-        <div className="safety-report-receipt" data-testid="issued-report-link">
-          <p>The link for “{issued.link.label}”. Copy it now: Ledger keeps no copy it can show again.</p>
-          <p className="safety-report-code">{reportLinkAddress(issued.token)}</p>
-        </div>
+        <IssuedReportLink
+          address={reportLinkAddress(issued.token)}
+          label={issued.link.label}
+          organization={organization}
+        />
       )}
       {links && links.length > 0 && (
         <ul className="safety-report-links" aria-label="Issued reporting links">
