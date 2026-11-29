@@ -1,0 +1,328 @@
+# A maintenance program as a pack: an operator's manual and the manufacturer's schedule it reproduces, written as four
+# rules over records Ledger already keeps and one record type the pack declares. The first three state when something
+# comes due, so their results are also the list a maintenance controller works from (docs/design/coming-due.md).
+# Everything here is invented: the operator, its manual, the manufacturer, the aircraft and the schedule.
+pack:
+  # A pack that declares record types has an id of one word: it is the first part of every type it declares.
+  id: example-ridge-maintenance
+  version: 1
+  title: Example Ridge Survey operations manual, maintenance (invented)
+
+source:
+  file: source.txt
+  kind: procedure
+  reference: Example Ridge Survey Operations Manual (invented)
+
+# No record type of Ledger's holds a battery's charge cycles, and no source's battery report states them, so the
+# pack declares the record a person keeps: the count the battery reports on a day, and each charge logged since.
+recordTypes:
+  - id: example-ridge-maintenance.battery-cycles
+    version: 1
+    title: Battery charge cycles
+    description: A flight battery's charge cycles, as its count on a day or as charges made since that count.
+    subjectKinds: [component]
+    time:
+      meaning: event
+      atField: countedAt
+    fields:
+      - name: countedAt
+        label: Counted at
+        kind: date_time
+        required: true
+        help: When the count was read from the battery, or when the charge was made. A date alone is read as that day.
+      - name: entryKind
+        label: What this row is
+        kind: select
+        required: true
+        options:
+          - value: count
+            label: The battery's cycle count
+          - value: charges
+            label: Charges made since the last count
+      - name: cycleCount
+        label: Cycles
+        kind: number
+        unit: Count
+        maximum: 10000
+        required: true
+        help: For a count, the cycles the battery reports. For charges, how many this row adds, usually 1.
+      - name: note
+        label: Note
+        kind: long_text
+
+rules:
+  # M.2. The inspection record states when the next is due, by date, by hours in service, or both. The check reads the
+  # latest one against now and against the aircraft's hours in service: its latest complete total and the flights since.
+  - id: airframe-inspection
+    paragraph: M.2
+    title: Airframe within the next due date and hours in service of its latest inspection
+    quote: >-
+      The airframe is inspected at intervals of not more than 100 flight hours or 12 calendar months, whichever comes
+      first. The person who records an inspection states when the next one is due, by date and by hours in service.
+    target:
+      subjectKind: aircraft
+    population:
+      of: on_record
+    reads:
+      - name: due
+        type: operator.record
+        versions: [1]
+        about: target
+        required: true
+        onFile: airframe inspection record
+        select: all
+        where:
+          - field: values.recordType
+            oneOf: [aircraft.inspection]
+      - name: opening
+        type: operator.record
+        versions: [1]
+        about: target
+        required: false
+        select: all
+        where:
+          - field: values.recordType
+            oneOf: [aircraft.time-in-service]
+          - field: values.record.coverage
+            oneOf: [complete]
+      - name: additions
+        type: flight.report
+        versions: [1]
+        about: target
+        required: false
+        select: all
+        where:
+          - field: values.activity
+            oneOf: [landed]
+          - field: values.landingAt
+            filled: true
+      - name: recordedAdditions
+        type: operator.record
+        versions: [1]
+        about: target
+        required: false
+        select: all
+        where:
+          - field: values.recordType
+            oneOf: [flight.record]
+    check:
+      kind: due.time-or-total
+      version: 1
+      params:
+        dueDescribes: airframe inspection
+        dueTimeField: values.record.nextDueAt
+        dueTotalField: values.record.nextDueTimeInServiceHours
+        openingField: values.record.totalTimeHours
+        openingAtField: values.record.coveredThroughAt
+        additionsStartField: values.takeoffAt
+        additionsEndField: values.landingAt
+        recordedStartField: values.record.takeoffAt
+        recordedEndField: values.record.landingAt
+        totalDescribes: in service
+        unit: h
+    wording:
+      pass: >-
+        {reading} Whether the next due date and hours the record states are within the schedule's 100 flight hours and
+        12 calendar months of the inspection is for a person to review.
+
+  # M.3. The part's record states its life limit, the aircraft it is installed on and its time at installation. The
+  # check adds the flights of that aircraft since the installation.
+  - id: propeller-life
+    paragraph: M.3
+    title: Propeller set below its life limit, from its time at installation and its aircraft's flights since
+    quote: >-
+      A propeller set is replaced before its time in service reaches its life limit of 200 flight hours. Time in
+      service before the set was installed counts toward the limit.
+    target:
+      subjectKind: component
+    population:
+      of: designated
+      by:
+        type: operator.record
+        versions: [1]
+        where:
+          - field: values.recordType
+            oneOf: [component.life-limit]
+        field: subject
+    related:
+      - name: aircraft
+        subjectKind: aircraft
+        fanOut: false
+        whenNone: insufficient
+        from:
+          read: limit
+          field: values.record.aircraftId
+    reads:
+      - name: limit
+        type: operator.record
+        versions: [1]
+        about: target
+        required: true
+        onFile: life limit record
+        select: latest
+        where:
+          - field: values.recordType
+            oneOf: [component.life-limit]
+      - name: opening
+        type: operator.record
+        versions: [1]
+        about: target
+        required: false
+        select: latest
+        where:
+          - field: values.recordType
+            oneOf: [component.life-limit]
+      - name: additions
+        type: flight.report
+        versions: [1]
+        about:
+          related: aircraft
+        required: false
+        select: all
+        where:
+          - field: values.activity
+            oneOf: [landed]
+          - field: values.landingAt
+            filled: true
+      - name: recordedAdditions
+        type: operator.record
+        versions: [1]
+        about:
+          related: aircraft
+        required: false
+        select: all
+        where:
+          - field: values.recordType
+            oneOf: [flight.record]
+    check:
+      kind: total.from-opening
+      version: 1
+      params:
+        openingField: values.record.partTimeAtInstallHours
+        openingAtField: values.record.installedAt
+        additionsStartField: values.takeoffAt
+        additionsEndField: values.landingAt
+        recordedStartField: values.record.takeoffAt
+        recordedEndField: values.record.landingAt
+        # "Before it reaches": a total at the limit is not below it.
+        comparison: below
+        limitField: values.record.lifeLimitHours
+        unit: h
+
+  # 9.2 and M.4. The manual leaves the number of cycles to the maintenance controller, up to the manufacturer's 300,
+  # so the organization sets it when it adopts the pack.
+  - id: battery-cycles
+    paragraph: '9.2'
+    title: Flight battery below the charge cycles at which the maintenance controller retires it
+    quote: >-
+      A flight battery is retired before it reaches the number of charge cycles the maintenance controller has set,
+      which is never more than the 300 cycles of M.4. The maintenance controller records each battery's cycle count as
+      the battery reports it, and each charge made since that count.
+    target:
+      subjectKind: component
+    population:
+      of: designated
+      by:
+        type: operator.record
+        versions: [1]
+        where:
+          - field: values.recordType
+            oneOf: [example-ridge-maintenance.battery-cycles]
+        field: subject
+    reads:
+      - name: opening
+        type: operator.record
+        versions: [1]
+        about: target
+        required: true
+        onFile: battery cycle count
+        select: all
+        where:
+          - field: values.recordType
+            oneOf: [example-ridge-maintenance.battery-cycles]
+          - field: values.record.entryKind
+            oneOf: [count]
+      - name: additions
+        type: operator.record
+        versions: [1]
+        about: target
+        required: false
+        select: all
+        where:
+          - field: values.recordType
+            oneOf: [example-ridge-maintenance.battery-cycles]
+          - field: values.record.entryKind
+            oneOf: [charges]
+    check:
+      kind: total.from-opening
+      version: 1
+      params:
+        openingField: values.record.cycleCount
+        additionsField: values.record.cycleCount
+        comparison: below
+        unit: cycles
+    adoptionParameters:
+      - name: limit
+        title: Charge cycles at which a flight battery is retired (at most 300)
+        valueType: integer
+        minimum: 1
+        maximum: 300
+
+  # 9.3. Asked of each flight: the latest maintenance action on its aircraft before the takeoff. This rule states
+  # nothing that comes due, so it is not on that list.
+  - id: returned-to-service
+    paragraph: '9.3'
+    title: Flight of an aircraft whose latest maintenance before it is recorded as returned to service
+    quote: >-
+      No aircraft is flown after a maintenance action until that action is recorded as returned to service, with the
+      name of the person who returned it.
+    target:
+      subjectKind: flight
+    population:
+      of: in_adoption_dates
+    related:
+      - name: aircraft
+        subjectKind: aircraft
+        fanOut: false
+        whenNone: insufficient
+        from:
+          read: flight
+          field: secondarySubject
+    reads:
+      - name: flight
+        type: operator.record
+        versions: [1]
+        about: target
+        required: true
+        onFile: flight record
+        select: latest
+        where:
+          - field: values.recordType
+            oneOf: [flight.record]
+      - name: subject
+        type: operator.record
+        versions: [1]
+        about:
+          related: aircraft
+        required: false
+        select:
+          latestAtOrBefore:
+            read: flight
+            field: values.record.takeoffAt
+        where:
+          - field: values.recordType
+            oneOf: [maintenance.action]
+    check:
+      kind: value.recorded-as
+      version: 1
+      params:
+        field: values.record.returnedToService
+        expected: [true]
+    wording:
+      pass: >-
+        The latest maintenance recorded on the aircraft before the flight's takeoff is recorded as returned to service.
+        Whether the person who returned it may do so is for a person to review.
+      attention: >-
+        The latest maintenance recorded on the aircraft before the flight's takeoff is not recorded as returned to
+        service, and the flight took off after it.
+      not_applicable: No maintenance is recorded on the aircraft before the flight's takeoff.

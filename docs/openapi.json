@@ -134494,6 +134494,1064 @@
         }
       }
     },
+    "/v1/coming-due": {
+      "get": {
+        "operationId": "comingDue",
+        "summary": "List what comes due",
+        "description": "Returns, for each subject and each rule of the adoptions in effect whose check states when something is next due, how far off it is: the days from today to the due day in the organization’s time zone, and the due total less the total now, with what that total rests on. Every figure comes from the rule’s latest recorded result, so a total is as of that result; nothing is evaluated or stored by this read. Past due comes first, then by how soon, each item at its better place by date or by what is left; what could not be worked out is listed apart with the result’s own sentence. `withinDays` and `withinHours` narrow the items, and `subject` keeps one subject’s own items and those whose rule read it. An organization that adopted no such rule gets no rules and no items. Not findings: nothing here says whether an aircraft may fly. The part says so instead of a list to a reader who may not read records. Needs `evidence:read` or `sms:read`; the list needs `evidence:read`.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "withinDays",
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "maximum": 100000,
+              "description": "Keep what is due by date within this many days from today, in the organization’s time zone.",
+              "type": "integer"
+            }
+          },
+          {
+            "name": "withinHours",
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "maximum": 100000,
+              "description": "Keep what is due at a total counted in hours with at most this many hours left.",
+              "type": "number"
+            }
+          },
+          {
+            "name": "subject",
+            "in": "query",
+            "schema": {
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "One subject, by the organization’s own id or Ledger’s: its own items, and those whose rule read it, such as the parts installed on an aircraft.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "description": "What comes due, from the latest result of each adopted rule that states a due time or total. Not findings: nothing here says whether an aircraft may fly.",
+                  "type": "object",
+                  "required": [
+                    "asOf",
+                    "today",
+                    "timeZone",
+                    "filters",
+                    "due"
+                  ],
+                  "properties": {
+                    "asOf": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "today": {
+                      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                      "type": "string",
+                      "description": "Today in the organization’s time zone."
+                    },
+                    "timeZone": {
+                      "type": "string"
+                    },
+                    "filters": {
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "withinDays",
+                        "withinHours",
+                        "subject"
+                      ],
+                      "properties": {
+                        "withinDays": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "withinHours": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "subject": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "due": {
+                      "description": "What comes due, or that the reader may not read it, which is never shown as an empty list.",
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "type": "object",
+                          "required": [
+                            "readable",
+                            "rules",
+                            "items",
+                            "notWorkedOut",
+                            "leftOut",
+                            "truncated"
+                          ],
+                          "properties": {
+                            "readable": {
+                              "const": true,
+                              "type": "boolean"
+                            },
+                            "rules": {
+                              "description": "The rules of the adoptions in effect whose check states when something is next due. Empty when the organization adopted none.",
+                              "type": "array",
+                              "items": {
+                                "additionalProperties": false,
+                                "description": "An adopted rule whose check states when something is next due.",
+                                "type": "object",
+                                "required": [
+                                  "adoptionId",
+                                  "mode",
+                                  "packId",
+                                  "packVersion",
+                                  "packTitle",
+                                  "ruleId",
+                                  "title",
+                                  "subjectKind",
+                                  "reference",
+                                  "text"
+                                ],
+                                "properties": {
+                                  "adoptionId": {
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "type": "string"
+                                  },
+                                  "mode": {
+                                    "description": "shadow: the organization adopted the pack to propose only.",
+                                    "anyOf": [
+                                      {
+                                        "const": "active",
+                                        "type": "string"
+                                      },
+                                      {
+                                        "const": "shadow",
+                                        "type": "string"
+                                      }
+                                    ]
+                                  },
+                                  "packId": {
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "type": "string"
+                                  },
+                                  "packVersion": {
+                                    "minimum": 1,
+                                    "type": "integer"
+                                  },
+                                  "packTitle": {
+                                    "type": "string"
+                                  },
+                                  "ruleId": {
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "subjectKind": {
+                                    "description": "The kind of subject the rule is asked about.",
+                                    "type": "string"
+                                  },
+                                  "reference": {
+                                    "description": "How the rule’s source text is cited.",
+                                    "type": "string"
+                                  },
+                                  "text": {
+                                    "description": "The text the rule quotes.",
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            },
+                            "items": {
+                              "description": "Past due first; then by how soon, each item at its better place by date or by what is left of its total.",
+                              "type": "array",
+                              "items": {
+                                "additionalProperties": false,
+                                "type": "object",
+                                "required": [
+                                  "subject",
+                                  "readFor",
+                                  "rule",
+                                  "evaluationId",
+                                  "evaluatedAt",
+                                  "reading",
+                                  "byDate",
+                                  "byTotal",
+                                  "passed"
+                                ],
+                                "properties": {
+                                  "subject": {
+                                    "additionalProperties": false,
+                                    "description": "name: the Ledger subject’s label; for a subject a source names by its own id, the name the latest current record of a naming type under that source gives it (a person’s personnel file, an aircraft’s identity, a flight’s plan), else that id. sourceId is present exactly when scope is source.",
+                                    "type": "object",
+                                    "required": [
+                                      "scope",
+                                      "kind",
+                                      "id",
+                                      "name"
+                                    ],
+                                    "properties": {
+                                      "scope": {
+                                        "anyOf": [
+                                          {
+                                            "const": "ledger",
+                                            "type": "string"
+                                          },
+                                          {
+                                            "const": "source",
+                                            "type": "string"
+                                          }
+                                        ]
+                                      },
+                                      "kind": {
+                                        "anyOf": [
+                                          {
+                                            "const": "flight",
+                                            "type": "string"
+                                          },
+                                          {
+                                            "const": "aircraft",
+                                            "type": "string"
+                                          },
+                                          {
+                                            "const": "person",
+                                            "type": "string"
+                                          },
+                                          {
+                                            "const": "site",
+                                            "type": "string"
+                                          },
+                                          {
+                                            "const": "organization",
+                                            "type": "string"
+                                          },
+                                          {
+                                            "const": "component",
+                                            "type": "string"
+                                          }
+                                        ]
+                                      },
+                                      "id": {
+                                        "minLength": 1,
+                                        "maxLength": 200,
+                                        "type": "string"
+                                      },
+                                      "sourceId": {
+                                        "minLength": 1,
+                                        "maxLength": 200,
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "minLength": 1,
+                                        "maxLength": 1000,
+                                        "type": "string"
+                                      }
+                                    }
+                                  },
+                                  "readFor": {
+                                    "description": "The other subjects the rule read for this one, such as the aircraft a part is installed on.",
+                                    "type": "array",
+                                    "items": {
+                                      "additionalProperties": false,
+                                      "description": "name: the Ledger subject’s label; for a subject a source names by its own id, the name the latest current record of a naming type under that source gives it (a person’s personnel file, an aircraft’s identity, a flight’s plan), else that id. sourceId is present exactly when scope is source.",
+                                      "type": "object",
+                                      "required": [
+                                        "scope",
+                                        "kind",
+                                        "id",
+                                        "name"
+                                      ],
+                                      "properties": {
+                                        "scope": {
+                                          "anyOf": [
+                                            {
+                                              "const": "ledger",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "const": "source",
+                                              "type": "string"
+                                            }
+                                          ]
+                                        },
+                                        "kind": {
+                                          "anyOf": [
+                                            {
+                                              "const": "flight",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "const": "aircraft",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "const": "person",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "const": "site",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "const": "organization",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "const": "component",
+                                              "type": "string"
+                                            }
+                                          ]
+                                        },
+                                        "id": {
+                                          "minLength": 1,
+                                          "maxLength": 200,
+                                          "type": "string"
+                                        },
+                                        "sourceId": {
+                                          "minLength": 1,
+                                          "maxLength": 200,
+                                          "type": "string"
+                                        },
+                                        "name": {
+                                          "minLength": 1,
+                                          "maxLength": 1000,
+                                          "type": "string"
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "rule": {
+                                    "additionalProperties": false,
+                                    "description": "The rule the item comes from, among the answer’s rules.",
+                                    "type": "object",
+                                    "required": [
+                                      "adoptionId",
+                                      "packId",
+                                      "ruleId"
+                                    ],
+                                    "properties": {
+                                      "adoptionId": {
+                                        "minLength": 1,
+                                        "maxLength": 200,
+                                        "type": "string"
+                                      },
+                                      "packId": {
+                                        "minLength": 1,
+                                        "maxLength": 200,
+                                        "type": "string"
+                                      },
+                                      "ruleId": {
+                                        "minLength": 1,
+                                        "maxLength": 200,
+                                        "type": "string"
+                                      }
+                                    }
+                                  },
+                                  "evaluationId": {
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "type": "string"
+                                  },
+                                  "evaluatedAt": {
+                                    "format": "date-time",
+                                    "description": "When the rule last read the records: every total is as of then.",
+                                    "type": "string"
+                                  },
+                                  "reading": {
+                                    "description": "The result’s own sentence.",
+                                    "type": "string"
+                                  },
+                                  "byDate": {
+                                    "anyOf": [
+                                      {
+                                        "additionalProperties": false,
+                                        "type": "object",
+                                        "required": [
+                                          "dueAt",
+                                          "dueOn",
+                                          "days",
+                                          "passed"
+                                        ],
+                                        "properties": {
+                                          "dueAt": {
+                                            "format": "date-time",
+                                            "type": "string"
+                                          },
+                                          "dueOn": {
+                                            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                                            "type": "string",
+                                            "description": "The due day in the organization’s time zone."
+                                          },
+                                          "days": {
+                                            "description": "Calendar days from today to the due day in the organization’s time zone; negative once it passed.",
+                                            "type": "integer"
+                                          },
+                                          "passed": {
+                                            "description": "The due time is before now.",
+                                            "type": "boolean"
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "byTotal": {
+                                    "anyOf": [
+                                      {
+                                        "additionalProperties": false,
+                                        "type": "object",
+                                        "required": [
+                                          "due",
+                                          "now",
+                                          "left",
+                                          "passed",
+                                          "unit",
+                                          "describes",
+                                          "restsOn"
+                                        ],
+                                        "properties": {
+                                          "due": {
+                                            "description": "The total at which it is due.",
+                                            "type": "number"
+                                          },
+                                          "now": {
+                                            "description": "The total the rule’s latest result derived; null when it could not derive one.",
+                                            "anyOf": [
+                                              {
+                                                "type": "number"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "left": {
+                                            "description": "The due total less the total now; negative once past it; null when the total was not derived.",
+                                            "anyOf": [
+                                              {
+                                                "type": "number"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "passed": {
+                                            "description": "The rule’s result reads the total as having reached what is due.",
+                                            "type": "boolean"
+                                          },
+                                          "unit": {
+                                            "description": "The unit the rule states its quantities in.",
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "describes": {
+                                            "description": "What the total measures, in the rule’s words, such as \"in service\".",
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "restsOn": {
+                                            "description": "What the total now rests on; null when the result derived none.",
+                                            "anyOf": [
+                                              {
+                                                "additionalProperties": false,
+                                                "type": "object",
+                                                "required": [
+                                                  "openingAt",
+                                                  "added",
+                                                  "latestAddedAt"
+                                                ],
+                                                "properties": {
+                                                  "openingAt": {
+                                                    "description": "The time of the record that carries the opening total the result read.",
+                                                    "anyOf": [
+                                                      {
+                                                        "format": "date-time",
+                                                        "type": "string"
+                                                      },
+                                                      {
+                                                        "type": "null"
+                                                      }
+                                                    ]
+                                                  },
+                                                  "added": {
+                                                    "description": "How many later records the result added to it; null when the result does not count them.",
+                                                    "anyOf": [
+                                                      {
+                                                        "minimum": 0,
+                                                        "type": "integer"
+                                                      },
+                                                      {
+                                                        "type": "null"
+                                                      }
+                                                    ]
+                                                  },
+                                                  "latestAddedAt": {
+                                                    "description": "The time of the latest later record the result read for the total; null when it read none.",
+                                                    "anyOf": [
+                                                      {
+                                                        "format": "date-time",
+                                                        "type": "string"
+                                                      },
+                                                      {
+                                                        "type": "null"
+                                                      }
+                                                    ]
+                                                  }
+                                                }
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "passed": {
+                                    "description": "The due time or the due total has passed.",
+                                    "type": "boolean"
+                                  }
+                                }
+                              }
+                            },
+                            "notWorkedOut": {
+                              "description": "What could not be worked out, by subject. Listed whatever the distance filters.",
+                              "type": "array",
+                              "items": {
+                                "additionalProperties": false,
+                                "description": "A result that states neither a due time nor a due total. Its reading says why, in the result’s own words.",
+                                "type": "object",
+                                "required": [
+                                  "subject",
+                                  "readFor",
+                                  "rule",
+                                  "evaluationId",
+                                  "evaluatedAt",
+                                  "reading",
+                                  "reasonCode"
+                                ],
+                                "properties": {
+                                  "subject": {
+                                    "additionalProperties": false,
+                                    "description": "name: the Ledger subject’s label; for a subject a source names by its own id, the name the latest current record of a naming type under that source gives it (a person’s personnel file, an aircraft’s identity, a flight’s plan), else that id. sourceId is present exactly when scope is source.",
+                                    "type": "object",
+                                    "required": [
+                                      "scope",
+                                      "kind",
+                                      "id",
+                                      "name"
+                                    ],
+                                    "properties": {
+                                      "scope": {
+                                        "anyOf": [
+                                          {
+                                            "const": "ledger",
+                                            "type": "string"
+                                          },
+                                          {
+                                            "const": "source",
+                                            "type": "string"
+                                          }
+                                        ]
+                                      },
+                                      "kind": {
+                                        "anyOf": [
+                                          {
+                                            "const": "flight",
+                                            "type": "string"
+                                          },
+                                          {
+                                            "const": "aircraft",
+                                            "type": "string"
+                                          },
+                                          {
+                                            "const": "person",
+                                            "type": "string"
+                                          },
+                                          {
+                                            "const": "site",
+                                            "type": "string"
+                                          },
+                                          {
+                                            "const": "organization",
+                                            "type": "string"
+                                          },
+                                          {
+                                            "const": "component",
+                                            "type": "string"
+                                          }
+                                        ]
+                                      },
+                                      "id": {
+                                        "minLength": 1,
+                                        "maxLength": 200,
+                                        "type": "string"
+                                      },
+                                      "sourceId": {
+                                        "minLength": 1,
+                                        "maxLength": 200,
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "minLength": 1,
+                                        "maxLength": 1000,
+                                        "type": "string"
+                                      }
+                                    }
+                                  },
+                                  "readFor": {
+                                    "description": "The other subjects the rule read for this one, such as the aircraft a part is installed on.",
+                                    "type": "array",
+                                    "items": {
+                                      "additionalProperties": false,
+                                      "description": "name: the Ledger subject’s label; for a subject a source names by its own id, the name the latest current record of a naming type under that source gives it (a person’s personnel file, an aircraft’s identity, a flight’s plan), else that id. sourceId is present exactly when scope is source.",
+                                      "type": "object",
+                                      "required": [
+                                        "scope",
+                                        "kind",
+                                        "id",
+                                        "name"
+                                      ],
+                                      "properties": {
+                                        "scope": {
+                                          "anyOf": [
+                                            {
+                                              "const": "ledger",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "const": "source",
+                                              "type": "string"
+                                            }
+                                          ]
+                                        },
+                                        "kind": {
+                                          "anyOf": [
+                                            {
+                                              "const": "flight",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "const": "aircraft",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "const": "person",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "const": "site",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "const": "organization",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "const": "component",
+                                              "type": "string"
+                                            }
+                                          ]
+                                        },
+                                        "id": {
+                                          "minLength": 1,
+                                          "maxLength": 200,
+                                          "type": "string"
+                                        },
+                                        "sourceId": {
+                                          "minLength": 1,
+                                          "maxLength": 200,
+                                          "type": "string"
+                                        },
+                                        "name": {
+                                          "minLength": 1,
+                                          "maxLength": 1000,
+                                          "type": "string"
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "rule": {
+                                    "additionalProperties": false,
+                                    "description": "The rule the item comes from, among the answer’s rules.",
+                                    "type": "object",
+                                    "required": [
+                                      "adoptionId",
+                                      "packId",
+                                      "ruleId"
+                                    ],
+                                    "properties": {
+                                      "adoptionId": {
+                                        "minLength": 1,
+                                        "maxLength": 200,
+                                        "type": "string"
+                                      },
+                                      "packId": {
+                                        "minLength": 1,
+                                        "maxLength": 200,
+                                        "type": "string"
+                                      },
+                                      "ruleId": {
+                                        "minLength": 1,
+                                        "maxLength": 200,
+                                        "type": "string"
+                                      }
+                                    }
+                                  },
+                                  "evaluationId": {
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "type": "string"
+                                  },
+                                  "evaluatedAt": {
+                                    "format": "date-time",
+                                    "description": "When the rule last read the records: every total is as of then.",
+                                    "type": "string"
+                                  },
+                                  "reading": {
+                                    "description": "The result’s own sentence.",
+                                    "type": "string"
+                                  },
+                                  "reasonCode": {
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            },
+                            "leftOut": {
+                              "minimum": 0,
+                              "description": "Items the distance filters left out.",
+                              "type": "integer"
+                            },
+                            "truncated": {
+                              "description": "More results are on file than one read places; narrow it to one subject.",
+                              "type": "boolean"
+                            }
+                          }
+                        },
+                        {
+                          "additionalProperties": false,
+                          "type": "object",
+                          "required": [
+                            "readable",
+                            "capability"
+                          ],
+                          "properties": {
+                            "readable": {
+                              "const": false,
+                              "type": "boolean"
+                            },
+                            "capability": {
+                              "description": "What reading this needs, which the reader does not hold.",
+                              "type": "string"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing capability",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Scoped object unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale basis or conflicting idempotency content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Bounded intake exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "object",
+                          "patternProperties": {
+                            "^(.*)$": {}
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/control-indicator-reviews": {
       "post": {
         "operationId": "reviewControlIndicatorResult",

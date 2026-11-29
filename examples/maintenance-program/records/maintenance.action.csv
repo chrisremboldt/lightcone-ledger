@@ -1,0 +1,3 @@
+subjectId,subjectKind,actionDescription,performedAt,performedByName,returnedToService,returnToServiceByName
+RIDGE-AC-1,aircraft,Propeller set RIDGE-PROP-1 installed,2026-11-02T15:00:00Z,Sam Example,true,Sam Example
+RIDGE-AC-3,aircraft,Rear left motor replaced after a vibration warning,2026-11-18T17:00:00Z,Sam Example,,

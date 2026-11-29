@@ -1,0 +1,4 @@
+subjectId,entryKind,totalTimeHours,coveredThroughAt,sourceReference,coverage,coverageNotes
+RIDGE-AC-1,running_total,100,2026-11-01T06:00:00Z,Aircraft logbook RIDGE-AC-1,complete,Every flight is in the logbook.
+RIDGE-AC-2,running_total,199,2026-11-01T06:00:00Z,Aircraft logbook RIDGE-AC-2,complete,Every flight is in the logbook.
+RIDGE-AC-3,running_total,100,2026-11-01T06:00:00Z,Aircraft logbook RIDGE-AC-3,complete,Every flight is in the logbook.

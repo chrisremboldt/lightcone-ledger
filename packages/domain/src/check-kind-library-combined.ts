@@ -531,6 +531,26 @@ export const totalFromOpeningV1: CheckKind<TotalFromOpeningParams> = {
       textUnit: ['unit'],
     },
   },
+  comesDue(params, { details }) {
+    // A total only grows, so one compared with an upper limit comes due at that limit; any other total does not.
+    if (params.comparison !== 'at_most' && params.comparison !== 'below') return undefined;
+    const limit = typeof details?.limit === 'number' ? details.limit : params.limit;
+    const total = typeof details?.total === 'number' ? details.total : null;
+    return {
+      ...(limit === undefined
+        ? {}
+        : {
+            total: {
+              due: limit,
+              now: total,
+              passed: total !== null && !comparisons[params.comparison].holds(total, limit),
+              ...(total !== null && typeof details?.additionCount === 'number' ? { added: details.additionCount } : {}),
+              ...(params.unit === undefined ? {} : { unit: params.unit }),
+            },
+          }),
+      totalFrom: { opening: 'opening', additions: ['additions', 'recordedAdditions'] },
+    };
+  },
   evaluate(params, inputs, clock) {
     const now = utcMillis(clock.evaluatedAt)!;
     const stated = (quantity: number) =>

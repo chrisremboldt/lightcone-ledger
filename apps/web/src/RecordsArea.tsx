@@ -18,6 +18,7 @@ import { searchableKinds } from './subject-picker.js';
 import { RequiredRecords } from './RequiredRecords.js';
 import { JournalCheckpointsPanel } from './JournalCheckpoints.js';
 import { ProducedSet } from './ProducedSet.js';
+import { ComingDuePage } from './ComingDue.js';
 import {
   ProducePanel,
   ProductionsList,
@@ -185,6 +186,9 @@ export function RecordsArea({
             <button aria-current={pane === 'required' ? 'page' : undefined} onClick={() => setPane('required')}>
               Records your rules require
             </button>
+            <button aria-current={pane === 'due' ? 'page' : undefined} onClick={() => setPane('due')}>
+              Coming due
+            </button>
             <PlaceLink place={{ section: 'reports', report: 'home' }}>Reports</PlaceLink>
           </nav>
           <label className="records-field" htmlFor="records-type">
@@ -287,6 +291,15 @@ export function RecordsArea({
           {pane === 'produced' && !producedId && <JournalCheckpointsPanel client={client} />}
           {pane === 'produced' && producedId && (
             <ProducedSet key={producedId} client={client} id={producedId} mayShare={produces} />
+          )}
+          {place.pane === 'due' && (
+            <ComingDuePage
+              client={client}
+              filters={{
+                ...(place.withinDays === undefined ? {} : { withinDays: place.withinDays }),
+                ...(place.withinHours === undefined ? {} : { withinHours: place.withinHours }),
+              }}
+            />
           )}
           {pane === 'required' && (
             <RequiredRecords client={client} principal={principal} onOpenDocument={onOpenDocument} />

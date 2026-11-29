@@ -134,6 +134,32 @@
   border-bottom: 0;
   font-weight: 700;
 }
+/* What comes due: sentences, not numbers, so its cells read from the left; a caption names each table. */
+.coming-due caption {
+  padding: 12px 0 4px;
+  font-weight: 700;
+  text-align: left;
+}
+.coming-due td,
+.coming-due thead th {
+  text-align: left;
+  vertical-align: top;
+}
+.coming-due tbody th small,
+.coming-due td small {
+  display: block;
+  color: var(--ink-2);
+  font-weight: 400;
+}
+.coming-due tr[data-passed='yes'] td[data-label^='By'] > span {
+  font-weight: 700;
+}
+.coming-due-filters input {
+  width: 7em;
+}
+.coming-due-card {
+  margin: 12px 0 18px;
+}
 /* A month's report: its buttons beside its heading, and tables wider than a phone scroll inside their own box. */
 .report-actions {
   display: flex;
@@ -316,6 +342,15 @@
 @media (max-width: 719.98px) {
   .report-chart-svg text {
     font-size: 14px;
+  }
+  /* What comes due is sentences: on a phone each stands under its label, from the left. */
+  .coming-due td[data-label] {
+    display: block;
+    text-align: left;
+  }
+  .coming-due td[data-label]::before {
+    display: block;
+    max-width: none;
   }
   /* A month's report has two buttons beside its heading: on a phone they go under it. */
   .report-page .thread-title {

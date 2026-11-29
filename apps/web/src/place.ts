@@ -21,6 +21,10 @@ export type Place =
   | { section: 'safety'; view: 'finding'; findingId: string; flightId?: string }
   | { section: 'records'; pane: 'subjects'; kind?: RecordSubjectKind; id?: string }
   | { section: 'records'; pane: 'produce' | 'required' }
+  /**
+   * What comes due, with its two filters: within so many days by date, and within so many hours in service.
+   */
+  | { section: 'records'; pane: 'due'; withinDays?: number; withinHours?: number }
   /** The produced records, or one produced set with its links when id is given. */
   | { section: 'records'; pane: 'produced'; id?: string }
   /**
@@ -107,7 +111,7 @@ const safetyViewSegments: Record<Exclude<SafetyView, 'home' | 'new-risk-matrix'>
 };
 const recordTypePanes: readonly RecordTypePane[] = ['browse', 'import', 'enter'];
 /** Query parameters a place owns; every other parameter of the address, such as ?autopilot=, is kept as it is. */
-export const placeParameters = ['flight', 'owner', ...choiceNames] as const;
+export const placeParameters = ['flight', 'owner', 'days', 'hours', ...choiceNames] as const;
 /**
  * The entry form's starting values, one parameter per field: `fill.periodStartsOn=2026-10-01`. Any record type, any
  * field. A value is a plain token, so an address still carries no typed text.
@@ -182,6 +186,14 @@ export function placeAddress(place: Place): { path: string; query: Record<string
       }
       if (place.pane === 'produced')
         return { path: at('records', 'produced', ...(place.id ? [place.id] : [])), query: {} };
+      if (place.pane === 'due')
+        return {
+          path: '/records/due',
+          query: {
+            ...(place.withinDays === undefined ? {} : { days: String(place.withinDays) }),
+            ...(place.withinHours === undefined ? {} : { hours: String(place.withinHours) }),
+          },
+        };
       if (!('type' in place) || !place.type) return { path: at('records', place.pane), query: {} };
       return {
         path: at('records', place.pane, place.type),
@@ -353,6 +365,16 @@ function recordsPlace(rest: string[], query: URLSearchParams): Place | null {
   if (rest.length === 0) return { section: 'records', pane: 'subjects' };
   const [first, second] = rest;
   if ((first === 'produce' || first === 'required') && rest.length === 1) return { section: 'records', pane: first };
+  if (first === 'due' && rest.length === 1) {
+    const days = query.get('days') ?? '';
+    const hours = query.get('hours') ?? '';
+    return {
+      section: 'records',
+      pane: 'due',
+      ...(/^[0-9]{1,6}$/.test(days) ? { withinDays: Number(days) } : {}),
+      ...(/^[0-9]{1,6}(\.[0-9]{1,3})?$/.test(hours) ? { withinHours: Number(hours) } : {}),
+    };
+  }
   if (first === 'produced' && rest.length <= 2)
     return { section: 'records', pane: 'produced', ...(second ? { id: second } : {}) };
   const pane = recordTypePanes.find((value) => value === first);
@@ -418,7 +440,8 @@ const safetyViewLabels: Record<SafetyView, string> = {
   assurance: 'Safety assurance',
   'new-risk-matrix': 'New risk matrix',
 };
-const recordsPaneLabels: Record<'produce' | 'produced' | 'required' | RecordTypePane, string> = {
+const recordsPaneLabels: Record<'produce' | 'produced' | 'required' | 'due' | RecordTypePane, string> = {
+  due: 'Coming due',
   produce: 'Produce records',
   produced: 'Produced records',
   required: 'Records your rules require',

@@ -73,6 +73,9 @@ const places: Place[] = [
   },
   { section: 'reports', report: 'grants' },
   { section: 'reports', report: 'operators' },
+  { section: 'records', pane: 'due' },
+  { section: 'records', pane: 'due', withinDays: 30 },
+  { section: 'records', pane: 'due', withinDays: 30, withinHours: 12.5 },
 ];
 
 function roundTrip(place: Place): Place {
@@ -138,6 +141,7 @@ describe('places and their addresses', () => {
     '/reports/flight-time/2026-10/more',
     '/reports/occurrences/2026-1',
     '/reports/elsewhere',
+    '/records/due/soon',
     '/reports/grants/one',
     '/reports/operators/one',
   ])('%s goes to the place that says nothing is here', (path) => {
@@ -278,5 +282,22 @@ describe('returning from a sign-in provider', () => {
     expect(returnAddress(returned, 'https://elsewhere.example/')).toBe(returned);
     expect(returnAddress(returned, '/\\elsewhere.example')).toBe(returned);
     expect(returnAddress(returned, null)).toBe(returned);
+  });
+});
+
+describe('what comes due, at its own address', () => {
+  test('carries its two filters as plain numbers, and drops what is not one', () => {
+    expect(placePath({ section: 'records', pane: 'due', withinDays: 30, withinHours: 12.5 })).toBe(
+      '/records/due?days=30&hours=12.5',
+    );
+    expect(placeFromAddress('/records/due', '?days=soon&hours=-4')).toEqual({ section: 'records', pane: 'due' });
+    expect(placeFromAddress('/records/due', '?days=1.5&hours=8')).toEqual({
+      section: 'records',
+      pane: 'due',
+      withinHours: 8,
+    });
+    expect(placeTitle({ section: 'records', pane: 'due' })).toBe('Coming due · Records · Ledger');
+    // Leaving the list leaves its filters behind.
+    expect(addressOf({ section: 'records', pane: 'subjects' }, '?days=30&hours=8&replay=1')).toBe('/records?replay=1');
   });
 });

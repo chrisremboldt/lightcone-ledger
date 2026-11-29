@@ -169,6 +169,31 @@ export const dueTimeOrTotalV1: CheckKind<DueTimeOrTotalParams> = {
       textUnit: ['unit'],
     },
   },
+  comesDue(params, { details }) {
+    // A rule that names a flight's time asks as of that flight, and its result says nothing about now.
+    if (
+      [params.reportedTimeField, params.recordedTimeField, params.plannedTimeField].some((field) => field !== undefined)
+    )
+      return undefined;
+    const dueAt = typeof details?.dueAt === 'string' ? details.dueAt : undefined;
+    const dueTotal = typeof details?.dueTotal === 'number' ? details.dueTotal : undefined;
+    const total = typeof details?.total === 'number' ? details.total : null;
+    return {
+      ...(dueAt === undefined ? {} : { dueAt }),
+      ...(dueTotal === undefined
+        ? {}
+        : {
+            total: {
+              due: dueTotal,
+              now: total,
+              passed: total !== null && total > dueTotal,
+              ...(params.unit === undefined ? {} : { unit: params.unit }),
+              ...(params.totalDescribes === undefined ? {} : { describes: params.totalDescribes }),
+            },
+          }),
+      totalFrom: { opening: 'opening', additions: ['additions', 'recordedAdditions'] },
+    };
+  },
   evaluate(params, inputs, clock) {
     const now = utcMillis(clock.evaluatedAt)!;
     const stated = (quantity: number) =>

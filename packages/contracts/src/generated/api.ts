@@ -1779,6 +1779,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/coming-due": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List what comes due
+         * @description Returns, for each subject and each rule of the adoptions in effect whose check states when something is next due, how far off it is: the days from today to the due day in the organization’s time zone, and the due total less the total now, with what that total rests on. Every figure comes from the rule’s latest recorded result, so a total is as of that result; nothing is evaluated or stored by this read. Past due comes first, then by how soon, each item at its better place by date or by what is left; what could not be worked out is listed apart with the result’s own sentence. `withinDays` and `withinHours` narrow the items, and `subject` keeps one subject’s own items and those whose rule read it. An organization that adopted no such rule gets no rules and no items. Not findings: nothing here says whether an aircraft may fly. The part says so instead of a list to a reader who may not read records. Needs `evidence:read` or `sms:read`; the list needs `evidence:read`.
+         */
+        get: operations["comingDue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/control-indicator-reviews": {
         parameters: {
             query?: never;
@@ -35739,6 +35759,282 @@ export interface operations {
                         };
                         /** Format: date-time */
                         computedAt: string;
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Missing capability */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Scoped object unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Stale basis or conflicting idempotency content */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+            /** @description Bounded intake exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            code: string;
+                            message: string;
+                            details?: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        requestId: string;
+                    };
+                };
+            };
+        };
+    };
+    comingDue: {
+        parameters: {
+            query?: {
+                withinDays?: number;
+                withinHours?: number;
+                subject?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: date-time */
+                        asOf: string;
+                        /** @description Today in the organization’s time zone. */
+                        today: string;
+                        timeZone: string;
+                        filters: {
+                            withinDays: number | null;
+                            withinHours: number | null;
+                            subject: string | null;
+                        };
+                        /** @description What comes due, or that the reader may not read it, which is never shown as an empty list. */
+                        due: {
+                            /** @constant */
+                            readable: true;
+                            /** @description The rules of the adoptions in effect whose check states when something is next due. Empty when the organization adopted none. */
+                            rules: {
+                                adoptionId: string;
+                                /** @description shadow: the organization adopted the pack to propose only. */
+                                mode: "active" | "shadow";
+                                packId: string;
+                                packVersion: number;
+                                packTitle: string;
+                                ruleId: string;
+                                title: string;
+                                /** @description The kind of subject the rule is asked about. */
+                                subjectKind: string;
+                                /** @description How the rule’s source text is cited. */
+                                reference: string;
+                                /** @description The text the rule quotes. */
+                                text: string;
+                            }[];
+                            /** @description Past due first; then by how soon, each item at its better place by date or by what is left of its total. */
+                            items: {
+                                /** @description name: the Ledger subject’s label; for a subject a source names by its own id, the name the latest current record of a naming type under that source gives it (a person’s personnel file, an aircraft’s identity, a flight’s plan), else that id. sourceId is present exactly when scope is source. */
+                                subject: {
+                                    scope: "ledger" | "source";
+                                    kind: "flight" | "aircraft" | "person" | "site" | "organization" | "component";
+                                    id: string;
+                                    sourceId?: string;
+                                    name: string;
+                                };
+                                /** @description The other subjects the rule read for this one, such as the aircraft a part is installed on. */
+                                readFor: {
+                                    scope: "ledger" | "source";
+                                    kind: "flight" | "aircraft" | "person" | "site" | "organization" | "component";
+                                    id: string;
+                                    sourceId?: string;
+                                    name: string;
+                                }[];
+                                /** @description The rule the item comes from, among the answer’s rules. */
+                                rule: {
+                                    adoptionId: string;
+                                    packId: string;
+                                    ruleId: string;
+                                };
+                                evaluationId: string;
+                                /**
+                                 * Format: date-time
+                                 * @description When the rule last read the records: every total is as of then.
+                                 */
+                                evaluatedAt: string;
+                                /** @description The result’s own sentence. */
+                                reading: string;
+                                byDate: {
+                                    /** Format: date-time */
+                                    dueAt: string;
+                                    /** @description The due day in the organization’s time zone. */
+                                    dueOn: string;
+                                    /** @description Calendar days from today to the due day in the organization’s time zone; negative once it passed. */
+                                    days: number;
+                                    /** @description The due time is before now. */
+                                    passed: boolean;
+                                } | null;
+                                byTotal: {
+                                    /** @description The total at which it is due. */
+                                    due: number;
+                                    /** @description The total the rule’s latest result derived; null when it could not derive one. */
+                                    now: number | null;
+                                    /** @description The due total less the total now; negative once past it; null when the total was not derived. */
+                                    left: number | null;
+                                    /** @description The rule’s result reads the total as having reached what is due. */
+                                    passed: boolean;
+                                    /** @description The unit the rule states its quantities in. */
+                                    unit: string | null;
+                                    /** @description What the total measures, in the rule’s words, such as "in service". */
+                                    describes: string | null;
+                                    /** @description What the total now rests on; null when the result derived none. */
+                                    restsOn: {
+                                        /** @description The time of the record that carries the opening total the result read. */
+                                        openingAt: string | null;
+                                        /** @description How many later records the result added to it; null when the result does not count them. */
+                                        added: number | null;
+                                        /** @description The time of the latest later record the result read for the total; null when it read none. */
+                                        latestAddedAt: string | null;
+                                    } | null;
+                                } | null;
+                                /** @description The due time or the due total has passed. */
+                                passed: boolean;
+                            }[];
+                            /** @description What could not be worked out, by subject. Listed whatever the distance filters. */
+                            notWorkedOut: {
+                                /** @description name: the Ledger subject’s label; for a subject a source names by its own id, the name the latest current record of a naming type under that source gives it (a person’s personnel file, an aircraft’s identity, a flight’s plan), else that id. sourceId is present exactly when scope is source. */
+                                subject: {
+                                    scope: "ledger" | "source";
+                                    kind: "flight" | "aircraft" | "person" | "site" | "organization" | "component";
+                                    id: string;
+                                    sourceId?: string;
+                                    name: string;
+                                };
+                                /** @description The other subjects the rule read for this one, such as the aircraft a part is installed on. */
+                                readFor: {
+                                    scope: "ledger" | "source";
+                                    kind: "flight" | "aircraft" | "person" | "site" | "organization" | "component";
+                                    id: string;
+                                    sourceId?: string;
+                                    name: string;
+                                }[];
+                                /** @description The rule the item comes from, among the answer’s rules. */
+                                rule: {
+                                    adoptionId: string;
+                                    packId: string;
+                                    ruleId: string;
+                                };
+                                evaluationId: string;
+                                /**
+                                 * Format: date-time
+                                 * @description When the rule last read the records: every total is as of then.
+                                 */
+                                evaluatedAt: string;
+                                /** @description The result’s own sentence. */
+                                reading: string;
+                                reasonCode: string;
+                            }[];
+                            /** @description Items the distance filters left out. */
+                            leftOut: number;
+                            /** @description More results are on file than one read places; narrow it to one subject. */
+                            truncated: boolean;
+                        } | {
+                            /** @constant */
+                            readable: false;
+                            /** @description What reading this needs, which the reader does not hold. */
+                            capability: string;
+                        };
                     };
                 };
             };

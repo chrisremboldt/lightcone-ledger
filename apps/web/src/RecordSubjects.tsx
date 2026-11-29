@@ -10,6 +10,7 @@ import type {
   RecordSubjectsResponse,
 } from '@ledger/contracts';
 import { Badge, Button, Notice, Spinner } from '@ledger/ui';
+import { SubjectComingDue } from './ComingDue.js';
 import { recordHeadline, recordTime } from './operator-records.js';
 import { counted, time, timeZoneLabel } from './format.js';
 import { coverageResultLabels } from './rule-coverage.js';
@@ -290,6 +291,9 @@ export function SubjectFile({
               );
             })}
           </section>
+          {(subject.kind === 'aircraft' || subject.kind === 'component') && (
+            <SubjectComingDue client={client} subjectId={subject.id} />
+          )}
           <section aria-label="Rules that cover this subject">
             <h3>Rules that cover it</h3>
             {!file.rules.length ? (

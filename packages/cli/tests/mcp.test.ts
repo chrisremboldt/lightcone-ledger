@@ -114,6 +114,7 @@ describe('The MCP server', () => {
       'list_people',
       'flight_time_by_aircraft',
       'occurrences_by_month',
+      'coming_due',
     ])
       expect(readOnly[name], name).toBe(true);
     expect(tools.every((tool) => tool.annotations.openWorldHint === false)).toBe(true);

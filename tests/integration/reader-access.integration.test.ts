@@ -115,6 +115,8 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('A reader looks and changes
     // reads a safety report (see month-reports.integration.test.ts).
     '/v1/reports/flight-time': '/v1/reports/flight-time?month=2026-01',
     '/v1/reports/occurrences': '/v1/reports/occurrences?month=2026-01',
+    // What comes due is made from the latest results of the adopted rules, which a reader reads; it stores nothing.
+    '/v1/coming-due': '/v1/coming-due',
     // The operators the organization follows, under Reports: the counts their own Ledgers answered. Following and
     // removing one needs authority:write, which a reader does not hold.
     '/v1/program-operators': '/v1/program-operators',

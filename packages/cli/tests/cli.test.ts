@@ -1476,3 +1476,199 @@ describe('Checking a file of records from the command line', () => {
     ]);
   });
 });
+
+describe('What comes due, from the command line', () => {
+  const subject = (kind: string, id: string) => ({ scope: 'source', kind, id, sourceId: 'operator-records', name: id });
+  const rule = { adoptionId: 'adoption-1', packId: 'example-ridge-maintenance' };
+  const inspection = { ...rule, ruleId: 'example-ridge-maintenance.airframe-inspection' };
+  const life = { ...rule, ruleId: 'example-ridge-maintenance.propeller-life' };
+  const base = {
+    evaluationId: 'evaluation-1',
+    evaluatedAt: '2026-11-29T18:00:00.000Z',
+    reading: 'A sentence.',
+    readFor: [],
+  };
+  const dueRule = (ruleOf: typeof inspection, title: string, subjectKind: string) => ({
+    ...ruleOf,
+    mode: 'active',
+    packVersion: 1,
+    packTitle: 'Example Ridge Survey operations manual, maintenance (invented)',
+    title,
+    subjectKind,
+    reference: 'Example Ridge Survey Operations Manual (invented), M.2',
+    text: 'The airframe is inspected.',
+  });
+  const comingDue = {
+    asOf: '2026-11-29T18:05:00.000Z',
+    today: '2026-11-29',
+    timeZone: 'America/Denver',
+    filters: { withinDays: null, withinHours: null, subject: null },
+    due: {
+      readable: true,
+      rules: [
+        dueRule(inspection, 'Airframe within its next due', 'aircraft'),
+        dueRule(life, 'Propeller set below its life limit', 'component'),
+      ],
+      items: [
+        {
+          ...base,
+          subject: subject('aircraft', 'RIDGE-AC-3'),
+          rule: inspection,
+          byDate: { dueAt: '2026-11-26T07:00:00.000Z', dueOn: '2026-11-26', days: -3, passed: true },
+          byTotal: null,
+          passed: true,
+        },
+        {
+          ...base,
+          subject: subject('component', 'RIDGE-PROP-2'),
+          readFor: [subject('aircraft', 'RIDGE-AC-2')],
+          rule: life,
+          byDate: null,
+          byTotal: {
+            due: 200,
+            now: 200,
+            left: 0,
+            passed: true,
+            unit: 'h',
+            describes: null,
+            restsOn: { openingAt: '2026-11-19T18:00:00.000Z', added: 1, latestAddedAt: '2026-11-24T18:00:00.000Z' },
+          },
+          passed: true,
+        },
+        {
+          ...base,
+          subject: subject('aircraft', 'RIDGE-AC-1'),
+          rule: inspection,
+          byDate: { dueAt: '2027-01-28T07:00:00.000Z', dueOn: '2027-01-28', days: 60, passed: false },
+          byTotal: {
+            due: 160,
+            now: 102,
+            left: 58,
+            passed: false,
+            unit: 'h',
+            describes: 'in service',
+            restsOn: { openingAt: '2026-11-09T18:00:00.000Z', added: null, latestAddedAt: null },
+          },
+          passed: false,
+        },
+        {
+          ...base,
+          subject: subject('aircraft', 'RIDGE-AC-8'),
+          rule: inspection,
+          reading: 'No opening total in service is recorded for RIDGE-AC-8 up to that time.',
+          byDate: { dueAt: '2026-11-30T07:00:00.000Z', dueOn: '2026-11-30', days: 1, passed: false },
+          byTotal: {
+            due: 150,
+            now: null,
+            left: null,
+            passed: false,
+            unit: 'h',
+            describes: 'in service',
+            restsOn: null,
+          },
+          passed: false,
+        },
+      ],
+      notWorkedOut: [
+        {
+          ...base,
+          subject: subject('aircraft', 'RIDGE-AC-4'),
+          rule: inspection,
+          reading: 'The airframe inspection states no next due time; the record is incomplete.',
+          reasonCode: 'due_not_stated',
+        },
+      ],
+      leftOut: 1,
+      truncated: false,
+    },
+  };
+  const api = (body: unknown = comingDue) => fakeApi({ 'GET /v1/coming-due': { body } });
+
+  it('prints past due first, then what comes, each with what is left and what its total rests on', async () => {
+    const shown = await cli(['records', 'due'], api().fetcher);
+    expect(shown.code, shown.err).toBe(0);
+    expect(shown.out.split('\n').slice(0, 2)).toEqual([
+      'What comes due, as of 2026-11-29 11:05 (America/Denver), from the latest results of 2 adopted rules.',
+      'This is not a list of findings, and nothing here says whether an aircraft may fly.',
+    ]);
+    expect(shown.out).toContain(
+      [
+        'Past what is on file as due',
+        '  RIDGE-AC-3 (aircraft)',
+        '    Airframe within its next due',
+        '    By date: was due 2026-11-26, 3 days ago.',
+        "    As of the rule's latest result, 2026-11-29 11:00.",
+        '  RIDGE-PROP-2 (component, on RIDGE-AC-2)',
+        '    Propeller set below its life limit',
+        '    By total: none left: 200 h, was due at 200 h.',
+        '    Counted from the total on file at 2026-11-19 11:00 and 1 record since, the latest at 2026-11-24 11:00.',
+      ].join('\n'),
+    );
+    expect(shown.out).toContain(
+      [
+        'Coming due, soonest first by date or by what is left',
+        '  RIDGE-AC-1 (aircraft)',
+        '    Airframe within its next due',
+        '    By date: due 2027-01-28, in 60 days.',
+        '    By total: 58 h left: 102 h in service, due at 160 h.',
+        '    Counted from the total on file at 2026-11-09 11:00. No later record is counted, so the figure is as of that total.',
+      ].join('\n'),
+    );
+    // A due date with a total that could not be derived says why.
+    expect(shown.out).toContain(
+      [
+        '    By date: due 2026-11-30, in 1 day.',
+        '    By total: due at 150 h; the total now could not be worked out.',
+        '    No opening total in service is recorded for RIDGE-AC-8 up to that time.',
+      ].join('\n'),
+    );
+    expect(shown.out).toContain(
+      [
+        'Could not be worked out',
+        '  RIDGE-AC-4 (aircraft)',
+        '    Airframe within its next due',
+        '    The airframe inspection states no next due time; the record is incomplete.',
+      ].join('\n'),
+    );
+    expect(shown.out).toContain('1 item further out is not listed.');
+    expect(shown.out).not.toMatch(/\b(compliant|authori[sz]ed|no-go|airworth\w*|overdue)\b/i);
+  });
+
+  it('sends its filters, prints the API’s data with --json, and refuses a distance that is not a number', async () => {
+    const due = api();
+    const json = await cli(
+      ['records', 'due', '--within-days', '30', '--within-hours', '12.5', '--subject', 'RIDGE-AC-1', '--json'],
+      due.fetcher,
+    );
+    expect(due.sent.map((request) => request.path)).toEqual([
+      '/v1/coming-due?withinDays=30&withinHours=12.5&subject=RIDGE-AC-1',
+    ]);
+    expect(JSON.parse(json.out)).toEqual(comingDue);
+    const refused = api();
+    for (const argv of [
+      ['records', 'due', '--within-days', 'soon'],
+      ['records', 'due', '--within-days', '1.5'],
+      ['records', 'due', '--within-hours', '-2'],
+      ['records', 'due', 'RIDGE-AC-1'],
+      ['records', 'due', '--subject', 'RIDGE-AC-1', '--subject', 'RIDGE-AC-2'],
+      ['records', 'due', '--month', '2026-11'],
+    ])
+      expect((await cli(argv, refused.fetcher)).code, argv.join(' ')).toBe(2);
+    expect(refused.sent).toEqual([]);
+  });
+
+  it('says so when no adopted rule states what comes due, and when the list is not the credential’s to read', async () => {
+    const empty = { ...comingDue, due: { ...comingDue.due, rules: [], items: [], notWorkedOut: [], leftOut: 0 } };
+    const none = await cli(['records', 'due'], api(empty).fetcher);
+    expect(none.out).toContain(
+      'No rule your organization has adopted states when something is next due, so nothing is listed.',
+    );
+    const closed = await cli(
+      ['records', 'due'],
+      api({ ...comingDue, due: { readable: false, capability: 'evidence:read' } }).fetcher,
+    );
+    expect(closed.code).toBe(0);
+    expect(closed.out).toContain("What comes due: not this credential's to read. Reading it needs evidence:read.");
+    expect(closed.out).not.toContain('Nothing');
+  });
+});

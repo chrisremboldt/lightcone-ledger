@@ -285,6 +285,7 @@ export {
   type CheckClock,
   type CheckInputs,
   type CheckKind,
+  type ComesDue,
   type CheckKindDefinition,
   type CheckObservation,
   type CheckParameterContext,
@@ -1451,6 +1452,18 @@ export {
   monthBefore,
   monthsBetween,
 } from './reports.js';
+export {
+  aboutSubject,
+  byDate,
+  dueReading,
+  getComingDue,
+  orderByHowSoon,
+  totalBasis,
+  totalRestsOn,
+  withinDistance,
+  worksOut,
+  type DueReading,
+} from './coming-due.js';
 export {
   flightTimeByAircraft,
   getFlightTimeByAircraft,

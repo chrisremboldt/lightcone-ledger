@@ -339,6 +339,21 @@ The two reports of a month are there to prepare something you send yourself, suc
 
 A person sees the parts they may read. A reader sees the flights and findings and is told the hazards and safety assurance actions are not theirs to read; a person who reads only safety records sees the opposite. No report shows the content of a safety report.
 
+### Your maintenance schedule
+
+Your schedule comes from your manufacturer's manual and your own procedures: an inspection every so many hours or months, a part replaced at a life limit, a battery retired at a number of cycles. Ledger already keeps the records such a schedule leaves: inspections with when the next is due (`aircraft.inspection`), time in service (`aircraft.time-in-service`), life-limited parts (`component.life-limit`), maintenance and return to service (`maintenance.action`), and your flights. To run the schedule in Ledger, write it as a pack over those records, as in [Bring your own waiver and procedures](#6-bring-your-own-waiver-and-procedures). [examples/maintenance-program](../../examples/maintenance-program) is one to copy: an invented schedule and manual, four rules, and a record type the pack declares for a battery's charge cycles, which no built-in record holds. Where your manual leaves a figure to you, make it a value your organization sets when it adopts the pack.
+
+Once such a pack is adopted, **Records**, **Coming due** lists what comes due next on each aircraft and part: the days to the due day in your organization's time zone, and the hours in service or other total left. It is made from the latest result of each adopted rule that states a due date, a due total or a life limit, so it lists exactly what you adopted, under each rule's own title. With no such rule adopted the page says so and lists nothing.
+
+- **Order.** What has passed comes first. Then the soonest: days and hours cannot be compared without guessing how much you will fly, so the soonest by date and the least left by hours both stand at the top, in turn.
+- **What a total rests on.** Hours left rest on the time in service on file: each row says which recorded total it counted from and when the latest record since was. With no flight on file since the total, the row says the figure is as of that total.
+- **What could not be worked out** is listed apart with the reason: no inspection on file, an inspection that states no next due date or hours, no time in service on file, a flight with no landing time. Record what is missing and the row moves to the list.
+- **Narrow it** to what is due within so many days, or within so many hours in service; the address keeps the choice. What has passed is always listed, and the page says how many items were left out.
+- **An aircraft's file** under **Records** has the same list for that aircraft and the parts whose records name it.
+- **From the command line and by an agent**: `pnpm ledger records due [--within-days <n>] [--within-hours <n>] [--subject <id>]`, with `--json` for the data, and the read-only MCP tool `coming_due`.
+
+The list is not a list of findings and says nothing about whether an aircraft may fly. A rule's result past its due date or total opens a finding as before, under **Rules**; the list only shows how far off each one is. Figures are as of each rule's latest result, which Ledger makes again when a record the rule reads arrives. Ledger does not yet tell a person ahead of time that something is coming due: open the list, or read it on a schedule of your own.
+
 ### Follow the operators you contract
 
 When you contract operators that run Ledger, each can give you a grant (see [Show a program owner how you stand](#show-a-program-owner-how-you-stand)): its Ledger's address and a secret. On **Reports**, **Operators you follow**, a person who manages authority fills in **Follow an operator** with your own name for the operator, its address and the secret. Ledger keeps the secret for its workers and never shows it again. The address starts with `https://`; only a local Ledger reads an `http://` address, or one on this computer or a private network.

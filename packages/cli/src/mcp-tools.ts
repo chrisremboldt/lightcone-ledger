@@ -24,6 +24,7 @@ import { setPerson } from './people-authority.js';
 import { readFlightLog } from './read-log.js';
 import { startRecordMapping } from './record-mapping.js';
 import { draftPlan } from './records-plan.js';
+import { recordsDue } from './records-due.js';
 import { flightTimeReport, occurrencesReport } from './reports.js';
 import { runSafety } from './safety.js';
 
@@ -291,6 +292,39 @@ export const tools: LedgerTool[] = [
     input: Type.Object({ subjectKind: SubjectKind, subjectId: Text('Your own id for the subject') }, Closed),
     annotations: reads,
     run: async (context, input) => done(await subjectFile(context, `${input.subjectKind}:${input.subjectId}`)),
+  }),
+  tool({
+    name: 'coming_due',
+    title: 'What comes due',
+    description:
+      'What comes due, from the latest results of the adopted rules that state a due date, a due total or a life limit: for each aircraft and part, the days to its due day and the hours or other total left, with what that total rests on; past due first, then soonest first; and what could not be worked out, with why. An organization that adopted no such rule gets an empty list that says so. Not findings: nothing here says whether an aircraft may fly.',
+    input: Type.Object(
+      {
+        withinDays: Type.Optional(
+          Type.Integer({ minimum: 0, maximum: 100000, description: 'Keep what is due by date within this many days.' }),
+        ),
+        withinHours: Type.Optional(
+          Type.Number({
+            minimum: 0,
+            maximum: 100000,
+            description: 'Keep what is due at a total in hours with at most this many hours left.',
+          }),
+        ),
+        subjectId: Type.Optional(
+          Text('Your own id for one subject: its own items, and those of the parts whose rule read it'),
+        ),
+      },
+      Closed,
+    ),
+    annotations: reads,
+    run: async (context, input) =>
+      done(
+        await recordsDue(context, {
+          withinDays: input.withinDays === undefined ? undefined : String(input.withinDays),
+          withinHours: input.withinHours === undefined ? undefined : String(input.withinHours),
+          subject: input.subjectId,
+        }),
+      ),
   }),
   tool({
     name: 'flight_time_by_aircraft',

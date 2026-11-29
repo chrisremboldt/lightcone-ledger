@@ -182,7 +182,7 @@ async function adoptionsForQueueing(client: PoolClient, tenantId: string): Promi
  * Projected adoptions whose effective interval contains the instant, at most one per pack. An adoption a projected
  * revision replaced is not in effect, and one a later version succeeds ends where that version starts.
  */
-async function adoptionsInEffect(client: PoolClient, tenantId: string, at: string): Promise<AdoptionRow[]> {
+export async function adoptionsInEffect(client: PoolClient, tenantId: string, at: string): Promise<AdoptionRow[]> {
   const rows = await client.query<AdoptionRow>(
     `SELECT a.id,a.record FROM organization_pack_adoptions a
      JOIN organization_pack_adoption_views v ON v.tenant_id=a.tenant_id AND v.id=a.id

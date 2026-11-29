@@ -472,6 +472,11 @@ export const routeDescriptions: Record<string, { summary: string; description: s
     description:
       'Returns, for one calendar month in the organization’s time zone (the last whole month unless one is given), the current occurrence records on file by record type: each with the day it occurred, the flight and aircraft it names by the organization’s own ids, and its own fields. Every record type whose id begins `occurrence.` is read, the built-in ones and those an adopted pack declares. Operator records only: no safety report and nothing restricted is read. The part says so instead of a number to a reader who may not read records. Needs `evidence:read` or `sms:read`; the occurrences need `evidence:read`.',
   },
+  comingDue: {
+    summary: 'List what comes due',
+    description:
+      'Returns, for each subject and each rule of the adoptions in effect whose check states when something is next due, how far off it is: the days from today to the due day in the organization’s time zone, and the due total less the total now, with what that total rests on. Every figure comes from the rule’s latest recorded result, so a total is as of that result; nothing is evaluated or stored by this read. Past due comes first, then by how soon, each item at its better place by date or by what is left; what could not be worked out is listed apart with the result’s own sentence. `withinDays` and `withinHours` narrow the items, and `subject` keeps one subject’s own items and those whose rule read it. An organization that adopted no such rule gets no rules and no items. Not findings: nothing here says whether an aircraft may fly. The part says so instead of a list to a reader who may not read records. Needs `evidence:read` or `sms:read`; the list needs `evidence:read`.',
+  },
   getControlIndicatorResult: {
     summary: 'Read one recorded indicator result',
     description:

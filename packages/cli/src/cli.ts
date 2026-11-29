@@ -30,6 +30,7 @@ import { readFlightLog } from './read-log.js';
 import { startRecordMapping } from './record-mapping.js';
 import { saveCheckpointKeys, saveCheckpoints } from './checkpoints.js';
 import { draftPlan, produceRecords } from './records-plan.js';
+import { recordsDue } from './records-due.js';
 import { flightTimeReport, occurrencesReport } from './reports.js';
 import { addPerson, listPeople, listPresets } from './people.js';
 import { issuePersonToken, setPerson } from './people-authority.js';
@@ -68,6 +69,12 @@ export const usage = `Usage: pnpm ledger <noun> <verb> [options]
   records list <type> [--subject <id>] [--limit <n>]
   records subject <kind>:<id>            what is on file about one subject: its records by type, the rules that have
                                          read it with their latest result, and its open findings
+  records due [--within-days <n>] [--within-hours <n>] [--subject <id>]
+                                         what comes due, from the latest results of the adopted rules that state a
+                                         due date, a due total or a life limit: past due first, then soonest first,
+                                         each with the days and the hours or other total left and what that total
+                                         rests on, and what could not be worked out, with why. --subject keeps one
+                                         aircraft and the parts read for it. Not findings
   records produce --reason "<why>" --requested-by "<who asked>" --out <file.zip>
               [--subject <kind>:<id>]... [--type <type>]... [--from <date>] [--until <date>] [--originals]
               [--with-flights]           produce records on request as one .zip you can verify offline; a person's
@@ -234,6 +241,8 @@ const options = {
   hazard: { type: 'string', multiple: true },
   recipient: { type: 'string', multiple: true },
   month: { type: 'string' },
+  'within-days': { type: 'string' },
+  'within-hours': { type: 'string' },
   csv: { type: 'boolean' },
 } as const;
 
@@ -261,6 +270,7 @@ const commandOptions: Record<string, readonly string[]> = {
   'records mapping': ['out'],
   'records list': ['subject', 'limit'],
   'records subject': [],
+  'records due': ['within-days', 'within-hours', 'subject'],
   'records produce': [
     'subject',
     'type',
@@ -395,6 +405,16 @@ async function dispatch(
       return listRecords(context, needs(rest, 1, 'one record type')[0]!, {
         subject: subjects[0],
         limit: positiveInteger(text('limit'), '--limit'),
+      });
+    }
+    case 'records due': {
+      if (rest.length) throw new UsageError(`records due takes its choices as options: ${rest.join(' ')}`);
+      const subjects = list('subject');
+      if (subjects.length > 1) throw new UsageError('records due takes one --subject.');
+      return recordsDue(context, {
+        withinDays: text('within-days'),
+        withinHours: text('within-hours'),
+        subject: subjects[0],
       });
     }
     case 'records produce':

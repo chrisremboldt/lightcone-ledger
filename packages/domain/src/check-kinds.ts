@@ -84,6 +84,31 @@ export interface CheckKindDetail {
   description: string;
 }
 
+/**
+ * What one result of a kind says is next due (docs/design/coming-due.md): a time, a total, both, or neither when the
+ * result could not work one out. Every figure is one the kind's own evaluation recorded in the result's details.
+ */
+export interface ComesDue {
+  /** The next due time the result states, a UTC instant. */
+  dueAt?: string;
+  /** The total the result states something is due at, and the total it derived. */
+  total?: {
+    due: number;
+    /** Null when the result could not derive the total. */
+    now: number | null;
+    /** Whether the kind reads the total as having reached what is due. False while the total is not derived. */
+    passed: boolean;
+    /** How many later records the result added to the opening total, when its details count them. */
+    added?: number;
+    /** The unit the rule states its quantities in. */
+    unit?: string;
+    /** What the total measures, in the rule's words, such as "in service". */
+    describes?: string;
+  };
+  /** The inputs the total is made of: the one that carries the opening balance, and those that add to it. */
+  totalFrom?: { opening: string; additions: readonly string[] };
+}
+
 /** What a kind is told about a rule when it is asked for problems with the rule's parameters. */
 export interface CheckParameterContext {
   /**
@@ -138,6 +163,13 @@ export interface CheckKind<Params = any> {
    * them, before any the organization sets on adoption. Outside the definition and its digest.
    */
   parameterProblems?(params: Readonly<Record<string, unknown>>, context: CheckParameterContext): string[];
+  /**
+   * Declared when a result of the kind states when something is next due, at a time or at a total a growing total
+   * approaches: what one recorded result says, from the rule's parameters and the result's details. Undefined when
+   * the rule asks nothing about now, or states no such limit. It reads what `evaluate` recorded and computes nothing
+   * again. Outside the definition and its digest.
+   */
+  comesDue?(params: Params, result: { details?: CheckDetails }): ComesDue | undefined;
   evaluate(params: Params, inputs: CheckInputs, clock: CheckClock): CheckResult;
 }
 

@@ -228,6 +228,11 @@ describe.runIf(process.env.LEDGER_ENV !== 'staging')('The MCP server against Led
     expect(occurred.lines).toHaveLength(1);
     expect((occurred.data.occurrences as { total: number }).total).toBe(0);
 
+    // What comes due: the read answers, whatever this organization has adopted.
+    const comingDue = await call('coming_due', { withinDays: 30 });
+    expect(comingDue.lines[0]).toMatch(/^What comes due, as of .+ \(America\/Denver\)/);
+    expect((comingDue.data.filters as { withinDays: number }).withinDays).toBe(30);
+
     // A tool reads no more than the credential may: this one may not read who may do what.
     const people = await client.callTool({ name: 'list_people', arguments: {} });
     expect(people.isError).toBe(true);

@@ -1,0 +1,4 @@
+subjectId,inspectionKind,inspectedAt,nextDueAt,nextDueTimeInServiceHours,recordedResult,inspectorName
+RIDGE-AC-1,manufacturer_interval,2026-06-01T15:00:00Z,2027-06-01T15:00:00Z,160,serviceable,Sam Example
+RIDGE-AC-2,manufacturer_interval,2026-08-03T15:00:00Z,2027-08-03T15:00:00Z,200,serviceable,Sam Example
+RIDGE-AC-3,manufacturer_interval,2025-11-03T15:00:00Z,2026-11-03T15:00:00Z,500,serviceable,Sam Example

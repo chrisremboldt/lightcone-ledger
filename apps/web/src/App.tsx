@@ -569,6 +569,7 @@ export function App({ apiUrl, token, report, account, local = false, onOpenSafet
         )}
         {recordsOnly && !areaOpen && (
           <RecordsHome
+            client={client}
             home={shownRecordsHome}
             error={recordsHomeError}
             onOpenFlight={(flight) =>

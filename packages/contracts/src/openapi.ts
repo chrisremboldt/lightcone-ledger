@@ -95,6 +95,7 @@ import {
   SmsControlTypeListResponseSchema,
   REAUTHENTICATION_HEADER,
 } from './sms.js';
+import { ComingDueQuerySchema, ComingDueSchema } from './coming-due.js';
 import { routeDescriptions } from './route-descriptions.js';
 import {
   FindingsByMonthQuerySchema,
@@ -1778,6 +1779,9 @@ export const openApiDocument = {
         undefined,
         queryParameters(ReportMonthQuerySchema),
       ),
+    },
+    '/v1/coming-due': {
+      get: operation('comingDue', ComingDueSchema, 200, undefined, queryParameters(ComingDueQuerySchema)),
     },
     '/v1/control-indicator-reviews': {
       post: {

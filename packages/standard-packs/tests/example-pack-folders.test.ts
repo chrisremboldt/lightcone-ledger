@@ -114,3 +114,32 @@ describe('examples/preflight-checklist', () => {
     );
   });
 });
+
+describe('examples/maintenance-program', () => {
+  it('builds: a declared record of battery cycles and four rules, three of which state what comes due', () => {
+    const built = buildPackFolder(folder('maintenance-program'));
+    const { version } = verifiedPackFile(built.file);
+    expect(version.recordTypes?.map((type) => type.id)).toEqual(['example-ridge-maintenance.battery-cycles']);
+    const rules = built.file.rules.filter(isPackFileCheckedRule);
+    expect(rules.map((rule) => [rule.id, rule.check.kind, rule.check.version, rule.target.subjectKind])).toEqual([
+      ['example-ridge-maintenance.airframe-inspection', 'due.time-or-total', 1, 'aircraft'],
+      ['example-ridge-maintenance.propeller-life', 'total.from-opening', 1, 'component'],
+      ['example-ridge-maintenance.battery-cycles', 'total.from-opening', 1, 'component'],
+      ['example-ridge-maintenance.returned-to-service', 'value.recorded-as', 1, 'flight'],
+    ]);
+    // The manual leaves the battery's cycles to the operator, up to the manufacturer's figure in the quoted text.
+    expect(rules[2]!.adoptionParameters).toEqual([
+      {
+        name: 'limit',
+        title: 'Charge cycles at which a flight battery is retired (at most 300)',
+        valueType: 'integer',
+        minimum: 1,
+        maximum: 300,
+      },
+    ]);
+    expect(built.reports[2]!.quoted).toContain('never more than the 300 cycles');
+    // The example says it is invented, and names no real manufacturer's schedule.
+    const source = readFileSync(join(folder('maintenance-program'), 'source.txt'), 'utf8');
+    expect(source).toContain('Fictional Rotor Works and the FR-8 do not exist.');
+  });
+});

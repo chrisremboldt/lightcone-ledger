@@ -1,5 +1,7 @@
 import type { FlightOnRecord, FlightsOnRecordResponse, NamedSubject } from '@ledger/contracts';
+import type { LedgerClient } from '@ledger/contracts/client';
 import { Badge, Button, Spinner } from '@ledger/ui';
+import { ComingDueCard } from './ComingDue.js';
 import { time, timeRange, timeZoneLabel } from './format.js';
 import { subjectLabel } from './subject-label.js';
 import { PlaceLink } from './TopBar.js';
@@ -10,12 +12,14 @@ import { PlaceLink } from './TopBar.js';
  * evidence waiting for a flight, which such an organization has none of.
  */
 export function RecordsHome({
+  client,
   home,
   error,
   onOpenFlight,
   onOpenFindings,
   onOpenRecords,
 }: {
+  client: LedgerClient;
   home: FlightsOnRecordResponse | null;
   error: string | null;
   onOpenFlight: (flight: NamedSubject) => void;
@@ -60,6 +64,7 @@ export function RecordsHome({
                   </li>
                 </ul>
               </section>
+              <ComingDueCard client={client} />
               <FlightGroup
                 title="Upcoming"
                 flights={home.upcoming}

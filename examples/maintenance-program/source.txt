@@ -1,0 +1,21 @@
+EXAMPLE RIDGE SURVEY OPERATIONS MANUAL (INVENTED)
+
+Chapter 9. Maintenance
+
+9.1 The schedule. Example Ridge Survey maintains each FR-8 aircraft to the Fictional Rotor Works FR-8 Maintenance Schedule, which Appendix M reproduces, and to this chapter. Where the two differ, the stricter applies.
+
+9.2 Batteries. A flight battery is retired before it reaches the number of charge cycles the maintenance controller has set, which is never more than the 300 cycles of M.4. The maintenance controller records each battery's cycle count as the battery reports it, and each charge made since that count.
+
+9.3 After maintenance. No aircraft is flown after a maintenance action until that action is recorded as returned to service, with the name of the person who returned it.
+
+9.4 Looking ahead. Each Monday the maintenance controller reads what comes due on every aircraft, propeller set and battery, and plans the work.
+
+Appendix M. Fictional Rotor Works FR-8 Maintenance Schedule, revision 2 (invented)
+
+M.1 About this schedule. Fictional Rotor Works and the FR-8 do not exist. This schedule is made up for an example and is not the schedule of any aircraft.
+
+M.2 Airframe inspection. The airframe is inspected at intervals of not more than 100 flight hours or 12 calendar months, whichever comes first. The person who records an inspection states when the next one is due, by date and by hours in service.
+
+M.3 Propellers. A propeller set is replaced before its time in service reaches its life limit of 200 flight hours. Time in service before the set was installed counts toward the limit.
+
+M.4 Batteries. A flight battery is retired before it reaches 300 charge cycles.

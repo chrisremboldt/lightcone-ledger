@@ -1,3 +1,4 @@
+import type { ComingDue, ComingDueQuery } from './coming-due.js';
 import type {
   JournalCheckpointListResponse,
   JournalCheckpointQuery,
@@ -737,6 +738,10 @@ export class LedgerClient {
   /** The occurrences recorded for one calendar month, by record type. */
   occurrencesByMonth(query: ReportMonthQuery = {}) {
     return this.request<OccurrencesByMonth>(`/v1/reports/occurrences${queryString(query)}`, { cache: 'no-store' });
+  }
+  /** What comes due, from the latest result of each adopted rule that states a due time or total. */
+  comingDue(query: ComingDueQuery = {}) {
+    return this.request<ComingDue>(`/v1/coming-due${queryString(query)}`, { cache: 'no-store' });
   }
   flightsOnRecord() {
     return this.request<FlightsOnRecordResponse>('/v1/organization/flights-on-record');
