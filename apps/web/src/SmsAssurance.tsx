@@ -1103,7 +1103,11 @@ function ComparedWithEarlier({
   const rows = answersCompared(body, against.answers);
   const changed = rows.filter((row) => row.before !== row.now).length;
   return (
-    <section className="safety-section" aria-label="Compared with an earlier audit" data-testid="assurance-compared">
+    <section
+      className="safety-section assurance-compared"
+      aria-label="Compared with an earlier audit"
+      data-testid="assurance-compared"
+    >
       <h3>Compared with an earlier audit</h3>
       <label>
         Earlier record run from this list
@@ -1311,7 +1315,7 @@ function CheckActionForm({
         required
       />
       <label>
-        What was done
+        What it showed
         <select value={result} onChange={(event) => setResult(event.target.value as AssuranceCheckResult | '')}>
           <option value="">Choose</option>
           {assuranceCheckResultValues.map((value) => (

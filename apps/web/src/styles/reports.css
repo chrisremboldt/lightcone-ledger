@@ -343,6 +343,10 @@
   .report-chart-svg text {
     font-size: 14px;
   }
+  /* A stacked table's caption would be as narrow as its first cell: it is a line of its own. */
+  .coming-due caption {
+    display: block;
+  }
   /* What comes due is sentences: on a phone each stands under its label, from the left. */
   .coming-due td[data-label] {
     display: block;

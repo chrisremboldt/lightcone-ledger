@@ -183,7 +183,9 @@ test('an investigation from a safety report records its causes, an action agains
   const check = record.getByRole('form', { name: 'Record a check of action A1', exact: true });
   await check.getByLabel('What you looked at', { exact: true }).fill('Ten checklists of the following fortnight.');
   await expect(check.getByRole('button', { name: 'Record the check of action A1', exact: true })).toBeDisabled();
-  await check.getByLabel('What was done', { exact: true }).selectOption({ label: 'Did not have the effect intended' });
+  await check
+    .getByRole('combobox', { name: 'What it showed', exact: true })
+    .selectOption({ label: 'Did not have the effect intended' });
   await check.getByRole('button', { name: 'Record the check of action A1', exact: true }).click();
   const checked = record.getByTestId('assurance-action-A1');
   await expect(checked.getByTestId('assurance-check-A1')).toContainText(

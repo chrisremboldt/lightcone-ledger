@@ -1267,6 +1267,10 @@
 .assurance-answer {
   font-weight: 600;
 }
+/* An earlier audit is named by its title and day, which may be longer than a phone is wide. */
+.assurance-compared select {
+  max-width: 100%;
+}
 .assurance-list {
   display: grid;
   gap: 10px;
