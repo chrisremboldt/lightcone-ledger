@@ -6,6 +6,12 @@ Each release has a section here. Its **Upgrading** part says what a deployment d
 
 ### Upgrading
 
+Nothing yet: main has gained nothing since v0.3.0.
+
+## v0.3.0 (2026-11-29)
+
+### Upgrading
+
 - Run the migrations: `0094_journal_checkpoints.sql`, `0096_action_effect_checks.sql`, `0097_published_text_notices.sql` and `0098_indicator_levels.sql` run forward on a database made with v0.2.0. Nothing has to be recreated and no existing row changes. 0096 only lets a decision of a new kind be recorded on a safety record. 0097 and 0098 each add a kind of notice and a choice for it in a person's notice settings: every person's existing choices stay as they are, with the two new ones on. 0098 also adds two tables, for the levels an organization sets and for what each result was compared with.
 - `0099_report_classification.sql` runs forward: the safety record kind `report_form` and the decision `report-form.adopt`, two new tables (a report's classification records and the readings of the counts), a column on the retained readings of restricted content, and two functions through which alone the API reads what a report is classified as. No existing row changes; a report recorded before it has no answers and no classification, reads as it did, and is counted as not classified until a person classifies it. Until an organization adopts a report form, its report forms ask what they asked before and nothing can be classified.
 - **The routes that take a safety report accept a body of 64 KiB**, up from 32, and a reporting link's page makes one more request with no credential, `POST /v1/safety-report-links/form`. If a proxy in front of Ledger is set not to log the reporting routes, add this path ([docs/guides/deploy.md](docs/guides/deploy.md)).
